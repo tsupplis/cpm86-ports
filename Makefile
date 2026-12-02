@@ -23,122 +23,65 @@ TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
 
-# --------------------------------------------------------------------
-# Binary zip
-# --------------------------------------------------------------------
+# Package the CP/M programs from each project's all target. Most programs
+# share their directory name; list the exceptions and companion files here.
+cmds.lbr = lbrdir lbrtype delbr lu86
+cmds.xsq = sq usq sqtype
+cmds.uucp = uuencode uudecode
+cmds.ndbm = keydb
+cmds.kermit = kermibm
+cmds.arc = arc86 marc86
+cmds.cpu = vcpm 80x86 z80 cpuid
+cmds.figforth = forth
+
+DATA1 = ndbm/ndbm.h ndbm/ndbm.lib
+DATA2 = $(addprefix tinybas/,a.bas hammurab.bas hurkle.bas lander.bas mandel.bas mugwump.bas tictacto.bas wumpus.bas) \
+        $(addprefix vtl2/,ex0.vtl ex1.vtl ex2.vtl ex3.vtl ex4.vtl) \
+        xlisp/demo.lsp xlisp/pt.lsp xlisp/t.lsp ratfor/fib.r advent/advent.dat
+DATA3 = expr/tinyexpr.h expr/tinyexpr.lib cpu/samples/ver.com ladder/ladder.dat \
+        rogue/init.ovr rogue/save.ovr rogue/score.ovr
+DATA4 = focal/queens.foc focal/sieve.foc
+DATA5 = figforth/examples/demo.blk
+
+DISKS = 1 2 3 4 5
+IMAGES = $(foreach n,$(DISKS),cpmtest$(n).img)
+disk_files = $(foreach d,$(SUBDIRS$(1)),$(addprefix $(d)/,$(addsuffix .cmd,$(or $(cmds.$(d)),$(d))))) $(DATA$(1))
 
 dist: ports.zip disks.zip
 
-ports.zip:  all
-	set -e; \
-	mkdir -p tmp-dist; \
-	trap 'rm -rf tmp-dist' EXIT INT TERM; \
-	rm -f ports.zip; \
-	for d in $(SUBDIRS); do \
-	    for i in $$d/*.cmd; do cp $$i tmp-dist; done; \
-	done; \
-	cp vtl2/*.vtl tmp-dist; \
-	cp tinybas/*.bas tmp-dist; \
-    cp advent/advent.dat tmp-dist; \
-    cp rogue/*.ovr tmp-dist; \
-	cp xlisp/*.lsp tmp-dist; \
-	cp ndbm/*.h tmp-dist; \
-	cp ndbm/*.lib tmp-dist; \
-	cp ratfor/*.r tmp-dist; \
-	cp expr/tinyexpr.h tmp-dist; \
-	cp expr/tinyexpr.lib tmp-dist; \
-	cp focal/*.foc tmp-dist; \
-	(cd tmp-dist; zip -j ../ports.zip *)
-	
-disks.zip: cpmtest1.img cpmtest2.img cpmtest3.img cpmtest4.img cpmtest5.img
-		set -e; \
-		stage=$$(mktemp -d); \
-		trap 'rm -rf "$$stage"' EXIT HUP INT TERM; \
-		cp cpmtest1.img "$$stage/ports1.img"; \
-		cp cpmtest2.img "$$stage/ports2.img"; \
-		cp cpmtest3.img "$$stage/ports3.img"; \
-		cp cpmtest4.img "$$stage/ports4.img"; \
-		cp cpmtest5.img "$$stage/ports5.img"; \
-		zip -j "$$stage/disks.zip" "$$stage/ports1.img" "$$stage/ports2.img" "$$stage/ports3.img" "$$stage/ports4.img" "$$stage/ports5.img"; \
-		mv "$$stage/disks.zip" $@
+ports.zip: all
+	set -e; stage=$$(mktemp -d ./.ports.XXXXXXXX); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	zip -MM -j "$$stage/$@" $(foreach n,$(DISKS),$(call disk_files,$(n))); \
+	mv "$$stage/$@" "$@"
+
+$(IMAGES): cpmtest%.img: all cpmbase.img diskdefs tools/cpm86twist.py
+	set -e; stage=$$(mktemp -d ./.image.XXXXXXXX); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	python3 tools/cpm86twist.py untwist cpmbase.img "$$stage/logical.img"; \
+	cpmcp -f cpm86-320 "$$stage/logical.img" $(call disk_files,$*) 0:; \
+	python3 tools/cpm86twist.py twist "$$stage/logical.img" "$$stage/$@"; \
+	mv "$$stage/$@" "$@"
+
+disks.zip: $(IMAGES)
+	set -e; stage=$$(mktemp -d ./.disks.XXXXXXXX); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	for n in $(DISKS); do cp "cpmtest$$n.img" "$$stage/ports$$n.img"; done; \
+	zip -MM -j "$$stage/$@" "$$stage"/ports*.img; \
+	mv "$$stage/$@" "$@"
 
 
 clean:
 	for d in $(SUBDIRS); do \
 		$(MAKE) -j1 -C $$d $@ || exit $$?; \
 	done
-	rm -f tmp.img cpmtest1.img ports.zip disks.zip
+	rm -f tmp.img $(IMAGES) ports.zip disks.zip
 
 cpm86test: cpmtest1.img cpmtest2.img cpmtest3.img
 	./cpm86 
 
 ccpm86test: cpmtest1.img cpmtest2.img cpmtest3.img
 	./ccpm86 
-
-cpmtest1.img: all
-	cp cpmbase.img $@
-	python3 tools/cpm86twist.py untwist $@ tmp.img
-	cpmls -F -f cpm86-320 tmp.img
-	set -e; for d in $(SUBDIRS1); do \
-	    for i in $$d/*.cmd; do cpmcp -f cpm86-320 tmp.img $$i 0:; done; \
-	done
-	cpmls -F -f cpm86-320 tmp.img
-	python3 tools/cpm86twist.py twist tmp.img $@
-	rm -f tmp.img
-
-
-cpmtest2.img: all
-	cp cpmbase.img $@
-	python3 tools/cpm86twist.py untwist $@ tmp.img
-	cpmls -F -f cpm86-320 tmp.img
-	set -e; for d in $(SUBDIRS2); do \
-	    for i in $$d/*.cmd; do cpmcp -f cpm86-320 tmp.img $$i 0:; done; \
-	done
-	set -e; for i in vtl2/*.vtl tinybas/*.bas; do cpmcp -f cpm86-320 tmp.img $$i 0:; done
-	cpmcp -f cpm86-320 tmp.img xlisp/*.lsp 0:
-	cpmcp -f cpm86-320 tmp.img advent/*.dat 0:
-	cpmcp -f cpm86-320 tmp.img cpu/samples/ver.com 0:
-	cpmls -F -f cpm86-320 tmp.img
-	python3 tools/cpm86twist.py twist tmp.img $@
-	rm -f tmp.img
-
-
-cpmtest3.img: all
-	cp cpmbase.img $@
-	python3 tools/cpm86twist.py untwist $@ tmp.img
-	cpmls -F -f cpm86-320 tmp.img
-	set -e; for d in $(SUBDIRS3); do \
-	    for i in $$d/*.cmd; do cpmcp -f cpm86-320 tmp.img $$i 0:; done; \
-	done; \
-	for i in focal/*.foc; do cpmcp -f cpm86-320 tmp.img $$i 0:; done
-	cpmcp -f cpm86-320 tmp.img rogue/*.ovr 0:
-	cpmcp -f cpm86-320 tmp.img ladder/*.dat 0:
-	cpmls -F -f cpm86-320 tmp.img
-	python3 tools/cpm86twist.py twist tmp.img $@
-	rm -f tmp.img
-
-cpmtest4.img: all
-	cp cpmbase.img $@
-	python3 tools/cpm86twist.py untwist $@ tmp.img
-	cpmls -F -f cpm86-320 tmp.img
-	set -e; for d in $(SUBDIRS4); do \
-	    for i in $$d/*.cmd; do cpmcp -f cpm86-320 tmp.img $$i 0:; done; \
-	done; \
-	for i in focal/*.foc; do cpmcp -f cpm86-320 tmp.img $$i 0:; done
-	cpmls -F -f cpm86-320 tmp.img
-	python3 tools/cpm86twist.py twist tmp.img $@
-	rm -f tmp.img
-
-cpmtest5.img: all
-	cp cpmbase.img $@
-	python3 tools/cpm86twist.py untwist $@ tmp.img
-	cpmls -F -f cpm86-320 tmp.img
-	set -e; for d in $(SUBDIRS5); do \
-	    for i in $$d/*.cmd; do cpmcp -f cpm86-320 tmp.img $$i 0:; done; \
-	done; \
-	cpmls -F -f cpm86-320 tmp.img
-	python3 tools/cpm86twist.py twist tmp.img $@
-	rm -f tmp.img
 
 .DELETE_ON_ERROR:
 .PHONY: all clean test cpm86test ccpm86test dist $(SUBDIRS)

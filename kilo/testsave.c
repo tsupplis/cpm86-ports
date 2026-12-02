@@ -11,7 +11,7 @@ static int faulty_rename(const char *from, const char *to)
     return rename(from,to);
 }
 #define rename faulty_rename
-#include "fsave.h"
+#include "fsave.c"
 #undef rename
 
 static void need(int ok, char *message)
@@ -32,7 +32,7 @@ int main(int argc, char **argv)
     need(strcmp(temp,"B:FS0000.TMP"),"existing temporary preserved");
     need(fputs("NEW",f)!=EOF && fclose(f)==0,"finish temporary");
     result = fs_commit(temp,"B:BASE.DAT",failure==4 ? "B:BASE.BAK" :
-                       (failure==5 ? "b:base.dat" : NULL));
+                       (failure==5 ? "b:base.dat" : NULL), NULL);
     need(result==(failure==0 || failure>=4),"commit result");
     if (failure!=3) {
         f=fopen("B:BASE.DAT","r"); need(f!=NULL,"destination exists");

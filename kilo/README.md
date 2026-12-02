@@ -13,6 +13,12 @@ Keys:
     CTRL-Q: Quit
     CTRL-F: Find string in file (ESC to exit search, arrows to navigate)
 
+On CP/M-86, Kilo reads text through the first Ctrl-Z and rejects embedded
+NUL bytes before it. Saving an unchanged existing file leaves it alone.
+If the destination has appeared, disappeared, or changed since the last
+open or save, Kilo keeps your edits in memory and shows the name of a
+same-drive temporary file containing your edited copy.
+
 Kilo does not depend on any library (not even curses). It uses fairly standard
 VT100 (and similar terminals) escape sequences. The project is in alpha
 stage and was written in just a few hours taking code from my other two

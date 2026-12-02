@@ -45,53 +45,21 @@
 #include <string.h>
 #include <ctype.h>
 #include <stdarg.h>
-#include <fcntl.h>
+#include <unistd.h>
 #include "fsave.h"
 
 #define STDIN_FILENO 0
 #define STDOUT_FILENO 1
 
-/* Syntax highlight types */
-#define HL_NORMAL 0
-#define HL_NONPRINT 1
-#define HL_COMMENT 2   /* Single line comment. */
-#define HL_MLCOMMENT 3 /* Multi-line comment. */
-#define HL_KEYWORD1 4
-#define HL_KEYWORD2 5
-#define HL_STRING 6
-#define HL_NUMBER 7
-#define HL_MATCH 8      /* Search match. */
-
-#define HL_HIGHLIGHT_STRINGS (1<<0)
-#define HL_HIGHLIGHT_NUMBERS (1<<1)
-
-struct editorSyntax {
-    char **filematch;
-    char **keywords;
-    char singleline_comment_start[2];
-    char multiline_comment_start[3];
-    char multiline_comment_end[3];
-    int flags;
-};
-
-/* This structure represents a single line of the file we are editing. */
+/* Text and its VT52 display projection are committed together. */
+#define MAX_ROW 32766
 typedef struct erow {
-    int idx;            /* Row index in the file, zero-based. */
-    int size;           /* Size of the row, excluding the null term. */
-    int rsize;          /* Size of the rendered row. */
-    char *chars;        /* Row content. */
-    char *render;       /* Row content "rendered" for screen (for TABs). */
-    unsigned char *hl;  /* Syntax highlight type for each character in render.*/
-    int hl_oc;          /* Row had open comment at end in last syntax highlight
-                           check. */
+    int size, rsize;
+    char *chars, *render;
 } erow;
 
-typedef struct hlcolor {
-    int r,g,b;
-} hlcolor;
-
 struct editorConfig {
-    int cx,cy;  /* Cursor x and y position in characters */
+    int cx,cy;  /* Source byte and document row; numrows is the editable EOF line. */
     int rowoff;     /* Offset of row displayed. */
     int coloff;     /* Offset of column displayed. */
     int screenrows; /* Number of rows that we can show */
@@ -103,7 +71,8 @@ struct editorConfig {
     int dirty;      /* File modified but not saved. */
     char *filename; /* Currently open filename */
     char statusmsg[80];
-    struct editorSyntax *syntax;    /* Current syntax highlight, or NULL. */
+    int matchrow, matchstart, matchend; /* Rendered half-open range during Find. */
+    file_stamp saved;
 };
 
 static struct editorConfig E;
@@ -136,63 +105,6 @@ enum KEY_ACTION{
 };
 
 void editorSetStatusMessage(const char *fmt, ...);
-
-/* =========================== Syntax highlights DB =========================
- *
- * In order to add a new syntax, define two arrays with a list of file name
- * matches and keywords. The file name matches are used in order to match
- * a given syntax with a given file name: if a match pattern starts with a
- * dot, it is matched as the last past of the filename, for example ".c".
- * Otherwise the pattern is just searched inside the filenme, like "Makefile").
- *
- * The list of keywords to highlight is just a list of words, however if they
- * a trailing '|' character is added at the end, they are highlighted in
- * a different color, so that you can have two different sets of keywords.
- *
- * Finally add a stanza in the HLDB global variable with two two arrays
- * of strings, and a set of flags in order to enable highlighting of
- * comments and numbers.
- *
- * The characters for single and multi line comments must be exactly two
- * and must be provided as well (see the C language example).
- *
- * There is no support to highlight patterns currently. */
-
-/* C / C++ */
-char *C_HL_extensions[] = {".c",".h",".cpp",".hpp",".cc",NULL};
-char *C_HL_keywords[] = {
-	/* C Keywords */
-	"auto","break","case","continue","default","do","else","enum",
-	"extern","for","goto","if","register","return","sizeof","static",
-	"struct","switch","typedef","union","volatile","while","NULL",
-
-	/* C++ Keywords */
-	"alignas","alignof","and","and_eq","asm","bitand","bitor","class",
-	"compl","constexpr","const_cast","deltype","delete","dynamic_cast",
-	"explicit","export","false","friend","inline","mutable","namespace",
-	"new","noexcept","not","not_eq","nullptr","operator","or","or_eq",
-	"private","protected","public","reinterpret_cast","static_assert",
-	"static_cast","template","this","thread_local","throw","true","try",
-	"typeid","typename","virtual","xor","xor_eq",
-
-	/* C types */
-        "int|","long|","double|","float|","char|","unsigned|","signed|",
-        "void|","short|","auto|","const|","bool|",NULL
-};
-
-/* Here we define an array of syntax highlights by extensions, keywords,
- * comments delimiters and flags. */
-struct editorSyntax HLDB[] = {
-    {
-        /* C / C++ */
-        C_HL_extensions,
-        C_HL_keywords,
-        "//","/*","*/",
-        HL_HIGHLIGHT_STRINGS | HL_HIGHLIGHT_NUMBERS
-    }
-};
-
-#define HLDB_ENTRIES (sizeof(HLDB)/sizeof(HLDB[0]))
 
 /* ======================= Portability helpers ============================== */
 
@@ -377,449 +289,177 @@ int getWindowSize(int ifd, int ofd, int *rows, int *cols) {
     return 0;
 }
 
-/* ====================== Syntax highlight color scheme  ==================== */
-
-int is_separator(int c) {
-    return c == '\0' || isspace(c) || strchr(",.()+-/*=~%[];",c) != NULL;
+/* Preserve this port's VT52 tab stops. The byte cursor and horizontal
+ * viewport use different units; only drawing and Find need the projection. */
+static int charWidth(int col, int c) {
+    return c == TAB ? 8 - (((unsigned)col + 1) & 7) : 1;
 }
 
-/* Return true if the specified row last char is part of a multi line comment
- * that starts at this row or at one before, and does not end at the end
- * of the row but spawns to the next row. */
-int editorRowHasOpenComment(erow *row) {
-    if (row->hl && row->rsize && row->hl[row->rsize-1] == HL_MLCOMMENT &&
-        (row->rsize < 2 || (row->render[row->rsize-2] != '*' ||
-                            row->render[row->rsize-1] != '/'))) return 1;
-    return 0;
+static int displayColumn(const erow *row, int byte) {
+    int i, col = 0;
+    for (i = 0; i < byte; ++i)
+        col += charWidth(col,row->chars[i]);
+    return col;
 }
 
-/* Set every byte of row->hl (that corresponds to every character in the line)
- * to the right syntax highlight type (HL_* defines). */
-void editorUpdateSyntax(erow *row) {
-    int i, prev_sep, in_string, in_comment, oc;
-    char *p;
-    char **keywords;
-    char *scs;
-    char *mcs;
-    char *mce;
-
-    memset(row->hl,HL_NORMAL,row->rsize);
-
-    if (E.syntax == NULL) return; /* No syntax, everything is HL_NORMAL. */
-
-    keywords = E.syntax->keywords;
-    scs = E.syntax->singleline_comment_start;
-    mcs = E.syntax->multiline_comment_start;
-    mce = E.syntax->multiline_comment_end;
-
-    /* Point to the first non-space char. */
-    p = row->render;
-    i = 0; /* Current char offset */
-    while(*p && isspace(*p)) {
-        p++;
-        i++;
-    }
-    prev_sep = 1; /* Tell the parser if 'i' points to start of word. */
-    in_string = 0; /* Are we inside "" or '' ? */
-    in_comment = 0; /* Are we inside multi-line comment? */
-
-    /* If the previous line has an open comment, this line starts
-     * with an open comment state. */
-    if (row->idx > 0 && editorRowHasOpenComment(&E.row[row->idx-1]))
-        in_comment = 1;
-
-    while(*p) {
-        /* Handle // comments. */
-        if (prev_sep && *p == scs[0] && *(p+1) == scs[1]) {
-            /* From here to end is a comment */
-            memset(row->hl+i,HL_COMMENT,row->size-i);
-            return;
-        }
-
-        /* Handle multi line comments. */
-        if (in_comment) {
-            row->hl[i] = HL_MLCOMMENT;
-            if (*p == mce[0] && *(p+1) == mce[1]) {
-                row->hl[i+1] = HL_MLCOMMENT;
-                p += 2; i += 2;
-                in_comment = 0;
-                prev_sep = 1;
-                continue;
-            } else {
-                prev_sep = 0;
-                p++; i++;
-                continue;
-            }
-        } else if (*p == mcs[0] && *(p+1) == mcs[1]) {
-            row->hl[i] = HL_MLCOMMENT;
-            row->hl[i+1] = HL_MLCOMMENT;
-            p += 2; i += 2;
-            in_comment = 1;
-            prev_sep = 0;
-            continue;
-        }
-
-        /* Handle "" and '' */
-        if (in_string) {
-            row->hl[i] = HL_STRING;
-            if (*p == '\\') {
-                row->hl[i+1] = HL_STRING;
-                p += 2; i += 2;
-                prev_sep = 0;
-                continue;
-            }
-            if (*p == in_string) in_string = 0;
-            p++; i++;
-            continue;
-        } else {
-            if (*p == '"' || *p == '\'') {
-                in_string = *p;
-                row->hl[i] = HL_STRING;
-                p++; i++;
-                prev_sep = 0;
-                continue;
-            }
-        }
-
-        /* Handle non printable chars. */
-        if (!isprint(*p)) {
-            row->hl[i] = HL_NONPRINT;
-            p++; i++;
-            prev_sep = 0;
-            continue;
-        }
-
-        /* Handle numbers */
-        if ((isdigit(*p) && (prev_sep || row->hl[i-1] == HL_NUMBER)) ||
-            (*p == '.' && i >0 && row->hl[i-1] == HL_NUMBER)) {
-            row->hl[i] = HL_NUMBER;
-            p++; i++;
-            prev_sep = 0;
-            continue;
-        }
-
-        /* Handle keywords and lib calls */
-        if (prev_sep) {
-            int j;
-            for (j = 0; keywords[j]; j++) {
-                int klen = strlen(keywords[j]);
-                int kw2 = keywords[j][klen-1] == '|';
-                if (kw2) klen--;
-
-                if (!memcmp(p,keywords[j],klen) &&
-                    is_separator(*(p+klen)))
-                {
-                    /* Keyword */
-                    memset(row->hl+i,kw2 ? HL_KEYWORD2 : HL_KEYWORD1,klen);
-                    p += klen;
-                    i += klen;
-                    break;
-                }
-            }
-            if (keywords[j] != NULL) {
-                prev_sep = 0;
-                continue; /* We had a keyword match */
-            }
-        }
-
-        /* Not special chars */
-        prev_sep = is_separator(*p);
-        p++; i++;
-    }
-
-    /* Propagate syntax change to the next row if the open commen
-     * state changed. This may recursively affect all the following rows
-     * in the file. */
-    oc = editorRowHasOpenComment(row);
-    if (row->hl_oc != oc && row->idx+1 < E.numrows)
-        editorUpdateSyntax(&E.row[row->idx+1]);
-    row->hl_oc = oc;
-}
-
-/* Maps syntax highlight token types to terminal colors. */
-int editorSyntaxToColor(int hl) {
-    switch(hl) {
-    case HL_COMMENT:
-    case HL_MLCOMMENT: return 36;     /* cyan */
-    case HL_KEYWORD1: return 33;    /* yellow */
-    case HL_KEYWORD2: return 32;    /* green */
-    case HL_STRING: return 35;      /* magenta */
-    case HL_NUMBER: return 31;      /* red */
-    case HL_MATCH: return 34;      /* blu */
-    default: return 37;             /* white */
-    }
-}
-
-/* Select the syntax highlight scheme depending on the filename,
- * setting it in the global state E.syntax. */
-void editorSelectSyntaxHighlight(char *filename) {
-    unsigned int j;
-    for (j = 0; j < HLDB_ENTRIES; j++) {
-        struct editorSyntax *s = HLDB+j;
-        unsigned int i = 0;
-        while(s->filematch[i]) {
-            char *p;
-            int patlen = strlen(s->filematch[i]);
-            if ((p = strstr(filename,s->filematch[i])) != NULL) {
-                if (s->filematch[i][0] != '.' || p[patlen] == '\0') {
-                    E.syntax = s;
-                    return;
-                }
-            }
-            i++;
-        }
-    }
-}
-
-/* ======================= Editor rows implementation ======================= */
-
-/* Update the rendered version and the syntax highlight of a row. */
+/* Called on a private row. Both source and rendered offsets must fit a
+ * signed 16-bit int, with one additional byte for each terminator. */
 static int editorRenderRow(erow *row) {
-    long capacity = (long)row->size + 1;
-    char *render;
-    unsigned char *hl;
-    int j, idx;
-
-    for (j = 0; j < row->size; j++)
-        if (row->chars[j] == TAB) capacity += 8;
-    /* All row offsets are signed 16-bit integers on CP/M-86. */
-    if (capacity > 32767L) return 0;
-    render = malloc((size_t)capacity);
-    hl = malloc((size_t)capacity);
-    if (render == NULL || hl == NULL) {
-        free(render);
-        free(hl);
-        return 0;
+    int i, width, col = 0;
+    for (i = 0; i < row->size; ++i) {
+        width = charWidth(col,row->chars[i]);
+        if (width > MAX_ROW-col) return 0;
+        col += width;
     }
-    idx = 0;
-    for (j = 0; j < row->size; j++) {
-        if (row->chars[j] == TAB) {
-            render[idx++] = ' ';
-            while ((idx+1) % 8 != 0) render[idx++] = ' ';
+    row->render = malloc(col+1);
+    if (!row->render) return 0;
+    row->rsize = col;
+    col = 0;
+    for (i = 0; i < row->size; ++i) {
+        if (row->chars[i] == TAB) {
+            width = charWidth(col,TAB);
+            memset(row->render+col,' ',width);
+            col += width;
         } else {
-            render[idx++] = row->chars[j];
+            row->render[col++] = row->chars[i];
         }
     }
-    render[idx] = '\0';
+    row->render[col] = '\0';
+    return 1;
+}
+
+static void editorFreeRow(erow *row) {
     free(row->render);
-    free(row->hl);
-    row->render = render;
-    row->hl = hl;
-    row->rsize = idx;
-    return 1;
+    free(row->chars);
 }
 
-int editorUpdateRow(erow *row) {
-    if (!editorRenderRow(row)) {
-        editorSetStatusMessage("Not enough memory to render line");
-        return 0;
-    }
-    editorUpdateSyntax(row);
-    return 1;
-}
-
-/* Allocate the complete row before changing the document. A failed load must
- * never leave a partial document available for saving over the original. */
 int editorInsertRow(int at, char *s, size_t len) {
-    int j;
     erow fresh, *rows;
     long capacity;
 
-    if (at < 0 || at > E.numrows || len > 32766U) return 0;
-    memset(&fresh,0,sizeof(fresh));
+    if (at < 0 || at > E.numrows || len > MAX_ROW) return 0;
     fresh.size = len;
-    fresh.idx = at;
     fresh.chars = malloc(len+1);
-    if (fresh.chars == NULL) return 0;
+    if (!fresh.chars) return 0;
     memcpy(fresh.chars,s,len);
     fresh.chars[len] = '\0';
     if (!editorRenderRow(&fresh)) {
         free(fresh.chars);
         return 0;
     }
-    if (E.numrows >= E.rowcap) {
+    if (E.numrows == E.rowcap) {
         capacity = ((long)E.rowcap+64)*sizeof(erow);
         rows = capacity <= 32767L ? realloc(E.row,(size_t)capacity) : NULL;
-        if (rows == NULL) {
-            free(fresh.chars);
-            free(fresh.render);
-            free(fresh.hl);
+        if (!rows) {
+            editorFreeRow(&fresh);
             return 0;
         }
         E.row = rows;
         E.rowcap += 64;
     }
-    memmove(E.row+at+1,E.row+at,sizeof(E.row[0])*(E.numrows-at));
+    memmove(E.row+at+1,E.row+at,sizeof(erow)*(E.numrows-at));
     E.row[at] = fresh;
     E.numrows++;
-    for (j = at+1; j < E.numrows; j++) E.row[j].idx++;
-    editorUpdateSyntax(E.row+at);
-    E.dirty++;
     return 1;
 }
 
-/* Free row's heap allocated stuff. */
-void editorFreeRow(erow *row) {
-    free(row->render);
-    free(row->chars);
-    free(row->hl);
-}
-
-/* Remove the row at the specified position, shifting the remainign on the
- * top. */
-void editorDelRow(int at) {
-    erow *row;
-    int j;
-
-    if (at >= E.numrows) return;
-    row = E.row+at;
+/* Replace a byte range. The old row (and any source aliased by text)
+ * stays live until the prospective row is complete. */
+static int editRow(erow *row, int at, int remove, const char *text, int len) {
+    erow fresh;
+    long size = (long)row->size-remove+len;
+    if (size > MAX_ROW) return 0;
+    fresh.size = (int)size;
+    fresh.chars = malloc(fresh.size+1);
+    if (!fresh.chars) return 0;
+    memcpy(fresh.chars,row->chars,at);
+    memcpy(fresh.chars+at,text,len);
+    memcpy(fresh.chars+at+len,row->chars+at+remove,row->size-at-remove+1);
+    if (!editorRenderRow(&fresh)) {
+        free(fresh.chars);
+        return 0;
+    }
     editorFreeRow(row);
-    memmove(E.row+at,E.row+at+1,sizeof(E.row[0])*(E.numrows-at-1));
-    for (j = at; j < E.numrows-1; j++) E.row[j].idx++;
-    E.numrows--;
-    E.dirty++;
+    *row = fresh;
+    return 1;
 }
 
-/* Insert a character at the specified position in a row, moving the remaining
- * chars on the right if needed. */
-void editorRowInsertChar(erow *row, int at, int c) {
-    if (at > row->size) {
-        /* Pad the string with spaces if the insert location is outside the
-         * current length by more than a single character. */
-        int padlen = at-row->size;
-        /* In the next line +2 means: new char and null term. */
-        row->chars = realloc(row->chars,row->size+padlen+2);
-        memset(row->chars+row->size,' ',padlen);
-        row->chars[row->size+padlen+1] = '\0';
-        row->size += padlen+1;
-    } else {
-        /* If we are in the middle of the string just make space for 1 new
-         * char plus the (already existing) null term. */
-        row->chars = realloc(row->chars,row->size+2);
-        memmove(row->chars+at+1,row->chars+at,row->size-at+1);
-        row->size++;
-    }
-    row->chars[at] = c;
-    editorUpdateRow(row);
-    E.dirty++;
+static void editRefused(void) {
+    editorSetStatusMessage("Edit refused: line too long or insufficient memory");
 }
 
-/* Append the string 's' at the end of a row */
-void editorRowAppendString(erow *row, char *s, size_t len) {
-    row->chars = realloc(row->chars,row->size+len+1);
-    memcpy(row->chars+row->size,s,len);
-    row->size += len;
-    row->chars[row->size] = '\0';
-    editorUpdateRow(row);
-    E.dirty++;
-}
-
-/* Delete the character at offset 'at' from the specified row. */
-void editorRowDelChar(erow *row, int at) {
-    if (row->size <= at) return;
-    memmove(row->chars+at,row->chars+at+1,row->size-at);
-    editorUpdateRow(row);
-    row->size--;
-    E.dirty++;
-}
-
-/* Insert the specified char at the current prompt position. */
 void editorInsertChar(int c) {
-    int filerow = E.rowoff+E.cy;
-    int filecol = E.coloff+E.cx;
-    erow *row = (filerow >= E.numrows) ? NULL : &E.row[filerow];
-
-    /* If the row where the cursor is currently located does not exist in our
-     * logical representaion of the file, add enough empty rows as needed. */
-    if (!row) {
-        while(E.numrows <= filerow)
-            if (!editorInsertRow(E.numrows,"",0)) return;
-    }
-    row = &E.row[filerow];
-    editorRowInsertChar(row,filecol,c);
-    if (E.cx == E.screencols-1)
-        E.coloff++;
+    char ch = c;
+    int ok;
+    if (E.cy == E.numrows)
+        ok = editorInsertRow(E.cy,&ch,1);
     else
-        E.cx++;
-    E.dirty++;
-}
-
-/* Inserting a newline is slightly complex as we have to handle inserting a
- * newline in the middle of a line, splitting the line as needed. */
-void editorInsertNewline(void) {
-    int filerow = E.rowoff+E.cy;
-    int filecol = E.coloff+E.cx;
-    erow *row = (filerow >= E.numrows) ? NULL : &E.row[filerow];
-
-    if (!row) {
-        if (filerow == E.numrows) {
-            if (!editorInsertRow(filerow,"",0)) return;
-            goto fixcursor;
-        }
+        ok = editRow(&E.row[E.cy],E.cx,0,&ch,1);
+    if (!ok) {
+        editRefused();
         return;
     }
-    /* If the cursor is over the current line size, we want to conceptually
-     * think it's just over the last character. */
-    if (filecol >= row->size) filecol = row->size;
-    if (filecol == 0) {
-        if (!editorInsertRow(filerow,"",0)) return;
-    } else {
-        /* We are in the middle of a line. Split it between two rows. */
-        if (!editorInsertRow(filerow+1,row->chars+filecol,row->size-filecol)) return;
-        row = &E.row[filerow];
-        row->chars[filecol] = '\0';
-        row->size = filecol;
-        editorUpdateRow(row);
-    }
-fixcursor:
-    if (E.cy == E.screenrows-1) {
-        E.rowoff++;
-    } else {
-        E.cy++;
-    }
-    E.cx = 0;
-    E.coloff = 0;
+    E.cx++;
+    E.dirty = 1;
 }
 
-/* Delete the char at the current prompt position. */
-void editorDelChar() {
-    int filerow = E.rowoff+E.cy;
-    int filecol = E.coloff+E.cx;
-    erow *row = (filerow >= E.numrows) ? NULL : &E.row[filerow];
-
-    if (!row || (filecol == 0 && filerow == 0)) return;
-    if (filecol == 0) {
-        /* Handle the case of column 0, we need to move the current line
-         * on the right of the previous one. */
-        filecol = E.row[filerow-1].size;
-        editorRowAppendString(&E.row[filerow-1],row->chars,row->size);
-        editorDelRow(filerow);
-        row = NULL;
-        if (E.cy == 0)
-            E.rowoff--;
-        else
-            E.cy--;
-        E.cx = filecol;
-        if (E.cx >= E.screencols) {
-            int shift = (E.screencols-E.cx)+1;
-            E.cx -= shift;
-            E.coloff += shift;
+void editorInsertNewline(void) {
+    erow *row;
+    if (E.cx == 0) {
+        if (!editorInsertRow(E.cy,"",0)) {
+            editRefused();
+            return;
         }
     } else {
-        editorRowDelChar(row,filecol-1);
-        if (E.cx == 0 && E.coloff)
-            E.coloff--;
-        else
-            E.cx--;
+        row = &E.row[E.cy];
+        if (!editorInsertRow(E.cy+1,row->chars+E.cx,row->size-E.cx)) {
+            editRefused();
+            return;
+        }
+        /* The row directory can move; shortening a prefix needs no allocation. */
+        row = &E.row[E.cy];
+        row->size = E.cx;
+        row->chars[E.cx] = '\0';
+        row->rsize = displayColumn(row,E.cx);
+        row->render[row->rsize] = '\0';
     }
-    if (row) editorUpdateRow(row);
-    E.dirty++;
+    E.cy++;
+    E.cx = 0;
+    E.dirty = 1;
+}
+
+void editorDelChar(void) {
+    erow *row, *previous;
+    int join;
+    if (E.cy == E.numrows) return;
+    row = &E.row[E.cy];
+    if (E.cx) {
+        if (!editRow(row,E.cx-1,1,"",0)) {
+            editRefused();
+            return;
+        }
+        E.cx--;
+    } else {
+        if (E.cy == 0) return;
+        previous = row-1;
+        join = previous->size;
+        if (!editRow(previous,join,0,row->chars,row->size)) {
+            editRefused();
+            return;
+        }
+        editorFreeRow(row);
+        --E.numrows;
+        memmove(row,row+1,(E.numrows-E.cy)*sizeof(erow));
+        E.cx = join;
+        --E.cy;
+    }
+    E.dirty = 1;
 }
 
 #define CPM_EOF 0x1a /* Ctrl-Z: CP/M text end-of-file marker */
 
-/* -1 means clean EOF, -2 means a read/allocation failure. The caller owns
- * the EOF state so bytes after a CP/M text marker are never read as lines. */
+/* -1 is logical EOF, -2 rejects the load. Count raw bytes before stripping
+ * line endings; after Ctrl-Z, only the saved-file fingerprint needs them. */
 static int editorReadLine(char **lineptr, size_t *n, FILE *fp, int *ended) {
     int c;
     size_t len = 0, capacity;
@@ -843,8 +483,15 @@ static int editorReadLine(char **lineptr, size_t *n, FILE *fp, int *ended) {
         (*lineptr)[len++] = c;
         if (c == '\n') break;
     }
-    if (ferror(fp)) return -2;
-    if (c == EOF || c == CPM_EOF || c == 0) *ended = 1;
+    if (ferror(fp) || c == 0) return -2;
+    fs_count(&E.saved,*lineptr,len);
+    if (c == EOF || c == CPM_EOF) {
+        *ended = 1;
+        if (c == CPM_EOF) {
+            fs_count(&E.saved,"\032",1);
+            if (!fs_count_rest(&E.saved,fp)) return -2;
+        }
+    }
     if (len == 0) return -1;
     (*lineptr)[len] = '\0';
     return len;
@@ -864,9 +511,12 @@ int editorOpen(char *filename) {
     E.filename = malloc(fnlen);
     if (E.filename == NULL) return -1;
     memcpy(E.filename,filename,fnlen);
+    E.saved.size = -1;
+    E.saved.crc = ~0UL;
     fp = fopen(filename,"r");
     if (!fp) return errno == ENOENT ? 0 : -1;
 
+    E.saved.size = 0;
     while ((linelen = editorReadLine(&line,&linecap,fp,&ended)) >= 0) {
         if (linelen && line[linelen-1] == '\n') line[--linelen] = '\0';
         if (linelen && line[linelen-1] == '\r') line[--linelen] = '\0';
@@ -888,8 +538,13 @@ int editorSave(void) {
     char temporary[FS_NAME];
     FILE *fp;
     int j, failed = 0;
-    long len = 0;
+    file_stamp written;
+    int status;
 
+    if (!E.dirty && E.saved.size >= 0) {
+        editorSetStatusMessage("No changes");
+        return 0;
+    }
     fp = fs_create(temporary,sizeof(temporary),E.filename);
     if (fp == NULL) goto writeerr;
     for (j = 0; j < E.numrows; j++) {
@@ -898,7 +553,6 @@ int editorSave(void) {
             failed = 1;
             break;
         }
-        len += (long)E.row[j].size+2;
     }
     if (putc(CPM_EOF,fp) == EOF || ferror(fp)) failed = 1;
     if (fclose(fp) != 0) failed = 1;
@@ -906,12 +560,21 @@ int editorSave(void) {
         unlink(temporary);
         goto writeerr;
     }
-    if (!fs_commit(temporary,E.filename,(char *)0)) {
+    /* Read the finished temporary so the next save compares the exact
+     * CP/M records, including runtime-supplied padding after Ctrl-Z. */
+    status = fs_stamp(temporary,&written)
+             ? fs_commit(temporary,E.filename,NULL,&E.saved) : 0;
+    if (status == FS_CHANGED) {
+        editorSetStatusMessage("Disk file changed; edited copy in %s",temporary);
+        return 1;
+    }
+    if (!status) {
         editorSetStatusMessage("Save failed; copy in %s",temporary);
         return 1;
     }
     E.dirty = 0;
-    editorSetStatusMessage("%ld bytes written on disk",len);
+    E.saved = written;
+    editorSetStatusMessage("Saved");
     return 0;
 writeerr:
     editorSetStatusMessage("Can't save! I/O error");
@@ -959,12 +622,16 @@ void abGoto(struct abuf *ab, int row, int col) {
  * positioned explicitly so nothing depends on newlines or auto wrap. */
 void editorRefreshScreen(void) {
     int y, len, rlen, msglen, j, cx, filerow, rev;
-    erow *r, *row;
+    erow *r;
     char status[80], rstatus[80];
     char *c;
-    unsigned char *hl;
     static struct abuf ab; /* static: keep the 1K buffer off the stack */
 
+    cx = E.cy < E.numrows ? displayColumn(&E.row[E.cy],E.cx) : 0;
+    if (cx < E.coloff) E.coloff = cx;
+    if (cx-E.coloff >= E.screencols) E.coloff = cx-E.screencols+1;
+    if (E.cy < E.rowoff) E.rowoff = E.cy;
+    if (E.cy-E.rowoff >= E.screenrows) E.rowoff = E.cy-E.screenrows+1;
     ab.len = 0;
 
     abAppend(&ab,"\033n",2); /* ESC n: disable cursor while drawing. */
@@ -998,12 +665,13 @@ void editorRefreshScreen(void) {
         if (len > 0) {
             if (len > E.screencols) len = E.screencols;
             c = r->render+E.coloff;
-            hl = r->hl+E.coloff;
             for (j = 0; j < len; j++) {
                 /* Never send control or 8-bit bytes to the console: show
                  * them as ^A..^Z or '?' in reverse video. */
                 int np = ((unsigned char)c[j] < 32 || (unsigned char)c[j] >= 127);
-                int want = (np || hl[j] == HL_MATCH);
+                int col = E.coloff+j;
+                int want = np || (filerow == E.matchrow &&
+                                  col >= E.matchstart && col < E.matchend);
                 if (want != rev) {
                     abAppend(&ab,want ? "\x1bp" : "\x1bq",2);
                     rev = want;
@@ -1026,7 +694,7 @@ void editorRefreshScreen(void) {
     len = snprintf(status, sizeof(status), "%.20s - %d lines %s",
         E.filename, E.numrows, E.dirty ? "(modified)" : "");
     rlen = snprintf(rstatus, sizeof(rstatus),
-        "%d/%d",E.rowoff+E.cy+1,E.numrows);
+        "%d/%d",E.cy+1,E.numrows);
     if (len > E.screencols) len = E.screencols;
     abAppend(&ab,status,len);
     while(len < E.screencols) {
@@ -1048,19 +716,7 @@ void editorRefreshScreen(void) {
     if (msglen > 0) abAppend(&ab,E.statusmsg,msglen);
     abAppend(&ab,"\x1bK",2);
 
-    /* Put cursor at its current position. Note that the horizontal position
-     * at which the cursor is displayed may be different compared to 'E.cx'
-     * because of TABs. */
-    cx = 1;
-    filerow = E.rowoff+E.cy;
-    row = (filerow >= E.numrows) ? NULL : &E.row[filerow];
-    if (row) {
-        for (j = E.coloff; j < (E.cx+E.coloff); j++) {
-            if (j < row->size && row->chars[j] == TAB) cx += 7-((cx)%8);
-            cx++;
-        }
-    }
-    abGoto(&ab,E.cy,cx-1);
+    abGoto(&ab,E.cy-E.rowoff,cx-E.coloff);
     abAppend(&ab,"\033m",2); /* ESC m: enable cursor at its final position. */
     abFlush(&ab);
 }
@@ -1083,18 +739,8 @@ void editorFind(int fd) {
     int qlen = 0;
     int last_match = -1; /* Last line where a match was found. -1 for none. */
     int find_next = 0; /* if 1 search next, if -1 search prev. */
-    int saved_hl_line = -1;  /* No saved HL */
-    char *saved_hl = NULL;
     int saved_cx, saved_cy, saved_coloff, saved_rowoff;
     int c;
-
-#define FIND_RESTORE_HL do { \
-    if (saved_hl) { \
-        memcpy(E.row[saved_hl_line].hl,saved_hl, E.row[saved_hl_line].rsize); \
-        free(saved_hl); \
-        saved_hl = NULL; \
-    } \
-} while (0)
 
     query[0] = '\0';
 
@@ -1116,14 +762,14 @@ void editorFind(int fd) {
                 E.cx = saved_cx; E.cy = saved_cy;
                 E.coloff = saved_coloff; E.rowoff = saved_rowoff;
             }
-            FIND_RESTORE_HL;
+            E.matchrow = -1;
             editorSetStatusMessage("");
             return;
         } else if (c == ARROW_RIGHT || c == ARROW_DOWN) {
             find_next = 1;
         } else if (c == ARROW_LEFT || c == ARROW_UP) {
             find_next = -1;
-        } else if (isprint(c)) {
+        } else if (c >= 0 && c <= 255 && isprint(c)) {
             if (qlen < KILO_QUERY_LEN) {
                 query[qlen++] = c;
                 query[qlen] = '\0';
@@ -1138,40 +784,30 @@ void editorFind(int fd) {
             int match_offset = 0;
             int i, current = last_match;
 
-            for (i = 0; i < E.numrows; i++) {
+            for (i = 0; qlen && i < E.numrows; i++) {
                 current += find_next;
                 if (current == -1) current = E.numrows-1;
                 else if (current == E.numrows) current = 0;
-                match = strstr(E.row[current].render,query);
+                match = strstr(E.row[current].chars,query);
                 if (match) {
-                    match_offset = match-E.row[current].render;
+                    match_offset = match-E.row[current].chars;
                     break;
                 }
             }
             find_next = 0;
 
             /* Highlight */
-            FIND_RESTORE_HL;
+            E.matchrow = -1;
 
             if (match) {
                 erow *row = &E.row[current];
                 last_match = current;
-                if (row->hl) {
-                    saved_hl_line = current;
-                    saved_hl = malloc(row->rsize);
-                    memcpy(saved_hl,row->hl,row->rsize);
-                    memset(row->hl+match_offset,HL_MATCH,qlen);
-                }
-                E.cy = 0;
+                E.matchrow = current;
+                E.matchstart = displayColumn(row,match_offset);
+                E.matchend = displayColumn(row,match_offset+qlen);
+                E.cy = E.rowoff = current;
                 E.cx = match_offset;
-                E.rowoff = current;
                 E.coloff = 0;
-                /* Scroll horizontally as needed. */
-                if (E.cx > E.screencols) {
-                    int diff = E.cx - E.screencols;
-                    E.cx -= diff;
-                    E.coloff += diff;
-                }
             }
         }
     }
@@ -1181,76 +817,28 @@ void editorFind(int fd) {
 
 /* Handle cursor position change because arrow keys were pressed. */
 void editorMoveCursor(int key) {
-    int filerow = E.rowoff+E.cy;
-    int filecol = E.coloff+E.cx;
-    int rowlen;
-    erow *row = (filerow >= E.numrows) ? NULL : &E.row[filerow];
-
+    int rowlen = E.cy < E.numrows ? E.row[E.cy].size : 0;
     switch(key) {
     case ARROW_LEFT:
-        if (E.cx == 0) {
-            if (E.coloff) {
-                E.coloff--;
-            } else {
-                if (filerow > 0) {
-                    E.cy--;
-                    E.cx = E.row[filerow-1].size;
-                    if (E.cx > E.screencols-1) {
-                        E.coloff = E.cx-E.screencols+1;
-                        E.cx = E.screencols-1;
-                    }
-                }
-            }
-        } else {
-            E.cx -= 1;
-        }
+        if (E.cx) E.cx--;
+        else if (E.cy) E.cx = E.row[--E.cy].size;
         break;
     case ARROW_RIGHT:
-        if (row && filecol < row->size) {
-            if (E.cx == E.screencols-1) {
-                E.coloff++;
-            } else {
-                E.cx += 1;
-            }
-        } else if (row && filecol == row->size) {
+        if (E.cx < rowlen) E.cx++;
+        else if (E.cy < E.numrows) {
             E.cx = 0;
-            E.coloff = 0;
-            if (E.cy == E.screenrows-1) {
-                E.rowoff++;
-            } else {
-                E.cy += 1;
-            }
+            E.cy++;
         }
         break;
     case ARROW_UP:
-        if (E.cy == 0) {
-            if (E.rowoff) E.rowoff--;
-        } else {
-            E.cy -= 1;
-        }
+        if (E.cy) E.cy--;
         break;
     case ARROW_DOWN:
-        if (filerow < E.numrows) {
-            if (E.cy == E.screenrows-1) {
-                E.rowoff++;
-            } else {
-                E.cy += 1;
-            }
-        }
+        if (E.cy < E.numrows) E.cy++;
         break;
     }
-    /* Fix cx if the current line has not enough chars. */
-    filerow = E.rowoff+E.cy;
-    filecol = E.coloff+E.cx;
-    row = (filerow >= E.numrows) ? NULL : &E.row[filerow];
-    rowlen = row ? row->size : 0;
-    if (filecol > rowlen) {
-        E.cx -= filecol-rowlen;
-        if (E.cx < 0) {
-            E.coloff += E.cx;
-            E.cx = 0;
-        }
-    }
+    rowlen = E.cy < E.numrows ? E.row[E.cy].size : 0;
+    if (E.cx > rowlen) E.cx = rowlen;
 }
 
 /* Process events arriving from the standard input, which is, the user
@@ -1297,24 +885,15 @@ void editorProcessKeypress(int fd) {
         E.coloff = 0;
         break;
     case END_KEY:
-        {
-        int frow = E.rowoff+E.cy;
-        int rlen = (frow >= E.numrows) ? 0 : E.row[frow].size;
-        if (rlen >= E.screencols) {
-            E.coloff = rlen-E.screencols+1;
-            E.cx = E.screencols-1;
-        } else {
-            E.coloff = 0;
-            E.cx = rlen;
-        }
-        }
+        E.cx = E.cy < E.numrows ? E.row[E.cy].size : 0;
         break;
     case PAGE_UP:
     case PAGE_DOWN:
-        if (c == PAGE_UP && E.cy != 0)
-            E.cy = 0;
-        else if (c == PAGE_DOWN && E.cy != E.screenrows-1)
-            E.cy = E.screenrows-1;
+        E.cy = E.rowoff;
+        if (c == PAGE_DOWN) {
+            E.cy += E.screenrows-1;
+            if (E.cy > E.numrows) E.cy = E.numrows;
+        }
         {
         int times = E.screenrows;
         while(times--)
@@ -1366,7 +945,7 @@ void initEditor(void) {
     E.rowcap = 0;
     E.dirty = 0;
     E.filename = NULL;
-    E.syntax = NULL;
+    E.matchrow = -1;
     updateWindowSize();
 }
 
@@ -1377,9 +956,8 @@ int main(int argc, char **argv) {
     }
 
     initEditor();
-    editorSelectSyntaxHighlight(argv[1]);
     if (editorOpen(argv[1]) != 0) {
-        fprintf(stderr,"Cannot load complete file (I/O error or insufficient memory)\n");
+        fprintf(stderr,"Cannot load complete file (invalid text, line limit, I/O error or insufficient memory)\n");
         return 1;
     }
     enableRawMode(STDIN_FILENO);

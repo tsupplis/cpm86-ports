@@ -33,7 +33,7 @@ tinasm.o: tinasm.c cmdseg.h
 instr.bin: instr.txt mkinstr.py
 	$(PYTHON) mkinstr.py instr.txt $@
 
-tinasm.cmd: $(OBJS) instr.bin
+tinasm.cmd: $(OBJS) instr.bin util.lib
 	$(LD) -o $@ $(OBJS) $(LDFLAGS)
 	$(CMDMOD) -s instr.bin -t EXTRA $@ 2
 	$(CMDINFO) $@

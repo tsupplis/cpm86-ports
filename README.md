@@ -135,7 +135,8 @@ The root Makefile builds the subprojects in order:
 ```sh
 make
 make test        # available automated suites and build checks; no PCE
-make final-test  # manual PCE session with the assembled disk images
+make dist        # build ports.zip and disks.zip
+make cpm86test   # manual PCE session with the first three images
 make clean
 ```
 
@@ -143,10 +144,25 @@ Each subdirectory typically contains its own Makefile and CP/M or DOS build arti
 `make test` runs the projects listed in `TEST_SUBDIRS`, reports every failed suite,
 and returns failure if any fail. Projects without runnable suites are excluded.
 Archive round trips, multi-page binary database persistence, and XLISP behavior
-are included. Build and packaging errors abort their targets; failed outputs
-are removed rather than left as apparently successful releases.
+are included. Each distribution archive or image replaces its previous version
+only after its packaging step succeeds.
 Suites run without a controlling terminal so emulators cannot alter the console.
 PCE sessions in `ansi2kr` and `edlin` are available only through `final-test`.
+
+## Distribution images
+
+`make dist` produces `ports.zip` with the CP/M programs and companion files, and
+`disks.zip` with the same files on five 320 KiB CP/M-86 floppy images. The
+build also leaves each image in the repository as `cpmtest1.img` through
+`cpmtest5.img`. All files are in CP/M user area 0.
+
+| Image in disks.zip | Projects | Companion files |
+| --- | --- | --- |
+| `ports1.img` | filer, lbr, fv, seemem, disk7, wash15, xsq, uucp, grep, sed, diff, ndbm, life, kermit, crc, banner, tr, uniq, sort, dc | NDBM header and library |
+| `ports2.img` | tinybas, xlisp, vtl2, ratfor, diskstat, sokoban, edlin, advent | BASIC, Lisp, VTL and RATFOR examples, plus `ADVENT.DAT` |
+| `ports3.img` | trek, expr, kilo, arc, rogue, cpu, ladder, patcher, page, frag | TinyExpr header and library, Rogue overlays, `LADDER.DAT` and the CPU emulator sample `VER.COM` |
+| `ports4.img` | focal, setboot, yacc, ansi2kr, res86, sd, du | FOCAL examples `QUEENS.FOC` and `SIEVE.FOC` |
+| `ports5.img` | tinasm, figforth, modem9, blackjak, foundry | fig-FORTH example screens in `DEMO.BLK` |
 
 ## Cross-development environment
 
