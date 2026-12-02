@@ -20,7 +20,11 @@ uniq.com: $(OBJS)
 uniq.cmd: $(OBJS)
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(OBJS)
 
-test: binaries
+# DOS 2 test build exposes process exit codes to the host.
+uniq2.com: $(OBJS)
+	$(LD) -target=dos2 -o $@ $(OBJS)
+
+test: binaries uniq2.com
 	sh test.sh
 	python3 ../tools/test-consistency.py uniq
 

@@ -21,7 +21,11 @@ grep.cmd: $(OBJS)
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(OBJS)
 	$(CMDINFO) $@
 
-test: binaries
+# DOS 2 test build exposes process exit codes to the host.
+grep2.com: $(OBJS)
+	$(LD) -target=dos2 -o $@ $(OBJS)
+
+test: binaries grep2.com
 	sh test.sh
 	python3 ../tools/test-consistency.py grep
 

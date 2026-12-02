@@ -1,7 +1,7 @@
 #!/bin/sh
 # Regression tests for the CP/M-86 grep port.
 #
-# Both binaries are exercised through emu2. Two target differences matter here:
+# Exercises CP/M-86, DOS 1 and DOS 2 binaries through emu2.
 #
 #   - emu2 does not fold the command tail the way the CP/M-86 CCP does, so the
 #     patterns below are written in upper case on purpose: that is what grep
@@ -19,12 +19,12 @@ LC_ALL=C
 export LC_ALL
 
 TIMEOUT=10
-TARGETS="grep.cmd grep.com"
+TARGETS="grep.cmd grep.com grep2.com"
 fail=0
 
 for binary in $TARGETS; do
 	if [ ! -f $binary ]; then
-		echo "$binary missing, run make first" >&2
+		echo "$binary missing, run make test" >&2
 		exit 1
 	fi
 done
@@ -50,11 +50,11 @@ hello again
 nothing here
 EOF
 
-# CP/M-86 programs terminate through BDOS 0, which carries no exit status.
+# Only the DOS 2 build returns an application exit status.
 has_status() {
 	case $1 in
-	*.cmd) return 1 ;;
-	*)     return 0 ;;
+	*2.com) return 0 ;;
+	*)      return 1 ;;
 	esac
 }
 

@@ -21,7 +21,11 @@ sort.cmd: $(OBJS)
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(OBJS)
 	$(CMDINFO) $@
 
-test: binaries
+# DOS 2 test build exposes process exit codes to the host.
+sort2.com: $(OBJS)
+	$(LD) -target=dos2 -o $@ $(OBJS)
+
+test: binaries sort2.com
 	sh test.sh
 	python3 ../tools/test-consistency.py sort
 

@@ -1,11 +1,11 @@
 #!/bin/sh
 # Regression tests for the CP/M-86 diff port.
 #
-# Exercises both binaries through emu2. Key target differences:
+# Exercises CP/M-86, DOS 1 and DOS 2 binaries through emu2.
 #
 #   - emu2 does not fold the command tail the way the CP/M-86 CCP does,
 #     so file names and option arguments below are written in upper case.
-#   - CP/M-86 has no exit status; diff.cmd status is not checked.
+#   - Only the DOS 2 build returns an application exit status.
 #   - Two explicit file arguments are always required (no stdin, no dirs).
 
 cd "$(dirname "$0")" || exit 1
@@ -14,12 +14,12 @@ LC_ALL=C
 export LC_ALL
 
 TIMEOUT=10
-TARGETS="diff.cmd diff.com"
+TARGETS="diff.cmd diff.com diff2.com"
 fail=0
 
 for binary in $TARGETS; do
 	if [ ! -f "$binary" ]; then
-		echo "$binary missing, run make first" >&2
+		echo "$binary missing, run make test" >&2
 		exit 1
 	fi
 done
@@ -51,8 +51,8 @@ printf 'abc\201def\n' > BIN2.TXT
 
 has_status() {
 	case $1 in
-	*.cmd) return 1 ;;
-	*)     return 0 ;;
+	*2.com) return 0 ;;
+	*)      return 1 ;;
 	esac
 }
 

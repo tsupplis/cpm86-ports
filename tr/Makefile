@@ -21,7 +21,11 @@ tr.cmd: $(OBJS)
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(OBJS)
 	$(CMDINFO) $@
 
-test: binaries
+# DOS 2 test build exposes process exit codes to the host.
+tr2.com: $(OBJS)
+	$(LD) -target=dos2 -o $@ $(OBJS)
+
+test: binaries tr2.com
 	sh test.sh
 	python3 ../tools/test-consistency.py tr
 

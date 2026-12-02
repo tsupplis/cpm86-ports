@@ -1,12 +1,12 @@
 #!/bin/sh
 # Regression tests for the CP/M-86 sed port.
 #
-# Exercises both binaries through emu2. Key target differences:
+# Exercises CP/M-86, DOS 1 and DOS 2 binaries through emu2.
 #
 #   - emu2 does not fold the command tail the way the CP/M-86 CCP does,
 #     so scripts below are written in upper case: that is what sed receives
 #     on the target.
-#   - CP/M-86 has no exit status; sed.cmd status is not checked.
+#   - Only the DOS 2 build returns an application exit status.
 #   - Patterns use the % case-toggle layer: letters default to lower case,
 #     % raises the rest of the word. \% is a literal %.
 #
@@ -18,12 +18,12 @@ LC_ALL=C
 export LC_ALL
 
 TIMEOUT=10
-TARGETS="sed.cmd sed.com"
+TARGETS="sed.cmd sed.com sed2.com"
 fail=0
 
 for binary in $TARGETS; do
 	if [ ! -f "$binary" ]; then
-		echo "$binary missing, run make first" >&2
+		echo "$binary missing, run make test" >&2
 		exit 1
 	fi
 done
@@ -41,8 +41,8 @@ EOF
 
 has_status() {
 	case $1 in
-	*.cmd) return 1 ;;
-	*)     return 0 ;;
+	*2.com) return 0 ;;
+	*)      return 1 ;;
 	esac
 }
 

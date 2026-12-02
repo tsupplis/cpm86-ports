@@ -954,8 +954,9 @@ void test_number() {
     /* Short decimal literals (up to 15 significant digits) must match
      * te_strtod exactly, not just within the fuzz slack above. Scaling by an
      * inexact pow(10, -n) made these one ulp off on native targets. Whether
-     * 0.1+0.2==0.3 holds depends on the platform's double arithmetic (it is
-     * false on IEEE hosts and true on Aztec), so compare against the C result. */
+     * 0.1+0.2==0.3 holds depends on the platform's double arithmetic.
+     * Compare against runtime C arithmetic: a vintage compiler's constant
+     * folder may use different rounding from the patched runtime. */
     {
         
         int j;
@@ -968,8 +969,12 @@ void test_number() {
                 printf("FAILED: %s => %.17g, expected %.17g (err=%d)\n",
                     smoke_exact_number_exprs[j], got, expected, err);
         }
-        lok(te_interp("0.1+0.2==0.3", 0) == (double)(0.1 + 0.2 == 0.3));
-        lok(te_interp("0.1+0.2", 0) == 0.1 + 0.2);
+        {
+            volatile double tenth = 0.1, fifth = 0.2, three_tenths = 0.3;
+            const double sum = tenth + fifth;
+            lok(te_interp("0.1+0.2==0.3", 0) == (double)(sum == three_tenths));
+            lok(te_interp("0.1+0.2", 0) == sum);
+        }
     }
 }
 

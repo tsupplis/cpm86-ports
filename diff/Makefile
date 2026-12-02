@@ -24,7 +24,11 @@ diff.cmd: $(OBJS)
 	$(LD) $(CPM86_LDFLAGS) -o $@ $(OBJS)
 	$(CMDINFO) $@
 
-test: binaries
+# DOS 2 test build exposes process exit codes to the host.
+diff2.com: $(OBJS)
+	$(LD) -target=dos2 -o $@ $(OBJS)
+
+test: binaries diff2.com
 	sh test.sh
 	python3 ../tools/test-consistency.py diff
 

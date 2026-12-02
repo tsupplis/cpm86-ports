@@ -6,29 +6,29 @@ root = pathlib.Path.cwd()
 count = 0
 def check(args, data, expected=None, output=False, diagnostic=None, extra=None):
     global count
-    for ext in ('cmd', 'com'):
+    for suffix in ('.cmd', '.com', '2.com'):
         with tempfile.TemporaryDirectory() as folder:
             wd = pathlib.Path(folder)
             (wd/'IN.TXT').write_text(data)
             for name, contents in (extra or {}).items(): (wd/name).write_text(contents)
-            p = subprocess.run(['emu2', str(root/(root.name+'.'+ext)), *args],
+            p = subprocess.run(['emu2', str(root/(root.name+suffix)), *args],
                                cwd=wd, stdin=subprocess.DEVNULL, start_new_session=True, capture_output=True, timeout=20)
             text = p.stdout.decode('latin1').replace('\r', '')
             if diagnostic:
-                assert diagnostic in text + p.stderr.decode('latin1'), (ext,args,text,p.stderr)
-                if ext == 'com': assert p.returncode != 0, (args,p.returncode)
+                assert diagnostic in text + p.stderr.decode('latin1'), (suffix,args,text,p.stderr)
+                if suffix == '2.com': assert p.returncode != 0, (args,p.returncode)
             else:
-                assert p.returncode == 0, (ext,args,p.returncode,p.stderr)
+                assert p.returncode == 0, (suffix,args,p.returncode,p.stderr)
                 if output:
-                    assert (wd/'OUT.TXT').exists(), (ext,args,text,p.stderr)
+                    assert (wd/'OUT.TXT').exists(), (suffix,args,text,p.stderr)
                     text = (wd/'OUT.TXT').read_bytes().decode('latin1').replace('\r','').split('\x1a')[0]
-                elif ext == 'cmd' and text.endswith('\n'):
+                elif suffix == '.cmd' and text.endswith('\n'):
                     text = text[:-1] # BDOS termination emits a console newline
-                assert text == expected, (ext,args,repr(text[:300]),repr(expected[:300]))
+                assert text == expected, (suffix,args,repr(text[:300]),repr(expected[:300]))
             for name, contents in (extra or {}).items():
                 if name.startswith('SRT'):
-                    assert (wd/name).read_text() == contents, (ext,args,'existing temp changed')
-            assert {p.name for p in wd.glob('SRT*.TMP')} == {n for n in (extra or {}) if n.startswith('SRT')}, (ext,args,'temporary files left behind')
+                    assert (wd/name).read_text() == contents, (suffix,args,'existing temp changed')
+            assert {p.name for p in wd.glob('SRT*.TMP')} == {n for n in (extra or {}) if n.startswith('SRT')}, (suffix,args,'temporary files left behind')
             count += 1
 
 check(['IN.TXT'], 'z\na\nb', 'a\nb\nz\n')
@@ -66,7 +66,7 @@ check(['-O','SRT00AA.TMP','IN.TXT'], ''.join(lines), diagnostic='output conflict
 check(['IN.TXT','MISSING.TXT'], ''.join(lines), diagnostic='cannot open')
 
 # Inspect raw output: CRLF, final unterminated lines, Ctrl-Z, and empty files.
-for ext in ('cmd','com'):
+for suffix in ('.cmd', '.com', '2.com'):
     for merge in (False, True):
         for data, expected in [
             (b'a\nb\n', b'a\r\nb\r\n'),
@@ -80,26 +80,26 @@ for ext in ('cmd','com'):
                 wd=pathlib.Path(folder)
                 (wd/'IN.TXT').write_bytes(data)
                 args=(['-M'] if merge else [])+['-O','OUT.TXT','IN.TXT']
-                p=subprocess.run(['emu2',str(root/('sort.'+ext)),*args],cwd=wd,stdin=subprocess.DEVNULL,start_new_session=True,capture_output=True,timeout=20)
-                assert p.returncode == 0, (ext,args,p.stderr)
+                p=subprocess.run(['emu2',str(root/('sort'+suffix)),*args],cwd=wd,stdin=subprocess.DEVNULL,start_new_session=True,capture_output=True,timeout=20)
+                assert p.returncode == 0, (suffix,args,p.stderr)
                 raw=(wd/'OUT.TXT').read_bytes()
-                if ext == 'cmd':
+                if suffix == '.cmd':
                     payload,marker,padding=raw.partition(b'\x1a')
-                    assert (not raw or marker) and len(raw)%128 == 0, (ext,raw)
+                    assert (not raw or marker) and len(raw)%128 == 0, (suffix,raw)
                 else: payload=raw
-                assert payload == expected, (ext,merge,data,raw)
+                assert payload == expected, (suffix,merge,data,raw)
                 assert not list(wd.glob('SRT*.TMP'))
                 count+=1
 # Check mode must not truncate its input or an unrelated output destination.
-for ext in ('cmd','com'):
+for suffix in ('.cmd', '.com', '2.com'):
     for output in ('IN.TXT','OUT.TXT'):
         with tempfile.TemporaryDirectory() as folder:
             wd=pathlib.Path(folder)
             original=b'a\r\nb\r\n'
             (wd/'IN.TXT').write_bytes(original)
             (wd/'OUT.TXT').write_bytes(b'keep me')
-            p=subprocess.run(['emu2',str(root/('sort.'+ext)),'-C','-O',output,'IN.TXT'],cwd=wd,stdin=subprocess.DEVNULL,start_new_session=True,capture_output=True,timeout=20)
-            assert p.returncode == 0, (ext,output,p.stderr)
+            p=subprocess.run(['emu2',str(root/('sort'+suffix)),'-C','-O',output,'IN.TXT'],cwd=wd,stdin=subprocess.DEVNULL,start_new_session=True,capture_output=True,timeout=20)
+            assert p.returncode == 0, (suffix,output,p.stderr)
             assert (wd/'IN.TXT').read_bytes() == original
             assert (wd/'OUT.TXT').read_bytes() == b'keep me'
             count+=1
