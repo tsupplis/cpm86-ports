@@ -116,7 +116,7 @@ Ancillary goals:
 
 #### Kernel replacements for VCPM and Z80
 
-All three distributions ship `RUNZ80 NAME.COM` as a replacement for `Z80.CMD`. It runs CP/M 2.2 programs with 8080 or Z80 instructions in software, including on an Intel 8086 or 8088.
+All three distributions ship `RUNZ80 NAME.COM` as a replacement for `Z80.CMD`. It runs CP/M 2.2 programs with 8080 or Z80 instructions in software, including on an Intel 8086 or 8088. The performances of RUNZ80 are equivalent to Z80.CMD with a 62K TPA instead of 48K and pass full documented and undocumented Z80 regression testing.
 
 For 8080 programs on a NEC V20/V30, the replacement for `VCPM.CMD` uses the CPU's 8080 mode. It is to be noted that VCPM.CMD is not safe on concurrent OSes as V20 switch to 8080 mode is not reetrant.
 
