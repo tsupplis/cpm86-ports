@@ -104,7 +104,7 @@ Ancillary goals:
 | --- | --- | --- | --- | --- |
 | [tinasm](tinasm/README.md) | NASM Assembler (reduced) | Oscar Toledo G. | BSD 2-Clause | |
 | [ansi2kr](ansi2kr/README.md) | ANSI C to K&R C converter for BDS C and MSX-C | masakioba / upstream ansi2kr sources | BSD 2-Clause | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
-| [cpu](cpu/README.md) | CPU tools: 80x86 (8080-to-8086 source translator), vcpm (V20 hardware 8080 emulator), z80 (software 8080 emulator) and cpuid (processor detection) | Harold V. McIntosh; Stephen Hunt; Pat Hester and Bill Earnest; Richard C. Leinecker and Kirk Lawrence | Mixed / Freeware | |
+| [cpu](cpu/README.md) | CPU tools: 80x86 (8080-to-8086 source translator), vcpm (V20 hardware 8080 emulator, CP/M-86 only, not safe with Concurrent OSes), z80 (software 8080/Z80 emulator) and cpuid (processor detection) | Harold V. McIntosh; Stephen Hunt; Pat Hester and Bill Earnest; Richard C. Leinecker and Kirk Lawrence | Mixed / Freeware | Preferably use CP/M-86 OS [Kernel replacements](#kernel-replacements-for-vcpm-and-z80) |
 | [figforth](figforth/README.md) | Native fig-FORTH 1.0 with file-backed block storage | Thomas Newman / Charlie Krajewski, CP/M-86 adapter | Public domain; retain FIG credit | |
 | [focal](focal/README.md) | FOCAL-81 interpretive language interpreter | Dave Conroy / Akira KIDA | Public domain | |
 | [patcher](patcher/README.md) | Build a dedicated binary patch installer with expected-byte verification | PATCHER 1.0 (8-Jan-2001) | Public domain | |
@@ -113,6 +113,18 @@ Ancillary goals:
 | [tinybas](tinybas/README.md) | Tiny BASIC interpreter | Classic Tiny BASIC sources | Public domain / Abandonware | |
 | [xlisp](xlisp/) | Lisp interpreter and runtime | David Betz | Public domain / Abandonware | |
 | [yacc](yacc/) | YACC-compatible parser generator | RetroBSD / original yacc sources | BSD-style | |
+
+#### Kernel replacements for VCPM and Z80
+
+All three distributions ship `RUNZ80 NAME.COM` as a replacement for `Z80.CMD`. It runs CP/M 2.2 programs with 8080 or Z80 instructions in software, including on an Intel 8086 or 8088.
+
+For 8080 programs on a NEC V20/V30, the replacement for `VCPM.CMD` uses the CPU's 8080 mode. It is to be noted that VCPM.CMD is not safe on concurrent OSes as V20 switch to 8080 mode is not reetrant.
+
+| Distribution | How to launch |
+| --- | --- |
+| [CP/M-86](https://github.com/tsupplis/cpm86-kernel) | Boot the experimental PC kernel (`cpmexp.sys`) and type `NAME` at the CCP prompt to run `NAME.COM`. |
+| [Concurrent CP/M-86](https://github.com/tsupplis/ccpm86-kernel) | Type `NAME.COM` in native TMP, or use `RUN80 NAME.COM` in either native TMP or PC-MODE. |
+| [Concurrent DOS 4.1](https://github.com/tsupplis/cdos41-kernel) | Use `RUN80 NAME.COM`. A bare `.COM` name launches a DOS program. |
 
 ### Libraries
 
