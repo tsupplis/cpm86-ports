@@ -61,7 +61,7 @@ typedef struct erow {
 struct editorConfig {
     int cx,cy;  /* Source byte and document row; numrows is the editable EOF line. */
     int rowoff;     /* Offset of row displayed. */
-    int coloff;     /* Offset of column displayed. */
+    int toppart;     /* Wrapped part of the first displayed file row. */
     int screenrows; /* Number of rows that we can show */
     int screencols; /* Number of cols that we can show */
     int numrows;    /* Number of rows */
@@ -388,6 +388,116 @@ static void editRefused(void) {
     editorSetStatusMessage("Edit refused: line too long or insufficient memory");
 }
 
+typedef struct {
+    int x, y;
+} position;
+
+typedef struct {
+    position first, last;
+} selection;
+
+static int marking;
+static position anchor;
+static char *clipboard;
+
+static selection selected(void) {
+    selection s;
+    s.first.x = s.last.x = E.cx;
+    s.first.y = s.last.y = E.cy;
+    if (marking) {
+        if (anchor.y < E.cy || (anchor.y == E.cy && anchor.x < E.cx))
+            s.first = anchor;
+        else
+            s.last = anchor;
+    }
+    return s;
+}
+
+static int nonempty(selection *s) {
+    return s->first.x != s->last.x || s->first.y != s->last.y;
+}
+
+/* Construct only the changed lines. Existing rows and clipboard remain
+ * owned by the editor until every replacement allocation succeeds. */
+static int replaceRange(selection *s, const char *text) {
+    int a = s->first.y, b = s->last.y, prefix = s->first.x;
+    int tail = b < E.numrows ? E.row[b].size - s->last.x : 0;
+    int after = b < E.numrows ? b+1 : b;
+    int i, made = 0, cursorx = prefix, cursory = a;
+    long parts = 1, total;
+    const char *p, *nl;
+    erow *rows, *r;
+
+    for (p=text; *p; ++p) if (*p=='\n') ++parts;
+    if (b == E.numrows && (p==text ? !prefix : p[-1]=='\n')) --parts;
+    total = a + parts + (E.numrows-after);
+    if (total * sizeof(erow) > 32767L) return 0;
+    rows = malloc((unsigned)(total ? total : 1)*sizeof(erow));
+    if (!rows) return 0;
+    p = text;
+    while (made < parts) {
+        int n, suffix;
+        long len;
+        nl = strchr(p,'\n');
+        n = nl ? nl-p : strlen(p);
+        suffix = nl ? 0 : tail;
+        len = (long)prefix+n+suffix;
+        r = &rows[a+made];
+        if (len>MAX_ROW || !(r->chars=malloc((int)len+1))) goto fail;
+        if (prefix) memcpy(r->chars,E.row[a].chars,prefix);
+        memcpy(r->chars+prefix,p,n);
+        if (suffix) memcpy(r->chars+prefix+n,E.row[b].chars+s->last.x,suffix);
+        r->size = (int)len;
+        r->chars[r->size] = 0;
+        if (!editorRenderRow(r)) { free(r->chars); goto fail; }
+        ++made;
+        if (!nl) { cursorx=prefix+n; break; }
+        p=nl+1;
+        prefix=cursorx=0;
+        ++cursory;
+    }
+    if (a) memcpy(rows,E.row,a*sizeof(erow));
+    if (after<E.numrows) memcpy(rows+a+made,E.row+after,(E.numrows-after)*sizeof(erow));
+    for (i=a; i<after; ++i) editorFreeRow(&E.row[i]);
+    free(E.row);
+    E.row=rows;
+    E.numrows=E.rowcap=(int)total;
+    E.cx=cursorx; E.cy=cursory; E.dirty=1; marking=0;
+    return 1;
+fail:
+    while (made) editorFreeRow(&rows[a+ --made]);
+    free(rows);
+    return 0;
+}
+
+static void copyRange(selection *s, int cut) {
+    long size = 0;
+    char *fresh, *out;
+    int y, start, end;
+    if (!nonempty(s)) {
+        editorSetStatusMessage("Select text with Ctrl-B and arrows");
+        return;
+    }
+    for (y=s->first.y; y<=s->last.y && y<E.numrows; ++y) {
+        start = y==s->first.y ? s->first.x : 0;
+        end = y==s->last.y ? s->last.x : E.row[y].size;
+        size += end-start+(y<s->last.y);
+    }
+    if (size>32766L || !(fresh=malloc((int)size+1))) { editRefused(); return; }
+    out=fresh;
+    for (y=s->first.y; y<=s->last.y && y<E.numrows; ++y) {
+        start = y==s->first.y ? s->first.x : 0;
+        end = y==s->last.y ? s->last.x : E.row[y].size;
+        memcpy(out,E.row[y].chars+start,end-start);
+        out+=end-start;
+        if (y<s->last.y) *out++='\n';
+    }
+    *out=0;
+    if (cut && !replaceRange(s,"")) { free(fresh); editRefused(); return; }
+    free(clipboard); clipboard=fresh; marking=0;
+    editorSetStatusMessage(cut ? "Cut" : "Copied");
+}
+
 void editorInsertChar(int c) {
     char ch = c;
     int ok;
@@ -615,28 +725,90 @@ void abGoto(struct abuf *ab, int row, int col) {
     abAppend(ab,seq,4);
 }
 
+static int selectedBreak(int row) {
+    return marking && ((anchor.y <= row && row < E.cy) ||
+                       (E.cy <= row && row < anchor.y));
+}
+
+/* A cursor at the end of an exactly full line occupies the next cell. */
+static int lastPart(int row) {
+    int cols;
+    if (row >= E.numrows) return 0;
+    cols = E.row[row].rsize;
+    if (cols && !(row == E.cy && E.cx == E.row[row].size) && !selectedBreak(row)) cols--;
+    return cols / E.screencols;
+}
+
+static void stepView(int *row, int *part, int direction) {
+    if (direction < 0) {
+        if (*part) --*part;
+        else if (*row) *part = lastPart(--*row);
+    } else if (*part < lastPart(*row)) ++*part;
+    else if (*row < E.numrows) {
+        ++*row;
+        *part = 0;
+    }
+}
+
+static void moveVertical(int distance) {
+    int col, part, row = E.cy, byte = 0, x = 0, next;
+    long target;
+    col = row < E.numrows ? displayColumn(&E.row[row],E.cx) : 0;
+    part = col / E.screencols;
+    while (distance) {
+        int dir = distance < 0 ? -1 : 1;
+        stepView(&row,&part,dir);
+        distance -= dir;
+    }
+    target = (long)part * E.screencols + col % E.screencols;
+    if (row < E.numrows) {
+        while (byte < E.row[row].size) {
+            next = x + charWidth(x,E.row[row].chars[byte]);
+            if (next > target && x / E.screencols == part) break;
+            x = next;
+            ++byte;
+        }
+    }
+    E.cy = row;
+    E.cx = byte;
+}
+
 /* This function writes the whole screen using VT52 escape sequences
  * starting from the logical state of the editor in the global state 'E'.
  * VT52 has no colors: syntax highlight is not shown, only non printable
  * characters and search matches are drawn in reverse video. Every row is
  * positioned explicitly so nothing depends on newlines or auto wrap. */
 void editorRefreshScreen(void) {
+    selection sel;
+    int selstart, selend;
+    int part, cursorpart, cursorrow = 0, start, earliest, firstpart;
     int y, len, rlen, msglen, j, cx, filerow, rev;
     erow *r;
     char status[80], rstatus[80];
     char *c;
     static struct abuf ab; /* static: keep the 1K buffer off the stack */
 
+    sel = selected();
     cx = E.cy < E.numrows ? displayColumn(&E.row[E.cy],E.cx) : 0;
-    if (cx < E.coloff) E.coloff = cx;
-    if (cx-E.coloff >= E.screencols) E.coloff = cx-E.screencols+1;
-    if (E.cy < E.rowoff) E.rowoff = E.cy;
-    if (E.cy-E.rowoff >= E.screenrows) E.rowoff = E.cy-E.screenrows+1;
+    cursorpart = cx / E.screencols;
+    earliest = E.cy;
+    firstpart = cursorpart;
+    for (y = 1; y < E.screenrows; ++y) stepView(&earliest,&firstpart,-1);
+    if (E.rowoff > E.cy || (E.rowoff == E.cy && E.toppart > cursorpart)) {
+        E.rowoff = E.cy;
+        E.toppart = cursorpart;
+    } else if (E.rowoff < earliest || (E.rowoff == earliest && E.toppart < firstpart)) {
+        E.rowoff = earliest;
+        E.toppart = firstpart;
+    }
+    filerow = E.rowoff;
+    part = E.toppart;
+    if (part > lastPart(filerow)) part = E.toppart = lastPart(filerow);
     ab.len = 0;
 
     abAppend(&ab,"\033n",2); /* ESC n: disable cursor while drawing. */
     for (y = 0; y < E.screenrows; y++) {
-        filerow = E.rowoff+y;
+        if (filerow == E.cy && part == cursorpart) cursorrow = y;
         abGoto(&ab,y,0);
 
         if (filerow >= E.numrows) {
@@ -655,22 +827,29 @@ void editorRefreshScreen(void) {
                 abAppend(&ab,"~",1);
             }
             abAppend(&ab,"\x1bK",2);
+            ++filerow;
             continue;
         }
 
         r = &E.row[filerow];
 
-        len = r->rsize - E.coloff;
+        selstart = selend = 0;
+        if (marking && filerow >= sel.first.y && filerow <= sel.last.y) {
+            selstart = filerow == sel.first.y ? displayColumn(r,sel.first.x) : 0;
+            selend = filerow == sel.last.y ? displayColumn(r,sel.last.x) : r->rsize;
+        }
+        start = part * E.screencols;
+        len = r->rsize - start;
         rev = 0;
         if (len > 0) {
             if (len > E.screencols) len = E.screencols;
-            c = r->render+E.coloff;
+            c = r->render+start;
             for (j = 0; j < len; j++) {
                 /* Never send control or 8-bit bytes to the console: show
                  * them as ^A..^Z or '?' in reverse video. */
                 int np = ((unsigned char)c[j] < 32 || (unsigned char)c[j] >= 127);
-                int col = E.coloff+j;
-                int want = np || (filerow == E.matchrow &&
+                int col = start+j;
+                int want = np || (col >= selstart && col < selend) || (filerow == E.matchrow &&
                                   col >= E.matchstart && col < E.matchend);
                 if (want != rev) {
                     abAppend(&ab,want ? "\x1bp" : "\x1bq",2);
@@ -685,7 +864,12 @@ void editorRefreshScreen(void) {
             }
             if (rev) abAppend(&ab,"\x1bq",2);
         }
+        if (len < E.screencols && selectedBreak(filerow)) {
+            abAppend(&ab,"\x1bp \x1bq",5);
+            ++len;
+        }
         if (len < E.screencols) abAppend(&ab,"\x1bK",2);
+        stepView(&filerow,&part,1);
     }
 
     /* Create a two rows status. First row: */
@@ -716,7 +900,7 @@ void editorRefreshScreen(void) {
     if (msglen > 0) abAppend(&ab,E.statusmsg,msglen);
     abAppend(&ab,"\x1bK",2);
 
-    abGoto(&ab,E.cy-E.rowoff,cx-E.coloff);
+    abGoto(&ab,cursorrow,cx % E.screencols);
     abAppend(&ab,"\033m",2); /* ESC m: enable cursor at its final position. */
     abFlush(&ab);
 }
@@ -739,14 +923,14 @@ void editorFind(int fd) {
     int qlen = 0;
     int last_match = -1; /* Last line where a match was found. -1 for none. */
     int find_next = 0; /* if 1 search next, if -1 search prev. */
-    int saved_cx, saved_cy, saved_coloff, saved_rowoff;
+    int saved_cx, saved_cy, saved_toppart, saved_rowoff;
     int c;
 
     query[0] = '\0';
 
     /* Save the cursor position in order to restore it later. */
     saved_cx = E.cx; saved_cy = E.cy;
-    saved_coloff = E.coloff; saved_rowoff = E.rowoff;
+    saved_toppart = E.toppart; saved_rowoff = E.rowoff;
 
     while(1) {
         editorSetStatusMessage(
@@ -760,7 +944,7 @@ void editorFind(int fd) {
         } else if (c == ESC || c == ENTER) {
             if (c == ESC) {
                 E.cx = saved_cx; E.cy = saved_cy;
-                E.coloff = saved_coloff; E.rowoff = saved_rowoff;
+                E.toppart = saved_toppart; E.rowoff = saved_rowoff;
             }
             E.matchrow = -1;
             editorSetStatusMessage("");
@@ -807,7 +991,7 @@ void editorFind(int fd) {
                 E.matchend = displayColumn(row,match_offset+qlen);
                 E.cy = E.rowoff = current;
                 E.cx = match_offset;
-                E.coloff = 0;
+                E.toppart = 0;
             }
         }
     }
@@ -831,10 +1015,10 @@ void editorMoveCursor(int key) {
         }
         break;
     case ARROW_UP:
-        if (E.cy) E.cy--;
+        moveVertical(-1);
         break;
     case ARROW_DOWN:
-        if (E.cy < E.numrows) E.cy++;
+        moveVertical(1);
         break;
     }
     rowlen = E.cy < E.numrows ? E.row[E.cy].size : 0;
@@ -850,13 +1034,36 @@ void editorProcessKeypress(int fd) {
     static int quit_times = KILO_QUIT_TIMES;
 
     int c = editorReadKey(fd);
+    selection sel;
+    char typed[2];
+    sel = selected();
+    if (marking && (c==ENTER || c==CTRL_H || c==BACKSPACE || c==DEL_KEY ||
+                    c==TAB || (c>=32 && c<256))) {
+        if (nonempty(&sel)) {
+            typed[0] = c==ENTER ? '\n' : c==CTRL_H || c==BACKSPACE || c==DEL_KEY ? 0 : c;
+            typed[1] = 0;
+            if (!replaceRange(&sel,typed)) editRefused();
+            quit_times=KILO_QUIT_TIMES;
+            return;
+        }
+        marking=0;
+    }
     switch(c) {
     case ENTER:         /* Enter */
         editorInsertNewline();
         break;
-    case CTRL_C:        /* Ctrl-c */
-        /* We ignore ctrl-c, it can't be so simple to lose the changes
-         * to the edited file. */
+    case 2: /* Ctrl-B marks the start of a selection. */
+        marking=!marking;
+        anchor.x=E.cx; anchor.y=E.cy;
+        editorSetStatusMessage(marking ? "Select with arrows; Ctrl-C copy, Ctrl-X cut" : "Selection cleared");
+        break;
+    case CTRL_C:
+    case 24: /* Ctrl-X */
+        copyRange(&sel,c==24);
+        break;
+    case 22: /* Ctrl-V */
+        if (!clipboard) editorSetStatusMessage("Clipboard empty");
+        else if (!replaceRange(&sel,clipboard)) editRefused();
         break;
     case CTRL_Q:        /* Ctrl-q */
         /* Quit if the file was already saved. */
@@ -873,6 +1080,7 @@ void editorProcessKeypress(int fd) {
         editorSave();
         break;
     case CTRL_F:
+        marking=0;
         editorFind(fd);
         break;
     case BACKSPACE:     /* Backspace */
@@ -882,24 +1090,14 @@ void editorProcessKeypress(int fd) {
         break;
     case HOME_KEY:
         E.cx = 0;
-        E.coloff = 0;
+        E.toppart = 0;
         break;
     case END_KEY:
         E.cx = E.cy < E.numrows ? E.row[E.cy].size : 0;
         break;
     case PAGE_UP:
     case PAGE_DOWN:
-        E.cy = E.rowoff;
-        if (c == PAGE_DOWN) {
-            E.cy += E.screenrows-1;
-            if (E.cy > E.numrows) E.cy = E.numrows;
-        }
-        {
-        int times = E.screenrows;
-        while(times--)
-            editorMoveCursor(c == PAGE_UP ? ARROW_UP:
-                                            ARROW_DOWN);
-        }
+        moveVertical(c == PAGE_UP ? -E.screenrows : E.screenrows);
         break;
 
     case ARROW_UP:
@@ -912,7 +1110,7 @@ void editorProcessKeypress(int fd) {
         /* Just refresht the line as side effect. */
         break;
     case ESC:
-        /* Nothing to do for ESC in this mode. */
+        marking=0;
         break;
     default:
         editorInsertChar(c);
@@ -939,7 +1137,7 @@ void initEditor(void) {
     E.cx = 0;
     E.cy = 0;
     E.rowoff = 0;
-    E.coloff = 0;
+    E.toppart = 0;
     E.numrows = 0;
     E.row = NULL;
     E.rowcap = 0;
@@ -962,7 +1160,7 @@ int main(int argc, char **argv) {
     }
     enableRawMode(STDIN_FILENO);
     editorSetStatusMessage(
-        "HELP: Ctrl-S = save | Ctrl-Q = quit | Ctrl-F = find");
+        "HELP: Ctrl-S = save | Ctrl-Q = quit | Ctrl-F = find | Ctrl-B = select");
     while(1) {
         editorRefreshScreen();
         editorProcessKeypress(STDIN_FILENO);

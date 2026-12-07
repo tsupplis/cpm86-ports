@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parent
-for mode in [0, 1, 2, 3, *range(10, 31)]:
+for mode in [0, 1, 2, 3, *range(10, 32)]:
     with tempfile.TemporaryDirectory() as folder:
         wd = Path(folder)
         drive = wd / 'b'
@@ -27,6 +27,8 @@ for mode in [0, 1, 2, 3, *range(10, 31)]:
                            start_new_session=True, timeout=10)
         text = (p.stdout+p.stderr).decode('latin1')
         assert 'KILO PASS' in text and 'FAIL:' not in text, (mode, text)
+        if mode == 24:
+            assert '\x1bY! ' + 'Q'*80 + '\x1bY\x22 ' + 'Q'*20 in text, 'wrapped VT52 rows'
         if mode in (25, 26, 27, 29):
             if mode == 27:
                 assert not target.exists()
@@ -37,11 +39,11 @@ for mode in [0, 1, 2, 3, *range(10, 31)]:
             assert len(copies) == 1, (mode, copies)
             expected = b'!\r\n' if mode == 26 else b'!first\r\nlast\r\n'
             assert copies[0].read_bytes().split(b'\x1a', 1)[0] == expected
-        elif mode in (0, 24, 28, 30):
+        elif mode in (0, 24, 28, 30, 31):
             if mode == 30:
                 target = drive / "FS0000.TMP"
                 assert [f.name.upper() for f in drive.iterdir()] == ["FS0000.TMP"]
-            expected = {0: b'saved\r\nlast\r\n', 28: b'12\r\n', 30: b'12\r\n',
+            expected = {31: b'first\r\nlast\r\n', 0: b'saved\r\nlast\r\n', 28: b'12\r\n', 30: b'12\r\n',
                         24: b'\t!XYZ\r\n'+b'Q'*100+b'!follow\r\nkeep\r\n'}[mode]
             assert target.read_bytes().split(b'\x1a', 1)[0] == expected
         else:

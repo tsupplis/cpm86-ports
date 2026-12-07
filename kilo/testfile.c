@@ -102,6 +102,34 @@ static void editFailures(void)
     need(E.numrows==2 && !strcmp(E.row[0].chars,"first"),"rejoin");
 }
 
+static void clipTests(void)
+{
+    int n;
+    /* Backward selection: "rst", the line break, and "la". */
+    E.cy=1; E.cx=2;
+    keys("\002\033A\003");
+    need(!E.dirty && clipboard && !strcmp(clipboard,"rst\nla"),"copy backward");
+    E.cy=1; E.cx=2; keys("\002\033A");
+    for (n=1; n<=4; ++n) {
+        allocations=0; fail_alloc=n;
+        keys("\030");
+        need(!E.dirty && marking && E.numrows==2 && !strcmp(clipboard,"rst\nla") &&
+             !strcmp(E.row[0].chars,"first") && !strcmp(E.row[1].chars,"last"),"cut rollback");
+    }
+    fail_alloc=0; keys("\030");
+    need(E.numrows==1 && !strcmp(E.row[0].chars,"fist"),"cut joined rows");
+    for (n=1; n<=5; ++n) {
+        allocations=0; fail_alloc=n;
+        keys("\026");
+        need(E.cx==2 && E.numrows==1 && !strcmp(E.row[0].chars,"fist"),"paste rollback");
+    }
+    fail_alloc=0; keys("\026");
+    need(E.numrows==2 && !strcmp(E.row[0].chars,"first") && !strcmp(E.row[1].chars,"last"),"paste multiline");
+    keys("\002\033A!"); /* Replace the same backward selection. */
+    need(E.numrows==1 && !strcmp(E.row[0].chars,"fi!st"),"type over selection");
+    keys("\002\033D\026\023"); /* Replace ! with clipboard, then save. */
+}
+
 static void coordinates(void)
 {
     allocations=0; fail_alloc=1;
@@ -112,12 +140,16 @@ static void coordinates(void)
     need(!strcmp(E.row[0].chars,"\t!XYZ"),"type at accepted match");
     keys("\033B\032"); /* down, end */
     editorRefreshScreen();
-    need(E.cx==100 && E.coloff==21,"end of wide line");
+    need(E.cx==100 && E.cy==1,"end of wide line");
+    keys("\033A");
+    need(E.cy==1 && E.cx==20,"up within wrapped line");
+    keys("\033B");
+    need(E.cy==1 && E.cx==100,"down within wrapped line");
     keys("\006X\033");
-    need(E.cx==100 && E.cy==1 && E.coloff==21,"Find cancel restores viewport");
+    need(E.cx==100 && E.cy==1,"Find cancel restores viewport");
     keys("\033C\010"); /* next row, backspace */
     editorRefreshScreen();
-    need(E.cy==1 && E.cx==100 && E.coloff==21 && E.numrows==3,"wide join cursor");
+    need(E.cy==1 && E.cx==100 && E.cy==1 && E.numrows==3,"wide join cursor");
     need(!strcmp(E.row[1].chars+E.cx,"follow") && !strcmp(E.row[2].chars,"keep"),
          "join preserved following rows");
     keys("!\023");
@@ -160,6 +192,7 @@ int main(int argc, char **argv)
         need(result==0,"open test document");
         switch (mode) {
         case 23: editFailures(); break;
+        case 31: clipTests(); break;
         case 24: coordinates(); break;
         case 25: case 26: case 27: case 29: saveConflict(mode); break;
         case 30: /* long extension aliases the first 8.3 scratch name */

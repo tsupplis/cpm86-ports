@@ -7,11 +7,20 @@ A screencast is available here: https://asciinema.org/a/90r2i9bq8po03nazhqtsifks
 
 Usage: kilo `<filename>`
 
+Long lines wrap at the screen edge. Up, Down and paging move by display rows.
+Home and End move to the ends of the file line. Screen wrapping preserves file line breaks.
+
 Keys:
 
+    CTRL-B: Start or cancel a selection; use navigation keys to extend it
+    CTRL-C: Copy selected text
+    CTRL-X: Cut selected text
+    CTRL-V: Paste at the cursor or replace the selection
     CTRL-S: Save
     CTRL-Q: Quit
     CTRL-F: Find string in file (ESC to exit search, arrows to navigate)
+
+The clipboard lasts until Kilo exits. Typing or pressing Enter replaces selected text.
 
 On CP/M-86, Kilo reads text through the first Ctrl-Z and rejects embedded
 NUL bytes before it. Saving an unchanged existing file leaves it alone.
