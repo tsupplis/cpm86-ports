@@ -180,7 +180,7 @@ def rename_and_copy_tags(guest):
     guest.type("m")
     guest.until(r"Copy to drive/user: *$")
     guest.type("c3:\n")
-    guest.until(r"1 of 1 tagged files copied, 0 skipped, 0 failed")
+    guest.until(r"1 of 1 tagged files copied, 0 skipped, 0 failed\nB0: \(system/hidden only\) >$")
 
 
 def cpm_directory(image, user):

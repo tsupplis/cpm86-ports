@@ -12,18 +12,20 @@ void keys_open(void)
 {
     concurrent = osver() >= 0x30 && (ostype() & (1 | OSTYPE_MULTIUSER));
     conout_direct(1);
+    cursor(CURSOR_OFF);
     if (concurrent)
         cputs("\0336");
 }
 
 void keys_close(void)
 {
+    cursor(CURSOR_ON);
     if (concurrent)
         cputs("\0337");
     conout_direct(0);
 }
 
-int read_key(void)
+static int decode_key(void)
 {
     int c = pending;
     pending = 0;
@@ -85,4 +87,15 @@ int read_key(void)
         pending = c;
         return K_ESCAPE;
     }
+}
+
+/* All Sheet prompts wait here after positioning the cursor. Keep it
+ * visible during input and hidden while the caller updates the display. */
+int read_key(void)
+{
+    int key;
+    cursor(CURSOR_ON);
+    key = decode_key();
+    cursor(CURSOR_OFF);
+    return key;
 }

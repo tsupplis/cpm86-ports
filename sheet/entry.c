@@ -120,7 +120,7 @@ static int view_menu(char *arg)
     if (c == 'p')
         return CMD_PANE;
     if (c == 'w')
-        return edit(arg, 8, "Width (4-75 or all N): ") ? CMD_WIDTH : CMD_CANCEL;
+        return edit(arg, 8, "Width (4-76 or all N): ") ? CMD_WIDTH : CMD_CANCEL;
     if (c == 'f')
         return edit(arg, 3, "Freeze here (Enter) or off: ") ? CMD_FREEZE : CMD_CANCEL;
     if (c == 's')

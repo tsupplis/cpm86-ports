@@ -19,7 +19,24 @@ static int row, col, dirty;
 static int marking, anchor_r, anchor_c;
 static char filename[16];
 
-static void draw_cell(int r, int c, int width, int active)
+/* Bounds describe the visible selection independently of drag direction.
+ * An inverted row interval means that only the cursor is highlighted. */
+typedef struct {
+    int row, col, top, bottom, left, right;
+} Selection;
+
+enum { PLAIN, RANGE_CELL, CURSOR_CELL };
+
+static int cell_style(const Selection *s, int r, int c, int active)
+{
+    if (active && r == s->row && c == s->col)
+        return CURSOR_CELL;
+    if (r >= s->top && r <= s->bottom && c >= s->left && c <= s->right)
+        return RANGE_CELL;
+    return PLAIN;
+}
+
+static void draw_cell(int r, int c, int width, int style)
 {
     char field[80], part[80];
     Cell cell;
@@ -43,45 +60,110 @@ static void draw_cell(int r, int c, int width, int active)
         memset(field, '#', width - 1);
     field[width - 1] = 0;
     sprintf(part, cell.kind == LABEL ? " %-*s" : " %*s", width - 1, field);
-    if (active && r == row && c == col)
+    if (style == CURSOR_CELL)
         cputs(SELECTED);
-    else if (marking && r >= (row < anchor_r ? row : anchor_r) &&
-             r <= (row > anchor_r ? row : anchor_r) &&
-             c >= (col < anchor_c ? col : anchor_c) && c <= (col > anchor_c ? col : anchor_c))
+    else if (style == RANGE_CELL)
         cputs("\033b@\033cC");
     cputs(part);
-    if (marking || (r == row && c == col))
+    if (style != PLAIN)
         cputs(NORMAL);
 }
 
-static void grid(void)
+static int draw_heading(const Pane *p)
 {
-    int i, r, c, width;
-    char part[80];
-    clrscr();
+    int c, width, spare = p->span - ROW_HEADER;
+    char part[VIEW_COLS];
+    cputs(HEADER);
+    cputs("    ");
+    for (c = 0; c < p->count; ++c) {
+        width = p->widths[c];
+        spare -= width;
+        memset(part, ' ', width);
+        part[width / 2] = 'A' + p->cols[c];
+        part[width] = 0;
+        cputs(part);
+    }
+    memset(part, ' ', spare);
+    if (spare >= 3 && p->cols[p->count - 1] < COLS - 1)
+        memcpy(part + spare - 3, "...", 3);
+    part[spare] = 0;
+    cputs(part);
+    return spare;
+}
+
+static void paint_cursor(const Pane *p, const Selection *s, int style)
+{
+    int y, x, width;
+    if (view_position(p, s->row, s->col, &y, &x, &width)) {
+        gotoxy(y, x);
+        draw_cell(s->row, s->col, width, style);
+    }
+}
+
+/* Data or layout changes invalidate the whole grid. Navigation changes only
+ * the scrolled pane, or individual highlights when its origin is stable. */
+static void grid(int full)
+{
+    static Selection previous;
+    static int top[2], left[2];
+    Selection now;
+    int i, r, c, x, style, repaint, spare;
+    char part[VIEW_COLS];
+    now.row = row;
+    now.col = col;
+    now.top = anchor_r < row ? anchor_r : row;
+    now.bottom = marking ? (anchor_r > row ? anchor_r : row) : -1;
+    now.left = anchor_c < col ? anchor_c : col;
+    now.right = anchor_c > col ? anchor_c : col;
     for (i = 0; i <= (view.split != 0); ++i) {
         Pane *p = &view.panes[i];
-        if (i)
+        repaint = full || p->top != top[i] || p->left != left[i];
+        if (!repaint && now.bottom < 0 && previous.bottom < 0) {
+            if (i == view.active && (previous.row != row || previous.col != col)) {
+                paint_cursor(p, &previous, PLAIN);
+                paint_cursor(p, &now, CURSOR_CELL);
+            }
+            continue;
+        }
+        if (repaint) {
             gotoxy(p->y, p->x);
-        cputs(HEADER);
-        cputs("    ");
-        for (c = 0; c < p->count; ++c) {
-            width = p->widths[c];
-            memset(part, ' ', width);
-            part[width / 2] = 'A' + p->cols[c];
-            part[width] = 0;
-            cputs(part);
+            spare = draw_heading(p);
+            if (full && p->x + p->span < VIEW_COLS) {
+                cputs(NORMAL);
+                cputs(" ");
+            }
         }
         for (r = 0; r < p->height; ++r) {
-            gotoxy(p->y + r + 1, p->x);
-            cputs(HEADER);
-            sprintf(part, "%3d ", p->rows[r] + 1);
-            cputs(part);
-            cputs(NORMAL);
-            for (c = 0; c < p->count; ++c)
-                draw_cell(p->rows[r], p->cols[c], p->widths[c], i == view.active);
+            if (repaint) {
+                gotoxy(p->y + r + 1, p->x);
+                cputs(HEADER);
+                sprintf(part, "%3d ", p->rows[r] + 1);
+                cputs(part);
+                cputs(NORMAL);
+            }
+            x = p->x + ROW_HEADER;
+            for (c = 0; c < p->count; ++c) {
+                style = cell_style(&now, p->rows[r], p->cols[c], i == view.active);
+                if (repaint || style != cell_style(&previous, p->rows[r], p->cols[c],
+                                                   i == view.active)) {
+                    if (!repaint)
+                        gotoxy(p->y + r + 1, x);
+                    draw_cell(p->rows[r], p->cols[c], p->widths[c], style);
+                }
+                x += p->widths[c];
+            }
+            /* Variable-width scrolling can expose part of the old last cell. */
+            if (repaint) {
+                int pad = spare + (full && p->x + p->span < VIEW_COLS);
+                memset(part, ' ', pad);
+                part[pad] = 0;
+                cputs(part);
+            }
         }
+        top[i] = p->top;
+        left[i] = p->left;
     }
+    previous = now;
 }
 
 static int go(char *s)
@@ -101,13 +183,10 @@ static int go(char *s)
     return 1;
 }
 
-/* Return true when the whole viewport needs repainting. */
-static int move_cursor(int ch)
+static void move_cursor(int ch)
 {
     Pane *p = &view.panes[view.active];
-    int oldrow, oldcol, y, x, width, page = view_page(&view);
-    oldrow = row;
-    oldcol = col;
+    int oldrow = row, page = view_page(&view);
     if (ch == K_UP && row)
         row--;
     if (ch == K_DOWN && row < ROWS - 1)
@@ -124,19 +203,29 @@ static int move_cursor(int ch)
         row = row < page ? 0 : row - page;
     if (ch == K_PGDN)
         row = row + page >= ROWS ? ROWS - 1 : row + page;
-    if (marking || view.split || !view_position(p, row, col, &y, &x, &width))
-        return 1;
-    view_position(p, oldrow, oldcol, &y, &x, &width);
-    gotoxy(y, x);
-    draw_cell(oldrow, oldcol, width, 1);
-    view_position(p, row, col, &y, &x, &width);
-    gotoxy(y, x);
-    draw_cell(row, col, width, 1);
-    return 0;
+    if (ch == K_PGUP || ch == K_PGDN)
+        p->top += row - oldrow;
 }
 
 static const char ready_hint[] =
     "Arrows move   Enter edit   Ctrl-B range   Ctrl-V paste   / commands";
+
+/* Prompts temporarily own the footer during editing and slash commands.
+ * Otherwise only changed lines need terminal output. Restore the input
+ * cursor after a grid or address update even when the status is unchanged. */
+static void status_line(int y, const char *text, int force)
+{
+    static char last[3][VIEW_COLS];
+    char *saved = last[y - 21];
+    if (force || strcmp(saved, text)) {
+        footer(y, text);
+        if (strlen(text) < VIEW_COLS)
+            strcpy(saved, text);
+        else
+            saved[0] = 0;
+    } else if (y == 23)
+        gotoxy(y, strlen(text));
+}
 
 static void clear_cell(void)
 {
@@ -245,7 +334,7 @@ int main(int argc, char **argv)
 {
     char line[128], *s;
     const char *message = "";
-    int ch, redraw = 1, editing, id;
+    int ch, redraw = 1, prompts = 1, editing, id;
     char info[80], original[TEXTLEN + 2];
     Cell cell;
     if (!cells_open()) {
@@ -265,22 +354,23 @@ int main(int argc, char **argv)
         view_loaded(&view);
     }
     keys_open();
+    clrscr();
     for (;;) {
         view_select(&view, row, col);
-        if (redraw)
-            grid();
-        redraw = 0;
+        grid(redraw);
+        prompts = prompts || redraw;
         cell_get(row, col, &cell);
         sprintf(info, "%c%d  %s%s", 'A' + col, row + 1, cell.kind == FORMULA ? "=" : "",
                 cell.text);
-        footer(21, info);
-        footer(22, message && *message ? message : ready_hint);
+        status_line(21, info, prompts);
+        status_line(22, message && *message ? message : ready_hint, prompts);
         if (marking) {
             sprintf(info, "Range %c%d:%c%d   Ctrl-C copy   Ctrl-X cut   Esc cancel",
                     'A' + anchor_c, anchor_r + 1, 'A' + col, row + 1);
-            footer(23, info);
+            status_line(23, info, prompts);
         } else
-            footer(23, "Ready");
+            status_line(23, "Ready", prompts);
+        redraw = prompts = 0;
         ch = read_key();
         message = "";
         if (ch == K_IGNORE)
@@ -289,7 +379,6 @@ int main(int argc, char **argv)
             marking = !marking;
             anchor_r = row;
             anchor_c = col;
-            redraw = 1;
             continue;
         }
         /* Clipboard commands consume the marked rectangle before ordinary
@@ -309,19 +398,15 @@ int main(int argc, char **argv)
                 }
                 message = ch == K_CTRL_C ? "Copied" : ch == K_CTRL_X ? "Cut" : "Pasted";
                 marking = 0;
-                redraw = 1;
+                redraw = ch != K_CTRL_C;
             }
             continue;
         }
         if (ch >= K_UP && ch <= K_PGDN) {
-            if (move_cursor(ch))
-                redraw = 1;
+            move_cursor(ch);
             continue;
         }
-        if (marking) {
-            marking = 0;
-            redraw = 1;
-        }
+        marking = 0;
         if (ch == K_BACKSPACE || ch == K_DELETE) {
             clear_cell();
             redraw = 1;
@@ -329,12 +414,15 @@ int main(int argc, char **argv)
         }
         editing = (ch == K_ENTER);
         if (ch == '/') {
+            prompts = 1;
             id = command(line, filename, dirty);
             if (id == CMD_DISCARD || (id == CMD_QUIT && !dirty))
                 break;
             if (id != CMD_CANCEL) {
                 message = apply_command(id, line);
-                redraw = 1;
+                redraw = id == CMD_LOAD || id == CMD_CLEAR || id == CMD_ROW ||
+                         id == CMD_COL || id == CMD_WIDTH || id == CMD_FREEZE ||
+                         id == CMD_SPLIT || id == CMD_PANE || id == CMD_SYNC;
             }
             continue;
         } else {
@@ -350,6 +438,7 @@ int main(int argc, char **argv)
             } else
                 continue;
             strcpy(original, line);
+            prompts = 1;
             footer(22, "EDIT   Left/Right move   Enter accept   Esc cancel");
             if (!edit(line, TEXTLEN + 1, "Edit: "))
                 continue;

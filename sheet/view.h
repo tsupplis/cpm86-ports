@@ -4,8 +4,10 @@
  * A pane lists the worksheet rows/columns actually visible, including titles. */
 #include "sheet.h"
 #define VIEW_ROWS 20
+#define VIEW_COLS 80
+#define ROW_HEADER 4
 typedef struct {
-    int x, y, height, span, row, col, left;
+    int x, y, height, span, row, col, top, left;
     int rows[VIEW_ROWS], cols[COLS], widths[COLS], count;
 } Pane;
 typedef struct {

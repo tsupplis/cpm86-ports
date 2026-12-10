@@ -135,3 +135,31 @@ with tempfile.TemporaryDirectory(prefix="sweep-emu2-") as directory:
     print(
         "PASS destination conflict restores the other writer and names the verified copy"
     )
+
+    # A nonempty backup means Sweep has finished reading both the source and
+    # the staging file and is checking the old destination it moved aside.
+    # Change the staged bytes in that window, without changing their length.
+    for path in retained:
+        path.unlink()
+    staging_source = source / "STAGE.DAT"
+    staging_source.write_bytes(bytes(range(256)) * 128)
+    old_target = dest / staging_source.name
+    old_contents = b"previous" * 4096
+    old_target.write_bytes(old_contents)
+
+    def alter_staged_copy():
+        staged = next(f for f in dest.iterdir() if f.suffix.upper() == ".TMP")
+        deadline = time.monotonic() + 8
+        while old_target.exists():
+            assert time.monotonic() < deadline, "Destination was never moved aside"
+            time.sleep(0.001)
+        with staged.open("r+b") as stream:
+            stream.write(b"CHANGED!")
+
+    out = session(root, "cb:\nyx", staging_source.name, during_copy=alter_staged_copy)
+    assert "Copy or verification failed" in out and "Verified" not in out, out
+    assert contents(dest)[staging_source.name] == old_contents
+    retained = [f for f in dest.iterdir() if f.suffix.upper() == ".TMP"]
+    assert len(retained) == 1 and retained[0].name.upper() in out, out
+    assert retained[0].read_bytes() == b"CHANGED!" + staging_source.read_bytes()[8:]
+    print("PASS altered staging file is retained and the original destination restored")

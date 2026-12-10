@@ -11,12 +11,13 @@ import tty
 import tempfile
 
 cmd = Path(__file__).resolve().with_name("sheet.cmd")
+GRID_ORIGIN = b"\x1bY  "
 
 
 def read_until(proc, marker):
     output = bytearray()
     deadline = time.monotonic() + 10
-    while marker not in output:
+    while not re.search(marker, output):
         wait = max(0, deadline - time.monotonic())
         assert select.select([proc.stdout], [], [], wait)[0], (marker, output[-200:])
         chunk = os.read(proc.stdout.fileno(), 8192)
@@ -45,13 +46,13 @@ def run(folder, commands, *args, after_load=None, until_saved=False):
             prefix = b""
             try:
                 if after_load:
-                    prefix = read_until(proc, b"Ready")
-                    assert prefix.endswith(b"Ready"), "guest already processing input"
+                    prefix = read_until(proc, b"Ready\x1b[em]")
+                    assert re.search(b"Ready\x1b[em]$", prefix), "guest already processing input"
                     after_load()
                 if until_saved:
                     # Cold-reopen test: stop only after the guest acknowledged the
                     # installed file and returned to the grid. The next guest reads it.
-                    return read_until(proc, b"\x1bY6 \x1bKSaved\x1bY7 \x1bKReady")
+                    return read_until(proc, b"\x1bY6 \x1bKSaved\x1bY7 \x1bKReady\x1b[em]")
                 out, err = proc.communicate(timeout=20)
                 assert proc.returncode == 0, err
             finally:
@@ -66,13 +67,11 @@ def run(folder, commands, *args, after_load=None, until_saved=False):
 
 def check_layout(folder):
     frames = run(folder, "/goto A20\n/down\n/goto Z255\n/help\n/quit\n").split(
-        b"\x1bE"
+        GRID_ORIGIN
     )[1:]
     expected = [
         (1, 1, "A"),
-        (1, 20, "A"),
-        (21, 21, "A"),
-        (236, 255, "Z"),
+        (2, 21, "A"),
         (236, 255, "Z"),
     ]
     header = b"\x1bb@\x1bcB"
@@ -93,7 +92,7 @@ def check_layout(folder):
             if first + offset == active:
                 index = 5 if col == "Z" else 0
                 assert fields[11 * index :].startswith(selected + b" " * 11 + normal)
-            assert fields.replace(selected, b"").replace(normal, b"") == b" " * 66
+            assert fields.replace(selected, b"").replace(normal, b"") == b" " * 76
         assert body.startswith(b"\x1bY5 \x1bK" + f"{col}{active}  ".encode())
         assert b"\x1bY6 \x1bKArrows move" in body
         assert b"\x1bY7 \x1bKReady" in body
@@ -106,7 +105,7 @@ def check_layout(folder):
 def check_views(root):
     # Freeze row 1 and column A, then jump to the opposite corner.
     out = run(root, "/width 15\n/goto B2\n/freeze\n/goto Z255\n/quit!\n")
-    frame = out.rsplit(b"\x1bE", 1)[1]
+    frame = out.rsplit(GRID_ORIGIN, 1)[1]
     header = frame.split(b"\x1bY", 1)[0].split(b"\x1bcB", 1)[1]
     assert header.split() == [b"A", b"V", b"W", b"X", b"Y", b"Z"]
     assert header.index(b"A") == 11
@@ -119,11 +118,52 @@ def check_views(root):
         ("v", "/sync on\n/goto F6\n/pane\n", "F6", bytes((32, 72))),
     ]:
         out = run(root, f"/split {mode}\n{keys}/quit\n")
-        frame = out.rsplit(b"\x1bE", 1)[1]
+        frame = out.rsplit(GRID_ORIGIN, 1)[1]
         assert b"\x1bY" + pane_origin + b"\x1bb@\x1bcB" in frame
         assert b"\x1bY5 \x1bK" + address.encode() + b"  " in frame
     out = run(root, "/view\ns" + "v\n/width all 20\n/goto C1\n/freeze\n/quit!\n")
     assert b"Split (h/v/off)" in out and b"Choose fewer title rows or columns" in out
+
+
+def check_selection_paint(root):
+    # Ctrl-B anchors at A1, End extends to F1, and Copy releases the range.
+    # Inspect the terminal writes as well as the status. A final screenshot
+    # alone cannot tell whether an otherwise correct highlight flickered.
+    out = run(root, "\x02\x1a\x03/quit\n")
+    assert out.count(b"\x1bE") == 1
+    # CP/M and Concurrent consoles use different visibility commands. Every
+    # input wait must finish before the next screen write, including in menus.
+    hide = re.search(rb"\x1b[fn](?=\x1bE)", out).group()
+    show = b"\x1bm" if hide == b"\x1bn" else b"\x1be"
+    waits = out.split(show)
+    assert waits[0].endswith(b"Ready") and waits[-1].strip() == b""
+    assert all(chunk.startswith(hide) and chunk.count(hide) == 1 for chunk in waits[1:-1])
+    navigation = out.split(b"Ready", 1)[1]
+    assert b"Range A1:A1" in navigation and b"Range A1:F1" in navigation
+    assert b"Copied" in navigation
+    selecting = navigation.split(b"Copied", 1)[0]
+    assert b"Arrows move" not in selecting and b"Ready" not in selecting
+    # Every grid write is on row 1: six changed cells on extension, then the
+    # five former range cells on release. The cursor on F1 stays white.
+    positions = re.findall(rb"\x1bY([!-4])(.)", navigation)
+    starts = [(b"!", bytes([32 + 4 + 11 * c])) for c in range(6)]
+    assert positions == starts + starts[:-1], positions
+
+
+def check_wide_column_scroll(root):
+    # G would displace five neighbours if the viewport insisted on showing
+    # its complete width. Crossing each edge should displace just one.
+    out = run(root, "/goto G1\n/width 60\n/goto A1\n/goto F1\n/right\n/right\n/quit!\n")
+    for frame, names in zip(out.split(GRID_ORIGIN)[-2:], ("BCDEFG", "CDEFGH")):
+        heading = frame.split(b"\x1bcB", 1)[1].split(b"\x1bY", 1)[0]
+        assert len(heading) == 80 and heading.split() == [c.encode() for c in names]
+    out = run(root, "/width all 19\n/quit!\n")
+    heading = out.rsplit(GRID_ORIGIN, 1)[1].split(b"\x1bcB", 1)[1].split(b"\x1bY", 1)[0]
+    assert len(heading) == 80 and heading.split() == [b"A", b"B", b"C", b"D"]
+    # Five 15-character columns leave one spare position, too little for "...".
+    out = run(root, "/width all 15\n/quit!\n")
+    heading = out.rsplit(GRID_ORIGIN, 1)[1].split(b"\x1bcB", 1)[1].split(b"\x1bY", 1)[0]
+    assert len(heading) == 80 and heading.split() == [b"A", b"B", b"C", b"D", b"E"]
 
 
 def check_saved_view(root):
@@ -143,13 +183,13 @@ def check_saved_view(root):
         out = run(root, commands + "/goto Z255\n/quit\n", path)
         if "BROKEN" in commands:
             assert b"Invalid or unsupported" in out
-        frame = out.rsplit(b"\x1bE", 1)[1]
+        frame = out.rsplit(GRID_ORIGIN, 1)[1]
         heading = frame.split(b"\x1bcB", 1)[1].split(b"\x1bY", 1)[0]
         assert heading.index(b"A") == 11 and heading.split()[-1] == b"Z"
         assert b"\x1bcB  1 " in frame and b"\x1bcB255 " in frame
 
     out = run(root, "/load OLD.SLK\n/goto Z255\n/quit\n", "VIEW.SLK")
-    frame = out.rsplit(b"\x1bE", 1)[1]
+    frame = out.rsplit(GRID_ORIGIN, 1)[1]
     assert b"\x1bcB236 " in frame and b"     U          V" in frame
 
 
@@ -162,7 +202,7 @@ def check_load_origin(root):
     loaded = run(root, "/goto Z255\n/load VIEW.SLK\n/quit\n")
 
     def grid(output):
-        return output.rsplit(b"\x1bE", 1)[1].split(b"\x1bY5 ", 1)[0]
+        return output.rsplit(GRID_ORIGIN, 1)[1].split(b"\x1bY5 ", 1)[0]
 
     assert b"Amount" in grid(cold)
     assert grid(loaded) == grid(cold)
@@ -170,7 +210,7 @@ def check_load_origin(root):
     # In a split session both panes belong to the newly opened worksheet.
     out = run(root, "/split v\n/goto Z255\n/pane\n/goto Y254\n/sync on\n"
                     "/load VIEW.SLK\n/pane\n/quit\n")
-    frame = out.rsplit(b"\x1bE", 1)[1]
+    frame = out.rsplit(GRID_ORIGIN, 1)[1]
     assert frame.count(b"Amount") == 2 and b"\x1bY5 \x1bKA1  " in frame
 
 
@@ -236,7 +276,7 @@ def check_operations(root):
 
 def final_cell(output, row, col):
     """Read a field at a visible position in the final complete grid redraw."""
-    frame = output.rsplit(b"\x1bE", 1)[1]
+    frame = output.rsplit(GRID_ORIGIN, 1)[1]
     line = frame.split(b"\x1bY" + bytes([32 + row, 32]), 1)[1].split(b"\x1bY", 1)[0]
     line = re.sub(rb"\x1b[bc].", b"", line)
     return line[4 + 11 * col : 4 + 11 * (col + 1)].strip()
@@ -499,6 +539,8 @@ if __name__ == "__main__":
         check_conflict,
         check_operations,
         check_layout,
+        check_selection_paint,
+        check_wide_column_scroll,
         check_views,
         check_saved_view,
         check_load_origin,

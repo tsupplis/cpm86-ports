@@ -49,8 +49,10 @@ the unused part of the last allocation block.
 Sweep checks the destination's read-only flag before prompting. It writes a
 temporary file in the destination area, closes it, and rereads it to compare
 the length and CRC-32. Immediately before installation it checks the source
-again. A change in length, content or attributes during these checks cancels
-the copy. These checks do not lock the source against later edits.
+again. After installation it rereads the final filename before releasing the
+backup. If that check fails, Sweep keeps the suspect copy under a recovery
+name and attempts to restore the previous destination. These checks do not
+lock either file against concurrent edits.
 
 A successful copy preserves the supported CP/M user and type attributes,
 including read-only, system and archive status. On FAT media, preserving

@@ -26,33 +26,64 @@ static int columns_that_fit(const View *v, int start, int space)
     return c == start ? 1 : c - start;
 }
 
-/* Build the row/column maps used by both drawing and hit lookup. Titles
- * fill the leading slots. Rows page in steps of the scrolling body height;
- * columns retain their left edge while the selected cell remains in view. */
-static void layout(View *v, Pane *p)
+/* Keep the scrolling origin until the selection crosses an edge. Move it
+ * just far enough to reveal the cell, leaving frozen titles in place. */
+static void layout_rows(const View *v, Pane *p)
 {
-    int c, i, start, n, space = p->span - 4;
+    int i;
     int body = p->height - v->layout.frozen_rows;
-    int top = v->layout.frozen_rows;
-    if (p->row >= top)
-        top += (p->row - top) / body * body;
-    top = smaller(top, ROWS - body);
+    int frozen = v->layout.frozen_rows;
+    if (p->row >= frozen) {
+        if (p->row < p->top)
+            p->top = p->row;
+        if (p->row >= p->top + body)
+            p->top = p->row - body + 1;
+    }
+    if (p->top < frozen)
+        p->top = frozen;
+    p->top = smaller(p->top, ROWS - body);
     for (i = 0; i < p->height; ++i)
-        p->rows[i] = i < v->layout.frozen_rows ? i : top + i - v->layout.frozen_rows;
+        p->rows[i] = i < frozen ? i : p->top + i - frozen;
+}
+
+static void layout_columns(const View *v, Pane *p, int reset)
+{
+    int c, i, start, n, space = p->span - ROW_HEADER;
     for (c = 0; c < v->layout.frozen_cols; ++c) {
         p->cols[c] = c;
         p->widths[c] = v->layout.width[c];
         space -= v->layout.width[c];
     }
-    start = p->left < c ? c : p->left;
-    if (p->col >= c &&
-        (p->col < start || p->col >= start + columns_that_fit(v, start, space))) {
-        start = c;
-        while (start + (n = columns_that_fit(v, start, space)) <= p->col)
-            start += n;
+    if (!reset) {
+        int last = p->cols[p->count - 1];
+        if (p->col < c || (p->col >= p->left && p->col <= last))
+            return;
+        if (p->col == last + 1) {
+            /* Slide out exactly one column. Keep the displayed widths of
+             * the survivors, even when the incoming column is very wide. */
+            for (i = c; i + 1 < p->count; ++i) {
+                p->cols[i] = p->cols[i + 1];
+                p->widths[i] = p->widths[i + 1];
+                space -= p->widths[i];
+            }
+            ++p->left;
+            start = p->col;
+            do {
+                p->cols[i] = start;
+                p->widths[i] = smaller(space, v->layout.width[start++]);
+                space -= p->widths[i++];
+            } while (start < COLS && v->layout.width[start] <= space);
+            p->count = i;
+            return;
+        }
     }
+    start = p->left < c ? c : p->left;
+    if (p->col >= c && p->col < start)
+        start = p->col;
+    while (start + columns_that_fit(v, start, space) <= p->col)
+        ++start;
     n = columns_that_fit(v, start, space);
-    if (start + n == COLS) {
+    if (start + n == COLS && (reset || p->col != p->left - 1)) {
         while (start > c && start - 1 + columns_that_fit(v, start - 1, space) == COLS)
             --start;
     }
@@ -70,11 +101,13 @@ static void configure(View *v)
     int i;
     for (i = 0; i <= (v->split != ONE_PANE); ++i) {
         Pane *p = &v->panes[i];
-        p->x = v->split == VERTICAL ? 40 * i : 0;
-        p->span = v->split == VERTICAL ? 39 : 79;
+        p->x = v->split == VERTICAL ? VIEW_COLS / 2 * i : 0;
+        /* Reserve a separator only between vertically split panes. */
+        p->span = v->split == VERTICAL && !i ? VIEW_COLS / 2 - 1 : VIEW_COLS - p->x;
         p->y = v->split == HORIZONTAL ? 10 * i : 0;
         p->height = v->split == HORIZONTAL ? 9 + i : VIEW_ROWS;
-        layout(v, p);
+        layout_rows(v, p);
+        layout_columns(v, p, 1);
     }
 }
 
@@ -99,11 +132,13 @@ void view_select(View *v, int row, int col)
     if (v->split && v->linked) {
         other->row = bounded(other->row + row - p->row, ROWS);
         other->col = bounded(other->col + col - p->col, COLS);
-        layout(v, other);
+        layout_rows(v, other);
+        layout_columns(v, other, 0);
     }
     p->row = row;
     p->col = col;
-    layout(v, p);
+    layout_rows(v, p);
+    layout_columns(v, p, 0);
 }
 
 int view_page(const View *v) { return v->panes[v->active].height - v->layout.frozen_rows; }
@@ -116,7 +151,7 @@ int view_position(const Pane *p, int row, int col, int *y, int *x, int *width)
     if (i == p->height)
         return 0;
     *y = p->y + 1 + i;
-    *x = p->x + 4;
+    *x = p->x + ROW_HEADER;
     for (i = 0; i < p->count; ++i) {
         if (p->cols[i] == col) {
             *width = p->widths[i];
@@ -129,7 +164,7 @@ int view_position(const Pane *p, int row, int col, int *y, int *x, int *width)
 
 static int titles_fit(int split, int rows, int cols, const int *widths)
 {
-    int c, space = split == VERTICAL ? 35 : 75;
+    int c, space = (split == VERTICAL ? VIEW_COLS / 2 - 1 : VIEW_COLS) - ROW_HEADER;
     for (c = 0; c < cols; ++c)
         space -= widths[c];
     return space >= 4 && rows < (split == HORIZONTAL ? 9 : VIEW_ROWS);
@@ -164,7 +199,7 @@ const char *view_command(View *v, int id, const char *arg)
         while (isdigit(*arg) && width < 100)
             width = width * 10 + (*arg++ - '0');
         if (*arg || width < MIN_WIDTH || width > MAX_WIDTH)
-            return "Width: 4 to 75, or all N";
+            return "Width: 4 to 76, or all N";
         for (i = 0; i < COLS; ++i)
             proposed[i] = all || i == p->col ? width : v->layout.width[i];
         if (!titles_fit(v->split, v->layout.frozen_rows, v->layout.frozen_cols, proposed))

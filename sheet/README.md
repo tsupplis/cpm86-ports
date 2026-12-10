@@ -6,7 +6,7 @@ Run `SHEET` to start with an empty worksheet or `SHEET BUDGET.SLK` to open a sav
 
 | Key | Action |
 | --- | --- |
-| Arrow keys | Move the highlight one cell. |
+| Arrow keys | Move one cell. Crossing a visible edge scrolls the grid by one row or column. |
 | Home / End | Select the leftmost / rightmost visible cell on this row. |
 | PgUp / PgDn | Move one scrolling page in the active pane, keeping the column. The default is 20 rows, or 19 with row 1 frozen. A horizontal split also reduces the page size. |
 | Ctrl-B or / → Range | Anchor a rectangle. Move to its opposite corner. Esc cancels the selection. |
@@ -18,6 +18,8 @@ Run `SHEET` to start with an empty worksheet or `SHEET BUDGET.SLK` to open a sav
 | Left / Right while editing | Move the insertion point. Backspace removes the preceding character. |
 | Enter / Esc while editing | Accept the edit / discard it and return to the grid. |
 | `/` | Open the horizontal command menu. Left and Right highlight a command and show its description. Enter selects it. Esc returns to the grid. |
+
+The row numbers use four screen positions, leaving 76 for columns. Dots at the right of the header indicate more columns when there is spare space. When a wide column scrolls in from the right, Sheet fits it into the space just freed. Its saved width stays the same.
 
 For a quick example, type `10` in A1 and press Enter. Press Down, type `15`, and press Enter. Press Right, then Up to select B1. Enter `=A1+A2` to see 25. Return to A1 and press Enter to edit the original 10.
 
@@ -103,7 +105,7 @@ Open **View** in the slash menu, or type the commands below. Save the worksheet 
 
 | Command | Effect |
 | --- | --- |
-| `/width 14` or `/width all 14` | Set the current column or all columns to 4–75 characters, including the gutter. |
+| `/width 14` or `/width all 14` | Set the current column or all columns to 4–76 characters, including the gutter. |
 | `/freeze` | Keep rows above and columns left of the active cell visible. At B2 this fixes row 1 and column A. `/freeze off` releases them. |
 | `/split h` or `/split v` | Show two views of the same sheet. Each remembers its cursor. `/split off` keeps the active pane. |
 | `/pane` | Switch to the other pane. |

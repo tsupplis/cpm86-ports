@@ -56,7 +56,7 @@ int calc_expr(const char *text, double *value);
 /* Per-worksheet geometry. Width includes the one-character cell gutter. */
 #define DEFAULT_WIDTH 11
 #define MIN_WIDTH 4
-#define MAX_WIDTH 75
+#define MAX_WIDTH 76
 typedef struct {
     int width[COLS], frozen_rows, frozen_cols;
 } SheetLayout;

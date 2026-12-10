@@ -105,15 +105,22 @@ int fs_stamp(const char *name, file_stamp *stamp)
     return ok;
 }
 
+static int fs_matches(const char *path, const file_stamp *expected)
+{
+    file_stamp observed;
+    return fs_stamp(path, &observed) && observed.size == expected->size &&
+           observed.crc == expected->crc;
+}
+
 /* Only rename into a free name. The old destination remains recoverable
- * until the replacement has its final attributes. Classic CP/M may clear
+ * until the installed contents and attributes have been checked. Classic CP/M may clear
  * attribute bits during rename, so set them on the final name. */
 int fs_commit(const char *destination, const file_stamp *expected, int previous_flags, int flags,
               const file_stamp *verified, CopyReport *report)
 {
     FILE *reserved;
-    file_stamp observed;
     char backup[PATH_LEN], temporary[PATH_LEN];
+    int status = COPY_INSTALL;
     int current = attrs_read(destination);
     if (current >= 0 && (current & ATTR_RO))
         return COPY_PROTECTED;
@@ -133,29 +140,35 @@ int fs_commit(const char *destination, const file_stamp *expected, int previous_
         if (attrs_read(destination) != previous_flags || rename(destination, backup) != 0)
             return COPY_INSTALL;
         strcpy(report->backup, backup);
-        if (!fs_stamp(backup, &observed) || observed.size != expected->size ||
-            observed.crc != expected->crc)
+        if (!fs_matches(backup, expected))
             goto restore;
     }
     strcpy(temporary, report->temporary);
     if (rename(temporary, destination) != 0)
         goto restore;
     report->temporary[0] = 0;
+    /* A second process can write the visible staging file while we check
+     * the source or the backup. Verify it under its final name before
+     * applying read-only protection or discarding the old destination. */
+    if (!fs_matches(destination, verified))
+        status = COPY_VERIFY;
     /* On metadata failure, move our installed file back to its recovery
      * name if it is still writable and unchanged. Otherwise retain both
      * versions and report the exact names rather than deleting either. */
-    if (!attrs_write(destination, flags)) {
+    else if (!attrs_write(destination, flags)) {
         current = attrs_read(destination);
-        if (current < 0 || (current & ATTR_RO) || !fs_stamp(destination, &observed) ||
-            observed.size != verified->size || observed.crc != verified->crc ||
-            rename(destination, temporary) != 0)
+        if (current < 0 || (current & ATTR_RO) || !fs_matches(destination, verified))
             return COPY_FLAGS;
-        strcpy(report->temporary, temporary);
-        goto restore;
+        status = COPY_FLAGS;
+    } else {
+        if (report->backup[0] && unlink(backup) == 0)
+            report->backup[0] = 0;
+        return COPY_OK;
     }
-    if (report->backup[0] && unlink(backup) == 0)
-        report->backup[0] = 0;
-    return COPY_OK;
+    if (rename(destination, temporary) == 0)
+        strcpy(report->temporary, temporary);
+    else
+        return status;
 
 restore:
     if (report->backup[0] && rename(backup, destination) == 0) {
@@ -163,5 +176,5 @@ restore:
         if (!attrs_write(destination, previous_flags))
             return COPY_FLAGS;
     }
-    return COPY_INSTALL;
+    return status;
 }

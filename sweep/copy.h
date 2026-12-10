@@ -2,7 +2,7 @@
 #define COPY_H
 #include "names.h"
 
-/* An unsuccessful installation may leave the verified new file and the
+/* An unsuccessful installation may leave the candidate copy and the
  * previous destination on disk. A populated path always names a survivor. */
 typedef struct {
     long size;

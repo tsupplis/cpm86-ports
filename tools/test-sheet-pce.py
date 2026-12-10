@@ -96,6 +96,12 @@ with tempfile.TemporaryDirectory() as work:
         mon("key " + k)
         mon("c 10000")
 
+    def cursor_hidden():
+        # BIOS data area 40:60 contains the end and start cursor scan lines.
+        # Bit 5 of the start register disables the text cursor.
+        mon("save cursor.bin bin 40:60 2")
+        return bool((d / "cursor.bin").read_bytes()[1] & 0x20)
+
     def worksheet_command(text):
         key("slash")
         until(23, "Go to")
@@ -124,7 +130,24 @@ with tempfile.TemporaryDirectory() as work:
             "return",
         ]:
             key(k)
+        # Sample while the grid is visibly incomplete, then at the input
+        # prompt. Waiting for Ready alone would miss a cursor during paint.
+        for _ in range(160):
+            mon("c 20000")
+            lines, attrs = screen()
+            if attrs[80] == 0x20 and attrs[20 * 80] != 0x20:
+                assert cursor_hidden(), "Cursor visible during grid paint"
+                break
+        else:
+            raise AssertionError("Did not observe a partially painted worksheet")
         lines, attrs = until(23, "Ready")
+        for _ in range(20):
+            if not cursor_hidden():
+                break
+            mon("c 10000")
+        else:
+            raise AssertionError("Cursor still hidden at Ready")
+        print("PASS PCE cursor hidden during grid paint and visible for input")
         assert (
             set(attrs[:70]) == {0x20}
             and set(attrs[80:84]) == {0x20}
@@ -166,6 +189,27 @@ with tempfile.TemporaryDirectory() as work:
         until(21, "A2  ")
         key("end")
         until(21, "F2  ")
+        key("right")
+        lines, attrs = until(21, "G2  ")
+        assert lines[0].split() == list("BCDEFG") + ["..."], lines[0]
+        assert lines[0].endswith("...") and len(lines[0]) == 80
+        assert set(attrs[:80]) == {0x20}
+        key("home")
+        until(21, "B2  ")
+        key("left")
+        lines, _ = until(21, "A2  ")
+        assert lines[0].split() == list("ABCDEF") + ["..."], lines[0]
+        worksheet_command("goto f20")
+        key("down")
+        lines, _ = until(21, "F21  ")
+        assert lines[1][:4].strip() == "2" and lines[20][:4].strip() == "21"
+        worksheet_command("goto f2")
+        key("up")
+        lines, _ = until(21, "F1  ")
+        assert lines[1][:4].strip() == "1" and lines[20][:4].strip() == "20"
+        key("down")
+        until(21, "F2  ")
+        print("PASS one-cell scrolling at all four edges and 80-column header")
         key("pagedown")
         until(21, "F22  ")
         key("pageup")
