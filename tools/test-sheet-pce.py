@@ -96,6 +96,14 @@ with tempfile.TemporaryDirectory() as work:
         mon("key " + k)
         mon("c 10000")
 
+    def worksheet_command(text):
+        key("slash")
+        until(23, "Go to")
+        for char in text:
+            key({" ": "space", ".": "period"}.get(char, char))
+        key("return")
+        return until(23, "Ready")
+
     try:
         mon()
         for _ in range(30):
@@ -199,6 +207,27 @@ with tempfile.TemporaryDirectory() as work:
         print(
             "PASS PCE header and selection attributes, four arrows, edit/cancel/commit, formula recalculation and command selection"
         )
+        worksheet_command("goto b2")
+        worksheet_command("freeze")
+        worksheet_command("width 15")
+        worksheet_command("split v")
+        lines, attrs = worksheet_command("goto z255")
+        assert "Z" in lines[0][:40] and "B" in lines[0][40:], lines[0]
+        assert lines[1][:4].strip() == "1" and lines[20][:4].strip() == "255"
+        lines, _ = worksheet_command("pane")
+        assert lines[21].startswith("B2  40"), lines[21]
+        print("PASS PCE column widths, frozen titles and independent panes")
+        worksheet_command("split off")
+        lines, _ = worksheet_command("save view.slk")
+        assert "Saved" in lines[22], lines
+        worksheet_command("load budget.slk")
+        lines, _ = worksheet_command("goto z255")
+        assert lines[1][:4].strip() == "236" and "A" not in lines[0], lines
+        worksheet_command("load view.slk")
+        lines, _ = worksheet_command("goto b255")
+        assert lines[1][:4].strip() == "1" and lines[20][:4].strip() == "255", lines
+        assert lines[0].index("B") == 22, lines[0]
+        print("PASS PCE saved column width and frozen titles after reload")
     finally:
         proc.kill()
         proc.wait()
