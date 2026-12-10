@@ -4,33 +4,6 @@
 #include <ctype.h>
 #include "sweep.h"
 
-static void help(void)
-{
-    puts("Space/Enter next   B back   J jump 22   G go to pattern");
-    puts("V view   P print   Y punch   L length   S free space");
-    puts("T tag   U untag   C copy   M copy tagged   R rename   D delete");
-    puts("N new drive/user or mask   O normal/all   ? help   X exit");
-}
-
-static void show(const Browser *b)
-{
-    const Entry *e;
-    printf("%c%d: ", 'A' + b->area.drive, b->area.user);
-    if (b->current < 0)
-        printf("No matching %sfiles (%s)", b->all ? "" : "normal ", b->pattern);
-    else {
-        e = &b->entries[b->current];
-        printf("%c %-12s", e->tagged ? '*' : ' ', e->name);
-        if (e->readonly)
-            printf(" RO");
-        if (e->system)
-            printf(" SYS");
-        if (e->hidden)
-            printf(" HIDDEN");
-    }
-    printf(" > ");
-}
-
 /* Area prompts also accept the predecessor's abbreviated B or B3. */
 static int location(char *input, Area base, Area *area, char *mask)
 {
@@ -48,7 +21,7 @@ static void change_directory(Browser *b)
 {
     char input[32], mask[NAME_LEN];
     Area area;
-    if (!console_line("Directory or mask: ", input, sizeof(input)))
+    if (!console_line("Drive/user or mask: ", input, sizeof(input)))
         return;
     if (!location(input, b->area, &area, mask))
         puts("Use B:, B3: or B3:*.TXT");
@@ -169,18 +142,6 @@ static void file_command(Browser *b, int key)
     long size;
     disk_path(path, b->area, e->name);
     switch (key) {
-    case ' ':
-    case '\r':
-    case '\n':
-        browse_step(b, 1, 1);
-        break;
-    case 'B':
-    case 8:
-        browse_step(b, -1, 1);
-        break;
-    case 'J':
-        browse_step(b, 1, 22);
-        break;
     case 'T':
     case 'U':
         tag(b, key == 'T');
@@ -198,8 +159,7 @@ static void file_command(Browser *b, int key)
             printf("%ld bytes, %lu KiB allocated\n", size, e->allocated);
         break;
     case 'C':
-    case 'M':
-        copy_selection(b, key == 'M');
+        copy_selection(b, 0);
         break;
     case 'V':
     case 'P':
@@ -212,10 +172,24 @@ static void file_command(Browser *b, int key)
         else if (console_line("New filename: ", input, sizeof(input))) {
             if (!valid_name(input, 0))
                 puts("Use a literal 8.3 filename");
-            else if (!disk_rename(b->area, e->name, input))
-                puts("Rename failed");
-            else
-                browse_renamed(b, input);
+            else {
+                int status = disk_rename(b->area, e->name, input);
+                if (status == RENAME_FAILED)
+                    puts("Rename failed");
+                else {
+                    browse_renamed(b, input);
+                    if (status == RENAME_ATTRS) {
+                        /* The new name is real even on partial success. Reload
+                         * the flags used for filtering and write protection. */
+                        printf("Renamed to %s. Check file attributes.\n", input);
+                        strcpy(input, b->pattern);
+                        if (browse_open(b, b->area, input))
+                            puts("Directory reloaded. Tags cleared.");
+                        else
+                            puts("Cannot refresh directory. Use N to reload.");
+                    }
+                }
+            }
         }
         break;
     case 'D':
@@ -240,8 +214,10 @@ int main(int argc, char **argv)
     Browser browser;
     Area area;
     char pattern[NAME_LEN];
+    PromptRow row;
     int key;
     long space;
+    row.files = 0;
     disk_init();
     memset(&browser, 0, sizeof(browser));
     if (argc > 2 || !parse_spec(argc == 2 ? argv[1] : "", disk_current(), &area, pattern)) {
@@ -252,17 +228,29 @@ int main(int argc, char **argv)
         puts("Cannot load directory");
         return 1;
     }
-    puts("SWEEP   Space next   ? help   X exit");
+    display_help();
     for (;;) {
-        show(&browser);
-        key = toupper(console_key());
+        display_prompt(&browser, &row);
+        /* An empty listing stays at the same prompt. Only
+         * commands that address the area or the saved tags need a new line. */
+        do {
+            key = toupper(console_key());
+        } while (browser.current < 0 && !strchr("?HNMOSX\033", key));
+        if (key == ' ' || key == '\r' || key == '\n' || key == 'B' || key == 8 || key == 'J') {
+            browse_step(&browser, key == 'B' || key == 8 ? -1 : 1, key == 'J' ? 22 : 1);
+            continue;
+        }
         putchar('\n');
+        row.files = 0;
         if (key == 'X' || key == 27)
             break;
         switch (key) {
         case '?':
         case 'H':
-            help();
+            display_help();
+            break;
+        case 'M':
+            copy_selection(&browser, 1);
             break;
         case 'N':
             change_directory(&browser);
@@ -278,10 +266,7 @@ int main(int argc, char **argv)
                 printf("%ld KiB free on %c:\n", space, 'A' + browser.area.drive);
             break;
         default:
-            if (browser.current >= 0)
-                file_command(&browser, key);
-            else
-                puts("N new directory   O normal/all   X exit");
+            file_command(&browser, key);
         }
     }
     free(browser.entries);

@@ -2,7 +2,17 @@
 
 Run `SWEEP` to browse the current drive and user area one file at a time. Use
 `SWEEP B3:*.TXT` for text files on drive B in user area 3. Commands take one
-keystroke at the file prompt. Only filenames, masks and destinations need Enter.
+keystroke at the file prompt. The command menu appears on startup and with
+`?`. Press **N**, type **B:**, then press **Enter** to change drives, even if
+the current directory is empty. Running `B:SWEEP` starts the program on B
+and browses the current drive. Use `B:SWEEP B:` to start browsing B.
+
+Stepping through files prints up to four names per 80-column line. The cursor follows the
+current file at the rightmost `>`. An asterisk marks a tagged file. R, S and H
+after a name mean read-only, system and hidden. A dash in each position
+means that attribute is clear. Commands that ask for input
+or display a result start a fresh line. If the prompt says `(system/hidden only)`,
+press **O** to see those files.
 
 | Key | Action |
 | --- | --- |
@@ -66,6 +76,7 @@ places Sweep on `ports5.img`.
 filename and mask rules used by the browser and disk backend. `browse.c`
 owns the sorted directory snapshot, selection and tags. `disk.c` sends the
 mask to BDOS before allocating the snapshot. `console.c` handles text I/O.
+`display.c` formats the menu and file prompts.
 
 `copy.c` coordinates source validation and copying. `fsave.c` handles
 checksums, temporary names and rollback. `attrs.c` translates the file flags

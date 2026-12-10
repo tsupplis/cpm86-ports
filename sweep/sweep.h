@@ -34,9 +34,19 @@ int disk_scan(Area area, const char *pattern, Entry **entries, int *count);
 void disk_path(char *path, Area area, const char *name);
 long disk_length(const char *path);
 long disk_free_k(Area area);
+/* A metadata error means the new name exists and the snapshot must follow it. */
+enum RenameStatus { RENAME_FAILED, RENAME_OK, RENAME_ATTRS };
 int disk_rename(Area area, const char *from, const char *to);
 int disk_delete(Area area, const char *name);
 int disk_same_area(Area a, Area b);
+
+/* Counts the files and characters already printed on this console line.
+ * Set files to zero after a command starts a fresh line. */
+typedef struct {
+    int files, width;
+} PromptRow;
+void display_prompt(const Browser *b, PromptRow *row);
+void display_help(void);
 
 int console_key(void);
 int console_line(const char *prompt, char *out, int capacity);

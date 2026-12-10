@@ -153,8 +153,8 @@ long disk_free_k(Area area)
     return (long)available;
 }
 
-/* The disk calls enforce kernel locks and attributes. A failed operation
- * never updates the in-memory directory. Rename never replaces a file. */
+/* Classic BDOS takes the new directory name literally and can clear its
+ * attribute bits. Verify the live flags after the name has moved. */
 int disk_rename(Area area, const char *from, const char *to)
 {
     unsigned char fcb[52];
@@ -172,7 +172,9 @@ int disk_rename(Area area, const char *from, const char *to)
     bdos(26, 0x80);
     ok = bdos(17, (int)(fcb + 16)) == 255 && bdos(23, (int)fcb) != 255;
     bdos(32, old);
-    return ok;
+    if (!ok)
+        return RENAME_FAILED;
+    return attrs_write(path, flags) ? RENAME_OK : RENAME_ATTRS;
 }
 
 int disk_delete(Area area, const char *name)

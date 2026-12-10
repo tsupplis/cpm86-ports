@@ -89,15 +89,15 @@ with tempfile.TemporaryDirectory(prefix="sweep-emu2-") as directory:
     out = session(root, "snB:\ngz.dat\nx", "*.XYZ")
     # emu2 has no usable free-space service. Native PCE tests cover the count.
     assert (
-        "No matching normal files (*.XYZ)" in out and "Free space unavailable" in out
+        "A0: (no match) >" in out and "Free space unavailable" in out
     ), out
-    assert "B0:   A.DAT" in out and "Go to mask: z.dat\r\nNo match" in out, out
+    assert "B0: A.DAT" in out and "Go to mask: z.dat\r\nNo match" in out, out
     print("PASS empty mask, free space and directory change")
 
     for i in range(1200):
         (source / f"F{i:07}.TXT").touch()
     out = session(root, "x", "F0000000.TXT")
-    assert "A0:   F0000000.TXT" in out, out
+    assert "A0: F0000000.TXT" in out, out
     print("PASS exact match in a 1,200-file directory")
 
     changing = source / "CHANGE.DAT"

@@ -92,23 +92,74 @@ def run(*args):
 
 def select_file(guest, name, ready):
     guest.type("n")
-    guest.until(r"Directory or mask: *$")
+    guest.until(r"Drive/user or mask: *$")
     guest.type(name + "\n")
     guest.until(ready)
 
 
+def start_from_empty_drive(guest):
+    """Check the menu before the first key and follow its N command to B."""
+    guest.type("b:sweep c:\n")
+    screen = guest.until(r"^C0: \(no match\) >$")
+    rows = [line for line in screen.splitlines() if " | " in line]
+    assert len(rows) == 6 and all(len(row) < 80 for row in rows), rows
+    menu = ["Command:", *rows[:5], "Attributes:", rows[5]]
+    assert "\n".join(menu) in screen, "Each heading must directly precede its table"
+    for row in rows:
+        assert [i for i, char in enumerate(row) if char == "|"] == [19, 39, 59], row
+    assert "N - Change drive" in rows[0] and "X - Exit to CP/M" in rows[3]
+    assert [s.strip() for s in rows[4].split("|")] == [
+        "Space/Enter - Next", "B - Back", "? - Help", "Esc - Cancel/exit"
+    ]
+    assert [s.strip() for s in rows[5].split("|")] == [
+        "* = Tagged", "R = Read-only", "S = System", "H = Hidden"
+    ]
+    guest.type(" ")
+    guest.until(r"^C0: \(no match\) >$")
+    select_file(guest, "b:", r"^B0: AB CD\.DAT --- >")
+    names = ["AB CD.DAT", "AB.DAT", "NOTE.TXT", "SAMPLE.DAT"]
+    for end in range(1, len(names)):
+        guest.type(" ")
+        screen = guest.until(r"^B0: AB CD\.DAT[^\n]*" + re.escape(names[end]) + (" R-- >" if names[end] == "SAMPLE.DAT" else " --- >"))
+    row = next(line for line in screen.splitlines() if line.startswith("B0: AB CD.DAT"))
+    assert row == "B0: AB CD.DAT --- > AB.DAT --- > NOTE.TXT --- > SAMPLE.DAT R-- >", row
+    guest.type(" ")
+    guest.until(r"SAMPLE\.DAT R-- >\nB0: SWEEP\.CMD --- >")
+    select_file(guest, "sample.dat", r"^B0: SAMPLE\.DAT R-- >")
+
+
 def identity_check(guest):
     """Open and delete the spaced entry, then read the surviving plain file."""
-    select_file(guest, "ab cd.dat", r"^B0: +AB CD\.DAT +>")
+    select_file(guest, "ab cd.dat", r"^B0: +AB CD\.DAT --- >")
     guest.type("v")
     guest.until(r"^Spaced file\n\nB0: +AB CD\.DAT")
     guest.type("d")
     guest.until(r"Delete 0/B:AB CD\.DAT\? \[Y/N\]")
     guest.type("y")
-    guest.until(r"No matching normal files \(AB CD\.DAT\)")
-    select_file(guest, "ab.dat", r"^B0: +AB\.DAT +>")
+    guest.until(r"\[Y/N\] Y\nB0: \(no match\) >$")
+    select_file(guest, "ab.dat", r"^B0: +AB\.DAT --- >")
     guest.type("v")
     guest.until(r"^Plain file\n\nB0: +AB\.DAT")
+
+
+def rename_and_copy_tags(guest):
+    """Rename a system file, hide the tagged selection, then copy it."""
+    select_file(guest, "mark.dat", r"Drive/user or mask: mark\.dat\nB0: \(system/hidden only\) >$")
+    guest.type("o")
+    guest.until(r"^B0: +MARK\.DAT -S- >")
+    guest.type("r")
+    guest.until(r"New filename: *$")
+    guest.type("moved.dat\n")
+    guest.until(r"New filename: moved\.dat\nB0: \(no match\) >$")
+    select_file(guest, "moved.dat", r"^B0: +MOVED\.DAT -S- >")
+    guest.type("t")
+    guest.until(r"1 tagged .*\nB0: \*MOVED\.DAT -S- >")
+    guest.type("o")
+    guest.until(r"B0: \*MOVED\.DAT -S- >\nB0: \(system/hidden only\) >$")
+    guest.type("m")
+    guest.until(r"Copy to drive/user: *$")
+    guest.type("c3:\n")
+    guest.until(r"1 of 1 tagged files copied, 0 skipped, 0 failed")
 
 
 def cpm_directory(image, user):
@@ -215,6 +266,7 @@ def verify(profile, config, boot, fat):
                         for filename, message in (
                             ("ab cd.dat", "Spaced file"),
                             ("ab.dat", "Plain file"),
+                            ("mark.dat", "Tagged system file"),
                         ):
                             text = work / filename
                             text.write_bytes(message.encode() + b"\r\n\x1a")
@@ -226,8 +278,13 @@ def verify(profile, config, boot, fat):
                                 text,
                                 "0:" + filename,
                             )
+                        run("cpmchattr", "-f", "cpm86-320", logical, "sa1234", "0:mark.dat")
+                        marked = cpm_directory(logical, 0)[b"MARK    DAT"]
                         # Classic CP/M exposes full records, including the bytes after EOF.
                         raw = logical.read_bytes()
+                        marked_text = (work / "mark.dat").read_bytes()
+                        marked_start = raw.index(marked_text)
+                        marked_record = raw[marked_start : marked_start + 128]
                         start = raw.index(data)
                         expected = raw[start : start + ((len(data) + 127) // 128) * 128]
                 run(
@@ -242,8 +299,11 @@ def verify(profile, config, boot, fat):
             guest.monitor()
             prompt = r"^\s*(?:\d+)?A(?::\d*)?>\s*$"
             guest.until(prompt)
-            guest.type("b:sweep b:sample.dat\n")
-            guest.until(r"B0: +SAMPLE\.DAT +RO +>")
+            if profile == "cpm11":
+                start_from_empty_drive(guest)
+            else:
+                guest.type("b:sweep b:sample.dat\n")
+            guest.until(r"B0: +SAMPLE\.DAT R-- >")
             guest.type("l")
             guest.until(rf"^{len(expected)} bytes,")
             guest.type("s")
@@ -252,35 +312,36 @@ def verify(profile, config, boot, fat):
             guest.until("Copy to drive/user:")
             guest.type(target + "\n")
             guest.until(rf"Verified {user}/C:SAMPLE\.DAT \({len(expected)} bytes\)")
-            guest.until(rf"Verified {user}/C:SAMPLE\.DAT .*\nB0: +SAMPLE\.DAT +RO +>")
+            guest.until(rf"Verified {user}/C:SAMPLE\.DAT .*\nB0: +SAMPLE\.DAT R-- >")
             guest.type("c")
             guest.until(r"Copy to drive/user: *$")
             guest.type(target + "\n")
             guest.until(
-                rf"Read-only destination: {user}/C:SAMPLE\.DAT\nB0: +SAMPLE\.DAT +RO +>"
+                rf"Read-only destination: {user}/C:SAMPLE\.DAT\nB0: +SAMPLE\.DAT R-- >"
             )
             if profile == "cpm11":
                 identity_check(guest)
+                rename_and_copy_tags(guest)
             guest.type("n")
-            guest.until(r"Directory or mask: *$")
+            guest.until(r"Drive/user or mask: *$")
             guest.type("note.txt\n")
             if fat:
-                guest.until(r"No matching normal files \(NOTE\.TXT\)")
+                guest.until(r"Drive/user or mask: note\.txt\nB0: \(system/hidden only\) >$")
                 guest.type("o")
-                guest.until(r"NOTE\.TXT +RO SYS HIDDEN")
+                guest.until(r"NOTE\.TXT RSH >")
                 guest.type("d")
                 guest.until("Read-only file")
             else:
                 # The directory scan may still own the disk after Enter.
-                guest.until(r"^B0: +NOTE\.TXT +>")
+                guest.until(r"^B0: +NOTE\.TXT --- >")
             guest.type("v")
             guest.until(r"^First line\nSecond line\n\nB0: +NOTE\.TXT")
             if profile == "cpm11":
                 guest.type("p")
-                guest.until(r"Second line\n\nB0: +NOTE\.TXT +>\n\nB0: +NOTE\.TXT +>")
+                guest.until(r"Second line\n\nB0: +NOTE\.TXT --- >\n\nB0: +NOTE\.TXT --- >")
                 guest.type("y")
                 guest.until(
-                    r"Second line\n\n(?:B0: +NOTE\.TXT +>\n\n){2}B0: +NOTE\.TXT +>"
+                    r"Second line\n\n(?:B0: +NOTE\.TXT --- >\n\n){2}B0: +NOTE\.TXT --- >"
                 )
             if fat:
                 # The bundled 4.1 kernel implements the FAT hidden-attribute
@@ -342,10 +403,17 @@ def verify(profile, config, boot, fat):
                 work / "result",
             )
             files = cpm_directory(logical, user)
-            assert (
-                set(files) == {b"SAMPLE  DAT"} and files[b"SAMPLE  DAT"][9] & 128
-            ), files
+            expected_names = {b"SAMPLE  DAT"}
             if profile == "cpm11":
+                expected_names.add(b"MOVED   DAT")
+            assert set(files) == expected_names and files[b"SAMPLE  DAT"][9] & 128, files
+            if profile == "cpm11":
+                # Compare the directory bits and the actual content of both
+                # surviving files independently of Sweep's cached snapshot.
+                run("cpmcp", "-f", "cpm86-320", logical, f"{user}:moved.dat", work / "tag.out")
+                assert (work / "tag.out").read_bytes() == marked_record
+                flags = bytes(c & 128 for c in marked[1:12])
+                assert bytes(c & 128 for c in files[b"MOVED   DAT"][1:12]) == flags
                 run(
                     sys.executable,
                     "tools/pack_floppy_order.py",
@@ -354,6 +422,11 @@ def verify(profile, config, boot, fat):
                     logical,
                 )
                 files = cpm_directory(logical, 0)
+                assert b"MARK    DAT" not in files
+                assert bytes(c & 128 for c in files[b"MOVED   DAT"][1:12]) == flags
+                run("cpmcp", "-f", "cpm86-320", logical, "0:moved.dat", work / "renamed.out")
+                renamed = (work / "renamed.out").read_bytes()
+                assert renamed == marked_text
                 assert b"AB      DAT" in files and b"AB CD   DAT" not in files, files
         result = (work / "result").read_bytes()
         assert result == expected, (len(result), len(expected))
