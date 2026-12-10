@@ -9,6 +9,31 @@ typedef struct {
     int count;
 } CashFlow;
 
+/* Recover log(1+r) when forming 1+r rounds away part or all of r. */
+static double period_log(double rate)
+{
+    double q = 1 + rate;
+    return q == 1 ? rate : log(q) * (rate / (q - 1));
+}
+
+static double growth(double rate, double n)
+{
+    if (fabs(rate) < 1E-8)
+        return exp(n * period_log(rate));
+    return pow(1 + rate, n);
+}
+
+/* For extreme horizons a power can exceed the double range even though its
+ * cash coefficient is zero or small enough to leave a representable product. */
+static double scaled_growth(double coefficient, double rate, double n)
+{
+    double magnitude;
+    if (coefficient == 0)
+        return 0;
+    magnitude = exp(log(fabs(coefficient)) + n * period_log(rate));
+    return coefficient < 0 ? -magnitude : magnitude;
+}
+
 static double annuity(double rate, double n, double factor)
 {
     if (rate == 0)
@@ -36,11 +61,11 @@ static double balance(const CashFlow *cash, double rate)
         return value;
     }
     if (rate > 0) {
-        factor = pow(q, -n);
+        factor = growth(rate, -n);
         return cash->present + cash->future * factor -
                cash->payment * annuity(rate, -n, factor);
     }
-    factor = pow(q, n);
+    factor = growth(rate, n);
     return cash->present * factor + cash->payment * annuity(rate, n, factor) + cash->future;
 }
 
@@ -50,40 +75,63 @@ static int rate_of(const CashFlow *cash, double *value)
 {
     double lo = 0, hi = 0, left, right, step, trial, result;
     int i;
-    left = right = balance(cash, 0);
+    left = right = balance(cash, 0.0);
+    if (isnan(left))
+        return 0;
     if (left == 0) {
-        if (balance(cash, 0.1) == 0 && balance(cash, -0.1) == 0)
-            return 0;
+        /* A zero balance identifies a zero rate unless every dated net
+         * flow vanishes. At one period the payment and future coincide. */
+        if (cash->present == 0) {
+            if (cash->flows) {
+                for (i = 0; i < cash->count && cash->flows[i] == 0; ++i)
+                    ;
+                if (i == cash->count)
+                    return 0;
+            } else if (cash->periods == 1 || (cash->payment == 0 && cash->future == 0))
+                return 0;
+        }
         *value = 0;
         return 1;
     }
     for (step = 0.01; step < 1e12; step *= 2) {
         trial = step;
         result = balance(cash, trial);
-        if ((right < 0) != (result < 0) || result == 0) {
+        if (isnan(result))
+            return 0;
+        /* A discounted residual can underflow to zero away from a root.
+         * Retain the last nonzero endpoint until opposite signs bracket it. */
+        if (result != 0 && (right < 0) != (result < 0)) {
             lo = hi;
             left = right;
             hi = trial;
             break;
         }
-        hi = trial;
-        right = result;
+        if (result != 0) {
+            hi = trial;
+            right = result;
+        }
         trial = -step / (1 + step);
         result = balance(cash, trial);
-        if ((left < 0) != (result < 0) || result == 0) {
+        if (isnan(result))
+            return 0;
+        if (result != 0 && (left < 0) != (result < 0)) {
             hi = lo;
             lo = trial;
             left = result;
             break;
         }
-        lo = trial;
-        left = result;
+        if (result != 0) {
+            lo = trial;
+            left = result;
+        }
     }
     if (step >= 1e12)
         return 0;
     for (i = 0; i < 54; ++i) {
         trial = (lo + hi) / 2;
         result = balance(cash, trial);
+        if (isnan(result))
+            return 0;
         if (result == 0 || trial == lo || trial == hi)
             break;
         if ((result < 0) == (left < 0))
@@ -91,7 +139,7 @@ static int rate_of(const CashFlow *cash, double *value)
         else
             hi = trial;
     }
-    *value = left == 0 ? lo : trial;
+    *value = trial;
     return 1;
 }
 
@@ -108,7 +156,7 @@ int flow_rate(double initial, const double *flows, int count, double *value)
 int finance_value(int id, const double *a, double *value)
 {
     CashFlow cash;
-    double rate = a[0], n = a[1], factor, payments, ratio;
+    double rate = a[0], n = a[1], factor, payments, ratio, denominator, delta;
     if (id == F_RATE) {
         if (a[0] <= 0)
             return 0;
@@ -127,18 +175,45 @@ int finance_value(int id, const double *a, double *value)
                 return 0;
             *value = -(a[2] + a[3]) / a[1];
         } else {
-            if (a[2] * rate + a[1] == 0)
+            denominator = a[2] * rate + a[1];
+            if (denominator == 0)
                 return 0;
-            ratio = (a[1] - a[3] * rate) / (a[2] * rate + a[1]);
-            if (ratio <= 0 || 1 + rate == 1)
+            ratio = (a[1] - a[3] * rate) / denominator;
+            if (ratio <= 0)
                 return 0;
-            *value = log(ratio) / log(1 + rate);
+            /* Near unity, compute the change directly before taking the log. */
+            if (ratio > 0.5 && ratio < 1.5) {
+                delta = -(rate * a[2] + rate * a[3]) / denominator;
+                *value = period_log(delta) / period_log(rate);
+            } else
+                *value = log(ratio) / period_log(rate);
         }
         return *value >= 0;
     }
     if (n <= 0)
         return 0;
-    factor = pow(1 + rate, n);
+    /* For positive rates the present-value equation uses a bounded
+     * discount factor even when the future-value factor would overflow. */
+    if (rate > 0 && (id == F_PV || id == F_PMT)) {
+        factor = growth(rate, -n);
+        payments = -annuity(rate, -n, factor);
+        if (id == F_PV)
+            *value = -(a[3] * factor + a[2] * payments);
+        else if (payments != 0)
+            *value = -(a[2] + a[3] * factor) / payments;
+        else
+            return 0;
+        return 1;
+    }
+    factor = growth(rate, n);
+    if ((id == F_FV && isinf(factor)) || (id == F_PV && factor == 0)) {
+        double level = a[2] / rate;
+        if (id == F_FV)
+            *value = level - scaled_growth(a[3] + level, rate, n);
+        else
+            *value = scaled_growth(level - a[3], rate, -n) - level;
+        return 1;
+    }
     payments = annuity(rate, n, factor);
     if (id == F_FV)
         *value = -(a[3] * factor + a[2] * payments);

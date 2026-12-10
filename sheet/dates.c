@@ -11,8 +11,9 @@ static long year_start(long year)
 
 static int month_days(long year, int month)
 {
-    static const char lengths[] = {31,28,31,30,31,30,31,31,30,31,30,31};
-    return lengths[month - 1] + (month == 2 && year_start(year + 1) - year_start(year) == 366);
+    static const char lengths[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    return lengths[month - 1] +
+           (month == 2 && year_start(year + 1) - year_start(year) == 366);
 }
 
 int date_value(int id, const double *args, double *value)

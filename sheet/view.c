@@ -19,8 +19,8 @@ static int bounded(int n, int limit)
 static int columns_that_fit(const View *v, int start, int space)
 {
     int c = start;
-    while (c < COLS && v->width[c] <= space) {
-        space -= v->width[c];
+    while (c < COLS && v->layout.width[c] <= space) {
+        space -= v->layout.width[c];
         ++c;
     }
     return c == start ? 1 : c - start;
@@ -29,20 +29,21 @@ static int columns_that_fit(const View *v, int start, int space)
 static void layout(View *v, Pane *p)
 {
     int c, i, start, n, space = p->span - 4;
-    int body = p->height - v->frozen_rows;
-    int top = v->frozen_rows;
+    int body = p->height - v->layout.frozen_rows;
+    int top = v->layout.frozen_rows;
     if (p->row >= top)
         top += (p->row - top) / body * body;
     top = smaller(top, ROWS - body);
     for (i = 0; i < p->height; ++i)
-        p->rows[i] = i < v->frozen_rows ? i : top + i - v->frozen_rows;
-    for (c = 0; c < v->frozen_cols; ++c) {
+        p->rows[i] = i < v->layout.frozen_rows ? i : top + i - v->layout.frozen_rows;
+    for (c = 0; c < v->layout.frozen_cols; ++c) {
         p->cols[c] = c;
-        p->widths[c] = v->width[c];
-        space -= v->width[c];
+        p->widths[c] = v->layout.width[c];
+        space -= v->layout.width[c];
     }
     start = p->left < c ? c : p->left;
-    if (p->col >= c && (p->col < start || p->col >= start + columns_that_fit(v, start, space))) {
+    if (p->col >= c &&
+        (p->col < start || p->col >= start + columns_that_fit(v, start, space))) {
         start = c;
         while (start + (n = columns_that_fit(v, start, space)) <= p->col)
             start += n;
@@ -56,7 +57,7 @@ static void layout(View *v, Pane *p)
     p->count = c + columns_that_fit(v, start, space);
     while (c < p->count) {
         p->cols[c] = start;
-        p->widths[c] = smaller(space, v->width[start++]);
+        p->widths[c] = smaller(space, v->layout.width[start++]);
         space -= p->widths[c++];
     }
 }
@@ -74,12 +75,18 @@ static void configure(View *v)
     }
 }
 
-void view_open(View *v)
+void layout_defaults(SheetLayout *layout)
 {
     int i;
-    memset(v, 0, sizeof(*v));
     for (i = 0; i < COLS; ++i)
-        v->width[i] = 11;
+        layout->width[i] = DEFAULT_WIDTH;
+    layout->frozen_rows = layout->frozen_cols = 0;
+}
+
+void view_open(View *v)
+{
+    memset(v, 0, sizeof(*v));
+    layout_defaults(&v->layout);
     configure(v);
 }
 
@@ -96,10 +103,7 @@ void view_select(View *v, int row, int col)
     layout(v, p);
 }
 
-int view_page(const View *v)
-{
-    return v->panes[v->active].height - v->frozen_rows;
-}
+int view_page(const View *v) { return v->panes[v->active].height - v->layout.frozen_rows; }
 
 int view_position(const Pane *p, int row, int col, int *y, int *x, int *width)
 {
@@ -128,6 +132,20 @@ static int titles_fit(int split, int rows, int cols, const int *widths)
     return space >= 4 && rows < (split == HORIZONTAL ? 9 : VIEW_ROWS);
 }
 
+/* The saved titles may need the full screen. Ignore an imported freeze
+ * that would leave no room to scroll even without a split. */
+void view_loaded(View *v)
+{
+    SheetLayout *layout = &v->layout;
+    if (!titles_fit(ONE_PANE, layout->frozen_rows, layout->frozen_cols, layout->width))
+        layout->frozen_rows = layout->frozen_cols = 0;
+    if (!titles_fit(v->split, layout->frozen_rows, layout->frozen_cols, layout->width)) {
+        v->active = 0;
+        v->split = ONE_PANE;
+    }
+    configure(v);
+}
+
 const char *view_command(View *v, int id, const char *arg)
 {
     Pane *p = &v->panes[v->active];
@@ -140,13 +158,13 @@ const char *view_command(View *v, int id, const char *arg)
         width = 0;
         while (isdigit(*arg) && width < 100)
             width = width * 10 + (*arg++ - '0');
-        if (*arg || width < 4 || width > 75)
+        if (*arg || width < MIN_WIDTH || width > MAX_WIDTH)
             return "Width: 4 to 75, or all N";
         for (i = 0; i < COLS; ++i)
-            proposed[i] = all || i == p->col ? width : v->width[i];
-        if (!titles_fit(v->split, v->frozen_rows, v->frozen_cols, proposed))
+            proposed[i] = all || i == p->col ? width : v->layout.width[i];
+        if (!titles_fit(v->split, v->layout.frozen_rows, v->layout.frozen_cols, proposed))
             return "Frozen columns would fill the pane";
-        memcpy(v->width, proposed, sizeof(proposed));
+        memcpy(v->layout.width, proposed, sizeof(proposed));
         break;
     case CMD_FREEZE:
         rows = p->row;
@@ -155,10 +173,10 @@ const char *view_command(View *v, int id, const char *arg)
             rows = cols = 0;
         else if (*arg)
             return "Freeze at the active cell, or use /freeze off";
-        if (!titles_fit(v->split, rows, cols, v->width))
+        if (!titles_fit(v->split, rows, cols, v->layout.width))
             return "Choose fewer title rows or columns";
-        v->frozen_rows = rows;
-        v->frozen_cols = cols;
+        v->layout.frozen_rows = rows;
+        v->layout.frozen_cols = cols;
         break;
     case CMD_SPLIT:
         if (!strcmp(arg, "h"))
@@ -169,7 +187,7 @@ const char *view_command(View *v, int id, const char *arg)
             split = ONE_PANE;
         else
             return "Split: h, v or off";
-        if (!titles_fit(split, v->frozen_rows, v->frozen_cols, v->width))
+        if (!titles_fit(split, v->layout.frozen_rows, v->layout.frozen_cols, v->layout.width))
             return "Reduce frozen titles before splitting";
         if (!v->split)
             v->panes[1] = *p;

@@ -13,7 +13,19 @@ import tempfile
 cmd = Path(__file__).resolve().with_name("sheet.cmd")
 
 
-def run(folder, commands, *args, after_load=None):
+def read_until(proc, marker):
+    output = bytearray()
+    deadline = time.monotonic() + 10
+    while marker not in output:
+        wait = max(0, deadline - time.monotonic())
+        assert select.select([proc.stdout], [], [], wait)[0], (marker, output[-200:])
+        chunk = os.read(proc.stdout.fileno(), 8192)
+        assert chunk, ("guest exited before", marker, output[-200:])
+        output.extend(chunk)
+    return bytes(output)
+
+
+def run(folder, commands, *args, after_load=None, until_saved=False):
     script = folder / "keys.txt"
     script.write_bytes(commands.encode())
     # emu2 injects scripted keystrokes through its console keyboard.
@@ -30,20 +42,16 @@ def run(folder, commands, *args, after_load=None):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         ) as proc:
-            prefix = bytearray()
+            prefix = b""
             try:
                 if after_load:
-                    deadline = time.monotonic() + 10
-                    while b"Ready" not in prefix:
-                        wait = max(0, deadline - time.monotonic())
-                        assert select.select([proc.stdout], [], [], wait)[
-                            0
-                        ], "Ready timeout"
-                        chunk = os.read(proc.stdout.fileno(), 8192)
-                        assert chunk, "guest exited before Ready"
-                        prefix.extend(chunk)
+                    prefix = read_until(proc, b"Ready")
                     assert prefix.endswith(b"Ready"), "guest already processing input"
                     after_load()
+                if until_saved:
+                    # Cold-reopen test: stop only after the guest acknowledged the
+                    # installed file and returned to the grid. The next guest reads it.
+                    return read_until(proc, b"\x1bY6 \x1bKSaved\x1bY7 \x1bKReady")
                 out, err = proc.communicate(timeout=20)
                 assert proc.returncode == 0, err
             finally:
@@ -93,6 +101,56 @@ def check_layout(folder):
     out = run(folder, f"/goto Z255\n{formula}\n/quit!\n")
     assert b"\x1bY5 \x1bKZ255  " + formula.encode() in out
     assert len("Edit: " + formula) < 80
+
+
+def check_views(root):
+    # Freeze row 1 and column A, then jump to the opposite corner.
+    out = run(root, "/width 15\n/goto B2\n/freeze\n/goto Z255\n/quit!\n")
+    frame = out.rsplit(b"\x1bE", 1)[1]
+    header = frame.split(b"\x1bY", 1)[0].split(b"\x1bcB", 1)[1]
+    assert header.split() == [b"A", b"V", b"W", b"X", b"Y", b"Z"]
+    assert header.index(b"A") == 11
+    assert b"\x1bcB  1 " in frame and b"\x1bcB255 " in frame
+
+    # An independent second pane stays at A1. Linked movement preserves
+    # the pane offset. Both modes keep the active address on line 22.
+    for mode, keys, address, pane_origin in [
+        ("h", "/goto Z255\n/pane\n", "A1", bytes((42, 32))),
+        ("v", "/sync on\n/goto F6\n/pane\n", "F6", bytes((32, 72))),
+    ]:
+        out = run(root, f"/split {mode}\n{keys}/quit\n")
+        frame = out.rsplit(b"\x1bE", 1)[1]
+        assert b"\x1bY" + pane_origin + b"\x1bb@\x1bcB" in frame
+        assert b"\x1bY5 \x1bK" + address.encode() + b"  " in frame
+    out = run(root, "/view\ns" + "v\n/width all 20\n/goto C1\n/freeze\n/quit!\n")
+    assert b"Split (h/v/off)" in out and b"Choose fewer title rows or columns" in out
+
+
+def check_saved_view(root):
+    # A layout-only edit is worth saving, even on an empty worksheet.
+    out = run(root, "/width 15\n/goto B2\n/freeze\n/load OLD.SLK\n/save VIEW.SLK\n/quit\n")
+    assert b"Save first, or quit and discard changes" in out
+    (root / "old.slk").write_bytes(cmd.with_name("budget.slk").read_bytes())
+    (root / "broken.slk").write_bytes(b"ID;PSHEET\r\nF;W1 26 75\r\nBAD\r\n")
+
+    # Read the rendered grid at Z255. Only a restored freeze leaves A and
+    # row 1 in view. Its header position also measures the restored width.
+    for path, commands in [
+        ("VIEW.SLK", ""),
+        ("OLD.SLK", "/load VIEW.SLK\n"),
+        ("VIEW.SLK", "/load BROKEN.SLK\n"),
+    ]:
+        out = run(root, commands + "/goto Z255\n/quit\n", path)
+        if "BROKEN" in commands:
+            assert b"Invalid or unsupported" in out
+        frame = out.rsplit(b"\x1bE", 1)[1]
+        heading = frame.split(b"\x1bcB", 1)[1].split(b"\x1bY", 1)[0]
+        assert heading.index(b"A") == 11 and heading.split()[-1] == b"Z"
+        assert b"\x1bcB  1 " in frame and b"\x1bcB255 " in frame
+
+    out = run(root, "/load OLD.SLK\n/goto Z255\n/quit\n", "VIEW.SLK")
+    frame = out.rsplit(b"\x1bE", 1)[1]
+    assert b"\x1bcB236 " in frame and b"     U          V" in frame
 
 
 def check_operations(root):
@@ -184,20 +242,45 @@ def check_formula_baseline(root):
         ("-2^2", -4),
         ("AVG(1,3)", 2),
         ("ARCTAN(0)", 0),
-        ("2+3>4", 1), ("1>=2", 0), ("2<3", 1), ("2<=2", 1),
-        ("2<>3", 1), ("2=3", 0), ("AND(TRUE(),1,1)", 1),
-        ("OR(FALSE(),0,1)", 1), ("LOG10(100)", 2), ("ROUND(PI())", 3),
-        ("ISNA(NA())", 1), ("ISERROR(ERROR())", 1), ("ISERROR(1/0)", 1),
-        ("LOOKUP(4,R6C5:R7C5,0)", 3), ("ISNA(LOOKUP(2,R6C5:R7C5))", 1),
-        ("ROUND(FV(.1,2,-10,-100),1)", 142), ("PV(0,2,-10,-100)", 120),
-        ("PMT(0,2,100,NA())", -50), ("PERIODS(0,-10,100,0)", 10),
-        ("ROUND(RATE(2,0,-100,121),2)", .1), ("ROUND(IRR(-10,R6C6:R6C6),2)", .1),
-        ("MDY(1,1,1979)", 0), ("YEAR(-1)", 1978), ("MONTH(VMDY(2,29,2000))", 2),
-        ("DAY(MDY(2,29,1900))", 1), ("ISERROR(VMDY(2,29,1900))", 1),
-        ("HMS(11,60)", .5), ("HOUR(-.25)", 18), ("MINUTE(HMS(11,5,19))", 5),
+        ("2+3>4", 1),
+        ("1>=2", 0),
+        ("2<3", 1),
+        ("2<=2", 1),
+        ("2<>3", 1),
+        ("2=3", 0),
+        ("AND(TRUE(),1,1)", 1),
+        ("OR(FALSE(),0,1)", 1),
+        ("LOG10(100)", 2),
+        ("ROUND(PI())", 3),
+        ("ISNA(NA())", 1),
+        ("ISERROR(ERROR())", 1),
+        ("ISERROR(1/0)", 1),
+        ("LOOKUP(4,R6C5:R7C5,0)", 3),
+        ("ISNA(LOOKUP(2,R6C5:R7C5))", 1),
+        ("ROUND(FV(.1,2,-10,-100),1)", 142),
+        ("PV(0,2,-10,-100)", 120),
+        ("PMT(0,2,100,NA())", -50),
+        ("PERIODS(0,-10,100,0)", 10),
+        ("ROUND(RATE(2,0,-100,121),2)", 0.1),
+        ("ROUND(IRR(-10,R6C6:R6C6),2)", 0.1),
+        ("MDY(1,1,1979)", 0),
+        ("YEAR(-1)", 1978),
+        ("MONTH(VMDY(2,29,2000))", 2),
+        ("DAY(MDY(2,29,1900))", 1),
+        ("ISERROR(VMDY(2,29,1900))", 1),
+        ("HMS(11,60)", 0.5),
+        ("HOUR(-.25)", 18),
+        ("MINUTE(HMS(11,5,19))", 5),
         ("SECOND(HMS(11,5,19))", 19),
         ("COUNT(SUM(R1C6:R2C6))", 1),
-
+        ("DOTPROD(R6C5:R7C5,R6C6:R7C6)", 118),
+        ("CHOOSE(2,R6C6:R7C6)", 17),
+        ("VALUE(R3C6)", 0),
+        ("ISERROR(DOTPROD(R6C5:R7C5,R6C6:R6C6))", 1),
+        ("ISNA(CHOOSE(0,3,7))", 1),
+        ("CHOOSE(2,1/0,8)", 8),
+        ("ROUND(RATE(2,0,-100,81),2)", -0.1),
+        ("ISERROR(IRR(3,R6C6:R7C6))", 1),
     ]
     records = [
         "ID;PSHEET",
@@ -235,12 +318,67 @@ def check_formula_baseline(root):
             assert float(field) == expected, (filename, expr, field, expected)
 
 
+def check_calculation_edges(root):
+    # B1 and D1 straddle the formula they both read. Check the displayed
+    # value in both locations, including after SYLK save and reload.
+    cells = [
+        ("NA()", b"#N/A"),
+        ("ISNA(R1C3+R1C1)", 0),
+        ("SQRT(-1)", b"#ERROR"),
+        ("ISNA(R1C3+R1C1)", 0),
+        ("RATE(2000,0,1,0)", b"#ERROR"),
+        ("RATE(2000,0,0,-1)", b"#ERROR"),
+        ("ISERROR(1E200*1E200)", 1),
+        ("ISERROR((1E200*1E200)>0)", 1),
+        ("IF(1,7,1E200*1E200)", 7),
+        ("PV(1,2000,1,1)", -1),
+        ("PMT(1,2000,1,1)", -1),
+        ("PMT(-.5,2000,1,2)", -1),
+        ("RATE(1,0,-100,101)", 0.01),
+        ("RATE(10,-10,100,0)", 0),
+        ("IRR(1,R1C26:R255C26)", b"#ERROR"),
+        ("ISNA(SUM(R1C3,R1C1))", 0),
+        ("ISERROR(R1C1+SQRT(-1))", 1),
+        ("RATE(1,1,0,-1)", b"#ERROR"),
+        ("ROUND(PV(1E-20,1E19,1,0)/1E19,6)", -0.951626),
+        ("FV(1,2000,-1,1)", -1),
+        ("PV(-.5,2000,.5,-1)", 1),
+        ("PERIODS(1E-20,-10,100,0)", 10),
+        ("RATE(1,0,-100,99)", -0.01),
+        ("ISERROR((1E200*1E200)^0)", 1),
+    ]
+    records = ["ID;PSHEET"]
+    for i, (expr, _) in enumerate(cells):
+        row, col = divmod(i, 4)
+        records.append(f"C;Y{row + 1};X{col + 1};E{expr}")
+    (root / "edges.slk").write_bytes(("\r\n".join(records + ["E", ""])).encode())
+    for name, out in [
+        ("EDGES.SLK", run(root, "/save CHECK.SLK\n", "EDGES.SLK", until_saved=True)),
+        ("CHECK.SLK", run(root, "/quit\n", "CHECK.SLK")),
+    ]:
+        failures = []
+        for i, (expr, expected) in enumerate(cells):
+            row, col = divmod(i, 4)
+            field = final_cell(out, row + 1, col)
+            if field.startswith(b"#") or isinstance(expected, bytes):
+                actual = field
+            else:
+                actual = float(field)
+            if actual != expected:
+                failures.append((expr, actual, expected))
+        assert not failures, (name, failures)
+
+
 def check_comparisons(root):
     (root / "legacy.slk").write_bytes(
         b"ID;PSHEET\r\nC;Y1;X1;K5\r\nC;Y1;X2;K2\r\nC;Y1;X3;ESUM(R1C1:R1C2)\r\nE\r\n"
     )
-    out = run(root, "/goto D1\n=A1>B1\n/goto E1\n=SUM(A1...B1)\n"
-              "/goto D2\n=@LOG10(100)+A1\n\x03/down\n\x16/save NEW.SLK\n/quit\n", "LEGACY.SLK")
+    out = run(
+        root,
+        "/goto D1\n=A1>B1\n/goto E1\n=SUM(A1...B1)\n"
+        "/goto D2\n=@LOG10(100)+A1\n\x03/down\n\x16/save NEW.SLK\n/quit\n",
+        "LEGACY.SLK",
+    )
     for frame in [out, run(root, "/quit\n", "NEW.SLK")]:
         assert [float(final_cell(frame, 1, c)) for c in (2, 3, 4)] == [7, 1, 7]
         assert float(final_cell(frame, 2, 3)) == 7
@@ -314,11 +452,14 @@ def check_files(root):
 if __name__ == "__main__":
     checks = [
         check_review,
+        check_calculation_edges,
         check_comparisons,
         check_formula_baseline,
         check_conflict,
         check_operations,
         check_layout,
+        check_views,
+        check_saved_view,
         check_files,
     ]
     for check in checks:

@@ -1,6 +1,6 @@
 # Sheet for CP/M-86
 
-Run `SHEET` to start with an empty worksheet or `SHEET BUDGET.SLK` to open a saved file. The 80×24 display keeps six columns and twenty worksheet rows visible, including at Z255. Row and column headings are black on green. The white highlight shows the selected cell. Its address and full entry appear on line 22. Lines 23 and 24 stay in place as you work.
+Run `SHEET` to start with an empty worksheet or `SHEET BUDGET.SLK` to open a saved file. The default 80×24 view shows six columns and twenty worksheet rows, including at Z255. Row and column headings are black on green. The white highlight shows the selected cell. Its address and full entry appear on line 22. Lines 23 and 24 stay in place as you work.
 
 ## Using the worksheet
 
@@ -21,7 +21,7 @@ Run `SHEET` to start with an empty worksheet or `SHEET BUDGET.SLK` to open a sav
 
 For a quick example, type `10` in A1 and press Enter. Press Down, type `15`, and press Enter. Press Right, then Up to select B1. Enter `=A1+A2` to see 25. Return to A1 and press Enter to edit the original 10.
 
-The menu provides **Go to**, **Save**, **Load**, **Clear**, **Quit**, **Row+**, **Col+**, and **Range**. Save offers the current filename. Quit asks before discarding unsaved edits. You can also type a command such as `/goto Z255`, `/save BUDGET.SLK`, or `/quit` and press Enter.
+The menu provides **Go to**, **Save**, **Load**, **Clear**, **Quit**, **Row+**, **Col+**, **Range**, and **View**. Save offers the current filename. Quit asks before discarding unsaved edits. You can also type a command such as `/goto Z255`, `/save BUDGET.SLK`, or `/quit` and press Enter.
 
 A leading equals sign introduces a formula. Use an apostrophe to force a label, such as `'0012` or `'/fees`. When editing a label, Sheet supplies the apostrophe so a numeric-looking label keeps its type. Use Clear to erase a cell.
 
@@ -36,51 +36,58 @@ Use `/insrow` or `/inscol` to insert a blank row above or a column to the left. 
 
 ## Formulas and files
 
-Use A1 addresses, parentheses, and the operators `+ - * / ^`. For a rectangular sum, enter `=A1>B3`. Functions include `ABS`, `SQRT`, `SQR`, `SIN`, `COS`, `ATAN`, `EXP`, `LN`, `LOG` (base 10), and `FACT`.
+Use A1 addresses, parentheses, and the operators `+ - * / ^`. For a rectangular sum, enter `=SUM(A1:B3)`. Arithmetic binds before comparisons (`<`, `<=`, `=`, `<>`, `>=`, `>`). Functions include `ABS`, `SQRT`, `SQR`, `SIN`, `COS`, `ATAN`, `EXP`, `LN`, `LOG` (base 10), and `FACT`.
 
 Range functions include `SUM`, `AVG` (or `AVERAGE`), `MIN`, `MAX` and `COUNT`. They accept colon ranges and comma-separated arguments, for example `=AVERAGE(B2:B4,20)`. Labels and blanks in a range are skipped.
 
-Use `IF` with `GT`, `LT` or `EQ` for comparisons, for example `=IF(GT(B2,40),1,0)`. For sorted lookup keys, `LOOKUP(2,A2:A4)` returns the adjacent value from column B for the last key at or below 2. `NPV(0.1,B2:B4)` discounts three end-of-period cash flows at 10% per period. Other functions include `AND`, `OR`, `NOT`, `INT`, `MOD`, `ROUND`, `TAN`, `ASIN` and `ACOS`. A function may use the VisiCalc-style `@` prefix after the equals sign. Edits trigger recalculation. A circular dependency displays `#CYCLE`. Invalid expressions display `#ERROR`.
+Use comparisons in conditions, for example `=IF(B2>40,1,0)`. For sorted lookup keys, `LOOKUP(2,A2:A4)` returns the adjacent value from column B for the last key at or below 2. `NPV(0.1,B2:B4)` discounts three end-of-period cash flows at 10% per period. Other functions include `AND`, `OR`, `NOT`, `INT`, `MOD`, `ROUND`, `TAN`, `ASIN` and `ACOS`. A function may use the VisiCalc-style `@` prefix after the equals sign. Edits trigger recalculation. A circular dependency displays `#CYCLE`. Invalid expressions display `#ERROR`.
 
-Sheet reads and writes a single-sheet SYLK subset with numeric values, labels and arithmetic formulas. It translates cell references between A1 and SYLK R1C1 notation. Formatting is omitted. Use CP/M 8.3 filenames. Cells span A1 through Z255 and accept up to 70 characters each. Only occupied cells consume worksheet space.
+Sheet reads and writes a single-sheet SYLK subset with numeric values, labels and arithmetic formulas. It translates cell references between A1 and SYLK R1C1 notation. Column widths use SYLK width records. Sheet stores frozen title counts in its own optional file-header field. Use CP/M 8.3 filenames. Cells span A1 through Z255 and accept up to 70 characters each. Only occupied cells consume worksheet space.
 
 ## Advanced VisiCalc compatibility
 
 The IBM Advanced Version help file (`VAV.HLP`, version `108E/VC2/IBM`) lists
-52 distinct function names. The table counts `PI` once under Math. Sheet
-accepts 24 of those names. Each has a known-answer regression case. Some
-argument forms and result types differ as described below. The reference
-for this comparison is the original help on the [archived IBM disk](https://winworldpc.com/product/visicalc/advanced-ibm).
+52 distinct function names. Sheet implements 50, including the `LOG10` alias.
+The remaining two are `LABEL` and `LCHOOSE`, which can return text from a
+formula. The comparison uses the [original IBM reference disk](https://winworldpc.com/product/visicalc/advanced-ibm).
+Sheet also provides `FACT`, `SQR`, `EQ`, `LT` and `GT`, and the spellings
+`LOG`, `AVG` and `ARCTAN`.
 
-| Function group | Accepted names in Sheet | Missing IBM spellings |
-| --- | --- | --- |
-| Math | ABS, AVERAGE, COUNT, EXP, INT, LN, MAX, MIN, MOD, ROUND, SQRT, SUM | DOTPROD, ERROR, LOG10, NA, PI |
-| Financial | NPV | FV, IRR, PERIODS, PMT, PV, RATE |
-| Logical | AND, IF, NOT, OR | FALSE, ISERROR, ISNA, TRUE |
-| Trigonometric | ACOS, ASIN, ATAN, COS, SIN, TAN | — |
-| Date and time | — | DAY, HMS, HOUR, MDY, MINUTE, MONTH, SECOND, VMDY, YEAR |
-| Choice and labels | LOOKUP | CHOOSE, LABEL, LCHOOSE, VALUE |
+- **Comparisons and sums.** Enter `=A1>B1` for a numeric comparison returning
+  1 or 0. Sums saved by older Sheet releases open as sums. Both `A1:B5`
+  and `A1...B5` work as ranges. Inside a list, an imported nested sum may
+  display as `A1~B5`. It counts as one argument and fits the original
+  70-character formula limit.
+- **Lists and lookup.** `ROUND(x)` rounds to the nearest integer.
+  `AND` and `OR` accept lists. `CHOOSE(2,7,9)` returns 9.
+  `DOTPROD(A1:A5,B1:B5)` multiplies corresponding entries and adds them.
+  `LOOKUP(key,A1:A5,2)` returns the matching value in column C. Omitting
+  the offset selects column B. A key below the first entry returns `#N/A`.
+- **Constants and errors.** Use `@PI`, `@TRUE`, `@FALSE`, `@NA` and
+  `@ERROR` directly. `ISNA` and `ISERROR` test the two error values.
+  `VALUE` returns the numeric value of its argument or zero for a text cell.
+- **Finance.** `PV`, `FV`, `PMT`, `PERIODS`, `RATE`, `NPV` and `IRR` use
+  end-of-period cash flows. Payments out are negative. For example,
+  `=PMT(0,2,100,@NA)` returns −50. `IRR(initial,range)` takes the signed
+  cash flow at time zero separately. The rate solver searches for a sign
+  change outward from zero. Multiple-root cash flows may return one root,
+  and a search without a bracket returns `#ERROR`.
+- **Dates and times.** Serial day 0 is 1 January 1979. `MDY` normalizes
+  overflow, while `VMDY` validates the date. `YEAR`, `MONTH` and `DAY`
+  extract fields for years 1 through 9999. `HMS(11,60)` is noon (0.5).
+  `HOUR`, `MINUTE` and `SECOND` read the time portion of a serial value.
 
-Sheet also has `EQ`, `FACT`, `GT`, `LOG`, `LT` and `SQR`. Its `LOG` takes a
-base-10 logarithm. `AVG` and `ARCTAN` are aliases.
+## Screen controls
 
-When translating a worksheet from VisiCalc:
+Open **View** in the slash menu, or type the commands below. Save the worksheet to keep column widths and frozen titles. Files without these settings open with the default widths and no frozen titles. Split panes and cursor linking apply to the running session.
 
-- Use `=ROUND(x,0)` for whole-number rounding. Sheet requires the precision.
-  Its `AND` and `OR` each take two arguments. Nest calls for longer lists.
-- Use `=LOOKUP(key,A1:A5)` for the adjacent result column. VisiCalc also
-  accepts an offset to select a different row or column and returns `@NA`
-  for a key below the first entry. Sheet shows `#ERROR` in that case.
-- Use `A1:A5` for a range in a function. VisiCalc uses an ellipsis.
-  In Sheet, `=A1>B1` sums that range. Write `=GT(A1,B1)` for a comparison.
-  VisiCalc accepts all six infix comparisons.
-- Sheet formula results are numeric or errors. A stored text label can be
-  displayed in its own cell. Returning a label from a formula or propagating
-  a distinct missing-value result would require changes to the cell model.
-
-The 80×24 viewport supports navigation and row and column insertion. Advanced
-VisiCalc also offered adjustable column widths, fixed titles, and two windows
-with linked or independent scrolling. Sheet currently uses one fixed-width grid.
+| Command | Effect |
+| --- | --- |
+| `/width 14` or `/width all 14` | Set the current column or all columns to 4–75 characters, including the gutter. |
+| `/freeze` | Keep rows above and columns left of the active cell visible. At B2 this fixes row 1 and column A. `/freeze off` releases them. |
+| `/split h` or `/split v` | Show two views of the same sheet. Each remembers its cursor. `/split off` keeps the active pane. |
+| `/pane` | Switch to the other pane. |
+| `/sync on` or `/sync off` | Link or unlink the two cursors' movements. |
 
 ## Building and testing
 

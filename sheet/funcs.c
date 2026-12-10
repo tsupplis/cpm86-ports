@@ -23,6 +23,7 @@ static const Function functions[] = {
     {"IRR", F_IRR, FN_SERIES},
     {"DOTPROD", F_DOTPROD, FN_RANGES},
     {"CHOOSE", F_CHOOSE, FN_CHOICE},
+    {"VALUE", F_VALUE, FN_ONE},
     {"PI", F_PI, FN_CONSTANT},
     {"TRUE", F_TRUE, FN_CONSTANT},
     {"FALSE", F_FALSE, FN_CONSTANT},

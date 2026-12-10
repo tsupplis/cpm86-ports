@@ -10,11 +10,12 @@ typedef struct {
 } Pane;
 typedef struct {
     Pane panes[2];
-    int active, split, linked, frozen_rows, frozen_cols;
-    int width[COLS];
+    int active, split, linked;
+    SheetLayout layout;
 } View;
 
 void view_open(View *v);
+void view_loaded(View *v);
 void view_select(View *v, int row, int col);
 int view_page(const View *v);
 int view_position(const Pane *p, int row, int col, int *y, int *x, int *width);

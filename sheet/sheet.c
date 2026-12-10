@@ -28,7 +28,9 @@ static void draw_cell(int r, int c, int width, int active)
                 sprintf(field, "%.*g", precision--, cell.value);
             } while (strlen(field) >= width && precision);
         } else
-            strcpy(field, cell.state == CIRCLE ? "#CYCLE" : cell.state == UNAVAILABLE ? "#N/A" : "#ERROR");
+            strcpy(field, cell.state == CIRCLE        ? "#CYCLE"
+                          : cell.state == UNAVAILABLE ? "#N/A"
+                                                      : "#ERROR");
     } else
         strcpy(field, cell.text);
     if (strlen(field) >= width && cell.kind != LABEL)
@@ -148,7 +150,14 @@ static const char *apply_command(int id, char *arg)
     const char *error;
     switch (id) {
     case CMD_WIDTH:
-    case CMD_FREEZE:
+    case CMD_FREEZE: {
+        SheetLayout before;
+        before = view.layout;
+        error = view_command(&view, id, arg);
+        if (memcmp(&before, &view.layout, sizeof(before)))
+            dirty = 1;
+        return error;
+    }
     case CMD_SPLIT:
     case CMD_PANE:
     case CMD_SYNC:
@@ -201,9 +210,10 @@ static const char *apply_command(int id, char *arg)
             return "Save first, or quit and discard changes";
         if (!*arg || strlen(arg) >= sizeof(filename))
             return "Use /load FILE.SLK";
-        error = load_sheet(arg);
+        error = load_sheet(arg, &view.layout);
         if (error)
             return error;
+        view_loaded(&view);
         strcpy(filename, arg);
         row = col = 0;
         return "Loaded";
@@ -212,7 +222,7 @@ static const char *apply_command(int id, char *arg)
             arg = filename;
         if (!*arg || strlen(arg) >= sizeof(filename))
             return "Use /save FILE.SLK";
-        error = save_sheet(arg);
+        error = save_sheet(arg, &view.layout);
         if (error)
             return error;
         if (arg != filename)
@@ -236,17 +246,18 @@ int main(int argc, char **argv)
         puts("SHEET requires its reserved EXTRA group");
         return 1;
     }
+    view_open(&view);
     if (argc > 1) {
         if (strlen(argv[1]) >= sizeof(filename))
             return 1;
         strcpy(filename, argv[1]);
-        message = load_sheet(filename);
+        message = load_sheet(filename, &view.layout);
         if (message) {
             puts(message);
             return 1;
         }
+        view_loaded(&view);
     }
-    view_open(&view);
     keys_open();
     for (;;) {
         view_select(&view, row, col);

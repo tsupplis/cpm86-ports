@@ -9,13 +9,27 @@
 static char watched[16], save_error[60];
 static file_stamp baseline;
 
+static void write_layout(FILE *f, const SheetLayout *layout)
+{
+    int first, last;
+    fputs("ID;PSHEET", f);
+    if (layout->frozen_rows || layout->frozen_cols)
+        fprintf(f, ";ZFREEZE %d %d", layout->frozen_rows, layout->frozen_cols);
+    fputc('\n', f);
+    for (first = 0; first < COLS; first = last + 1) {
+        for (last = first; last + 1 < COLS && layout->width[last + 1] == layout->width[first]; ++last)
+            ;
+        if (layout->width[first] != DEFAULT_WIDTH)
+            fprintf(f, "F;W%d %d %d\n", first + 1, last + 1, layout->width[first]);
+    }
+}
+
 static int write_cells(FILE *f)
 {
     int row;
     unsigned cursor;
     char expr[512], decoded[TEXTLEN + 1], *p;
     Cell c;
-    fputs("ID;PSHEET\n", f);
     for (row = 0; row < ROWS; row++) {
         cursor = 0;
         while (cell_next(row, &cursor, &c)) {
@@ -46,7 +60,7 @@ static int write_cells(FILE *f)
     return !ferror(f);
 }
 
-const char *save_sheet(char *name)
+const char *save_sheet(char *name, const SheetLayout *layout)
 {
     char tmp[FS_NAME];
     FILE *f = fs_create(tmp, sizeof(tmp), name);
@@ -56,6 +70,7 @@ const char *save_sheet(char *name)
     if (!f)
         return "Cannot create temporary file";
     save_error[0] = 0;
+    write_layout(f, layout);
     ok = write_cells(f);
     if (fclose(f) != 0 || !ok) {
         remove(tmp);
@@ -161,12 +176,51 @@ static int record(char *line, int *row, int *col)
     return cell_put(*row, *col, &c);
 }
 
-static const char *read_sheet(char *name)
+/* Ignore optional geometry outside the supported range, including numbers
+ * too large for the target int. It must never prevent recovery of cells. */
+static int layout_numbers(const char *s, int *values, int count)
+{
+    int i, n;
+    for (i = 0; i < count; ++i) {
+        if (i && *s != ' ')
+            return 0;
+        while (*s == ' ')
+            ++s;
+        if (!isdigit(*s))
+            return 0;
+        n = 0;
+        while (isdigit(*s)) {
+            if (n > 999)
+                return 0;
+            n = n * 10 + (*s++ - '0');
+        }
+        values[i] = n;
+    }
+    return !*s;
+}
+
+static void read_widths(char *line, SheetLayout *layout)
+{
+    int v[3], col;
+    char *item;
+    while (*line) {
+        item = field(&line);
+        if (*item == 'W' && layout_numbers(item + 1, v, 3) && v[0] >= 1 &&
+            v[2] >= MIN_WIDTH && v[2] <= MAX_WIDTH) {
+            for (col = v[0]; col <= v[1] && col <= COLS; ++col)
+                layout->width[col - 1] = v[2];
+        }
+    }
+}
+
+static const char *read_sheet(char *name, SheetLayout *layout)
 {
     FILE *f = fopen(name, "r");
     char line[600], *end;
     int header = 0, done = 0, row = 0, col = 0;
     file_stamp loaded;
+    SheetLayout pending;
+    int freeze[2];
     loaded.size = 0;
     loaded.crc = ~0UL;
     if (!f)
@@ -177,6 +231,7 @@ static const char *read_sheet(char *name)
         fclose(f);
         return "Cannot verify worksheet";
     }
+    layout_defaults(&pending);
     while (fgets(line, sizeof(line), f)) {
         end = strpbrk(line, "\r\n\032");
         if (end)
@@ -186,6 +241,12 @@ static const char *read_sheet(char *name)
         if (!header) {
             if (strncmp(line, "ID;", 3))
                 break;
+            /* Sheet-specific ID field, ignored by older Sheet readers. */
+            if (!strncmp(line, "ID;PSHEET;ZFREEZE ", 18) &&
+                layout_numbers(line + 18, freeze, 2) && freeze[0] < ROWS && freeze[1] < COLS) {
+                pending.frozen_rows = freeze[0];
+                pending.frozen_cols = freeze[1];
+            }
             header = 1;
         } else if (!strcmp(line, "E")) {
             done = 1;
@@ -193,7 +254,9 @@ static const char *read_sheet(char *name)
         } else if (!strncmp(line, "C;", 2)) {
             if (!record(line + 2, &row, &col))
                 break;
-        } else if (strncmp(line, "F;", 2) && strncmp(line, "B;", 2) && strncmp(line, "P;", 2))
+        } else if (!strncmp(line, "F;", 2)) {
+            read_widths(line + 2, &pending);
+        } else if (strncmp(line, "B;", 2) && strncmp(line, "P;", 2))
             break;
     }
     if (ferror(f))
@@ -204,19 +267,20 @@ static const char *read_sheet(char *name)
         return "Invalid or unsupported SYLK worksheet";
     }
     strcpy(watched, name);
+    *layout = pending;
     baseline = loaded;
     recalc();
     return NULL;
 }
 
-const char *load_sheet(char *name)
+const char *load_sheet(char *name, SheetLayout *layout)
 {
     FILE *f;
     char tmp[FS_NAME];
     const char *error;
     int ok, fd;
     if (!cells_used())
-        return read_sheet(name);
+        return read_sheet(name, layout);
     f = fs_create(tmp, sizeof(tmp), name);
     if (!f)
         return "Cannot reserve rollback file";
@@ -230,7 +294,7 @@ const char *load_sheet(char *name)
         return "Cannot back up worksheet";
     }
     cells_clear();
-    error = read_sheet(name);
+    error = read_sheet(name, layout);
     if (error) {
         fd = open(tmp, O_RDONLY);
         ok = fd >= 0 && cells_restore(fd);

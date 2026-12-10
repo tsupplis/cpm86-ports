@@ -40,8 +40,17 @@ void recalc(void);
 int number(const char *text, double *value);
 int formula_syntax(const char *text);
 int calc_expr(const char *text, double *value);
-const char *save_sheet(char *name);
-const char *load_sheet(char *name);
+/* Per-worksheet geometry. Width includes the one-character cell gutter. */
+#define DEFAULT_WIDTH 11
+#define MIN_WIDTH 4
+#define MAX_WIDTH 75
+typedef struct {
+    int width[COLS], frozen_rows, frozen_cols;
+} SheetLayout;
+
+void layout_defaults(SheetLayout *layout);
+const char *save_sheet(char *name, const SheetLayout *layout);
+const char *load_sheet(char *name, SheetLayout *layout);
 
 int cells_backup(int fd);
 int cells_restore(int fd);

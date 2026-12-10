@@ -50,12 +50,36 @@ static int address(Parser *p, int *row, int *col)
     return formula_address(&p->p, row, col);
 }
 
+/* Combine strict operands independently of scan order. A known arithmetic
+ * error determines the result; a missing value cannot settle a pending input. */
+static int combined(int left, int right)
+{
+    if (left == READY || left == right)
+        return right;
+    if (right == READY)
+        return left;
+    if (left == INVALID || right == INVALID)
+        return INVALID;
+    if (left == CIRCLE || right == CIRCLE)
+        return CIRCLE;
+    return PENDING;
+}
+
+static double checked(Parser *p, double value)
+{
+    if (p->status == READY && (isinf(value) || isnan(value))) {
+        p->status = INVALID;
+        return 0;
+    }
+    return value;
+}
+
 static double reference(Parser *p, int row, int col)
 {
     Cell c;
     cell_get(row, col, &c);
-    if (c.state != READY && p->status != INVALID)
-        p->status = c.state;
+    if (c.state != READY)
+        p->status = combined(p->status, c.state);
     return c.value;
 }
 
@@ -111,7 +135,8 @@ static double dot_product(Parser *p)
 static double choose(Parser *p)
 {
     double index = expression(p), selected = 0, value;
-    int n = 0, state = p->status, chosen = UNAVAILABLE;
+    long n = 0;
+    int state = p->status, chosen = UNAVAILABLE;
     const char *start;
     Rect rect;
     if (!take(p, ',')) {
@@ -123,7 +148,7 @@ static double choose(Parser *p)
         p->status = READY;
         if (rectangle(p, &rect)) {
             if (index > n && index <= n + rect.count && index == floor(index)) {
-                selected = range_item(p, &rect, (int)index - n - 1);
+                selected = range_item(p, &rect, (int)(index - n - 1));
                 chosen = p->status;
             }
             n += rect.count;
@@ -162,8 +187,8 @@ static double aggregate(Parser *p, int id)
                 while (cell_next(r, &cursor, &cell)) {
                     if (cell.col < c || cell.col > c2 || cell.kind == LABEL)
                         continue;
-                    if (cell.state != READY && p->status != INVALID)
-                        p->status = cell.state;
+                    if (cell.state != READY)
+                        p->status = combined(p->status, cell.state);
                     v = cell.value;
                     if (!count || v < lo)
                         lo = v;
@@ -182,7 +207,8 @@ static double aggregate(Parser *p, int id)
                 spaces(p);
                 if (*p->p == ',' || *p->p == ')') {
                     cell_get(r, c, &cell);
-                    if ((cell.kind == BLANK || cell.kind == LABEL) && id != F_AND && id != F_OR)
+                    if ((cell.kind == BLANK || cell.kind == LABEL) && id != F_AND &&
+                        id != F_OR)
                         continue;
                 }
             }
@@ -226,8 +252,8 @@ static double series(Parser *p, double arg, int id)
     int r, c, r2, c2, vertical, match_row = -1, match_col = 0;
     double factor = 1, sum = 0, offset = 1, *flows = NULL;
     int lookup = id == F_LOOKUP, count = 0;
-    if (!address(p, &r, &c) || !range_separator(p) || !address(p, &r2, &c2) ||
-        r > r2 || c > c2 || (r != r2 && c != c2)) {
+    if (!address(p, &r, &c) || !range_separator(p) || !address(p, &r2, &c2) || r > r2 ||
+        c > c2 || (r != r2 && c != c2)) {
         p->syntax_error = 1;
         return 0;
     }
@@ -241,9 +267,9 @@ static double series(Parser *p, double arg, int id)
     if (p->status != READY)
         return 0;
     if ((id == F_NPV && arg <= -1) ||
-        (lookup && (offset != floor(offset) ||
-                    (vertical ? c + offset < 0 || c + offset >= COLS :
-                                r + offset < 0 || r + offset >= ROWS)))) {
+        (lookup &&
+         (offset != floor(offset) || (vertical ? c + offset < 0 || c + offset >= COLS
+                                               : r + offset < 0 || r + offset >= ROWS)))) {
         p->status = INVALID;
         return 0;
     }
@@ -256,8 +282,8 @@ static double series(Parser *p, double arg, int id)
     }
     while (r <= r2 && c <= c2) {
         cell_get(r, c, &cell);
-        if (cell.state != READY && p->status != INVALID)
-            p->status = cell.state;
+        if (cell.state != READY)
+            p->status = combined(p->status, cell.state);
         if (lookup) {
             if (cell.kind != BLANK && cell.kind != LABEL) {
                 if (cell.value > arg)
@@ -295,6 +321,8 @@ static double scalar(Parser *p, int id, double x, double y)
 {
     int i;
     double sum, z;
+    if (id == F_VALUE)
+        return x;
     if (id == F_INT)
         return floor(x);
     if (id == F_NOT)
@@ -385,8 +413,7 @@ static double financial_call(Parser *p, int id)
             args[count] = 0;
         else {
             ++supplied;
-            if (state == READY)
-                state = p->status;
+            state = combined(state, p->status);
         }
         ++count;
     } while (take(p, ','));
@@ -423,10 +450,9 @@ static double call_function(Parser *p, const Function *fn)
         if (!take(p, ')'))
             p->syntax_error = 1;
         condition = p->status;
-        if (condition != PENDING && condition != CIRCLE)
-            p->status = prior;
-        else if (prior != READY)
-            p->status = prior;
+        p->status = prior;
+        if (condition == PENDING || condition == CIRCLE)
+            p->status = combined(prior, condition);
         return condition == (fn->id == F_ISNA ? UNAVAILABLE : INVALID);
     }
     if (fn->form == FN_LIST)
@@ -518,53 +544,66 @@ static double atom(Parser *p)
 static double unary(Parser *p)
 {
     double x, y;
+    int prior = p->status;
     if (take(p, '-'))
         return -unary(p);
     if (take(p, '+'))
         return unary(p);
-    x = atom(p);
+    p->status = READY;
+    x = checked(p, atom(p));
     if (take(p, '^')) {
         y = unary(p);
         if (p->status == READY) {
             if ((x == 0 && y < 0) || (x < 0 && y != floor(y)))
                 p->status = INVALID;
             else
-                x = pow(x, y);
+                x = checked(p, pow(x, y));
         }
     }
+    p->status = combined(prior, p->status);
     return x;
 }
 
 static double product(Parser *p)
 {
-    double x = unary(p), y;
+    int prior = p->status;
+    double x, y;
+    p->status = READY;
+    x = unary(p);
     for (;;) {
         if (take(p, '*'))
-            x *= unary(p);
+            x = checked(p, x * unary(p));
         else if (take(p, '/')) {
             y = unary(p);
             if (p->status == READY) {
                 if (y == 0)
                     p->status = INVALID;
                 else
-                    x /= y;
+                    x = checked(p, x / y);
             }
         } else
-            return x;
+            break;
     }
+    p->status = combined(prior, p->status);
+    return x;
 }
 
 static double addition(Parser *p)
 {
-    double x = product(p);
+    int prior = p->status;
+    double x;
+    p->status = READY;
+    x = product(p);
     for (;;) {
         if (take(p, '+'))
-            x += product(p);
+            x = checked(p, x + product(p));
         else if (take(p, '-'))
-            x -= product(p);
+            x = checked(p, x - product(p));
         else
-            return x;
+            break;
     }
+    p->status = combined(prior, p->status);
+    return x;
 }
 
 /* Comparisons bind below arithmetic. A second comparison requires parentheses. */

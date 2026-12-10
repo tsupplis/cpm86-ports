@@ -203,7 +203,8 @@ int convert_expr(const char *s, char *out, unsigned room, int exporting, int row
                         /* Inside a list the sum is one scalar argument.
                          * Keep the compact spelling for 70-byte legacy formulas. */
                         sprintf(token, "%s%c%s", first,
-                                depth && endings[depth - 1] == RANGE_ARGUMENTS ? '~' : ':', last);
+                                depth && endings[depth - 1] == RANGE_ARGUMENTS ? '~' : ':',
+                                last);
                         if (!append(&out, &room, token))
                             return 0;
                         s = p + 1;
