@@ -1,0 +1,12 @@
+ID;PSHEET
+C;Y1;X1;K"Item"
+C;Y1;X2;K"Amount"
+C;Y2;X1;K"Food"
+C;Y2;X2;K45
+C;Y3;X1;K"Travel"
+C;Y3;X2;K20
+C;Y4;X1;K"Supplies"
+C;Y4;X2;K15
+C;Y5;X1;K"Total"
+C;Y5;X2;ESUM(R2C2:R4C2)
+E

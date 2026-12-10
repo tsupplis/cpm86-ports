@@ -7,6 +7,7 @@
 #include <string.h>
 #include "cmdseg.h"
 #include "sheet.h"
+#include "formula.h"
 
 static cmdseg group;
 static unsigned long start[ROWS+1];
@@ -14,7 +15,7 @@ static unsigned long start[ROWS+1];
 int cells_open(void)
 {
     return cmdseg_open(&group, CMD_EXTRA, CMD_RDWR) == 0 &&
-           cmdseg_size(&group) >= 65520UL;
+           cmdseg_size(&group) >= CELL_BYTES;
 }
 
 void cells_clear(void) { memset(start, 0, sizeof(start)); }
@@ -37,6 +38,13 @@ static void transfer(unsigned long pos, void *data, unsigned size, int write)
 static int size_of(unsigned char *h)
 {
     return 4 + h[2] + (h[1] == LABEL ? 0 : sizeof(double));
+}
+
+int cell_bytes(Cell *c)
+{
+    unsigned char h[4];
+    h[1]=c->kind; h[2]=strlen(c->text);
+    return c->kind==BLANK ? 0 : size_of(h);
 }
 
 static unsigned long locate(int row, int col, unsigned char *h)
@@ -114,7 +122,7 @@ int cell_put(int row, int col, Cell *c)
     h[0]=col; h[1]=c->kind; h[2]=strlen(c->text); h[3]=c->state;
     size=c->kind==BLANK ? 0 : size_of(h);
     delta=size-old;
-    if (delta>0 && cells_used()+(unsigned)delta>65520UL) return 0;
+    if (delta>0 && cells_used()+(unsigned)delta>CELL_BYTES) return 0;
     if (delta) {
         move_tail(p+old,delta);
         for (i=row+1;i<=ROWS;++i) start[i]+=delta;
@@ -154,7 +162,7 @@ int cells_restore(int fd)
     unsigned n;
     if (read(fd,start,sizeof(start))!=sizeof(start)) return 0;
     left=cells_used();
-    if (left>65520UL) return 0;
+    if (left>CELL_BYTES) return 0;
     while (left) {
         n=left>sizeof(block) ? sizeof(block) : (unsigned)left;
         if (read(fd,block,n)!=n) return 0;
@@ -162,4 +170,50 @@ int cells_restore(int fd)
         p+=n; left-=n;
     }
     return 1;
+}
+
+/* A structural insert only moves coordinates towards the edge. Check every
+ * affected formula and the final packed size before changing any records. */
+const char *insert_axis(int at,int columns)
+{
+    int r,pass,delta;
+    unsigned cursor;
+    unsigned long bytes=cells_used(),pos;
+    unsigned char newcol;
+    Cell c;
+    char expr[TEXTLEN+1];
+    for(pass=0;pass<2;pass++) {
+        for(r=0;r<ROWS;r++) {
+            cursor=0;
+            while(cell_next(r,&cursor,&c)) {
+                if((columns && c.col==COLS-1) || (!columns && r==ROWS-1))
+                    return "Insert would discard an occupied cell";
+                if(c.kind==FORMULA) {
+                    if(!relocate(c.text,expr,!columns,columns,at,at))
+                        return "Insert would exceed a formula limit";
+                    delta=(int)strlen(expr)-(int)strlen(c.text);
+                    if(!pass) bytes+=delta;
+                    else if(strcmp(expr,c.text)) {
+                        strcpy(c.text,expr); cell_put(r,c.col,&c); cursor+=delta;
+                    }
+                }
+            }
+        }
+        if(bytes>CELL_BYTES) return "Worksheet full";
+    }
+    if(columns) {
+        for(r=0;r<ROWS;r++) {
+            cursor=0;
+            for(;;) {
+                pos=start[r]+cursor;
+                if(!cell_next(r,&cursor,&c)) break;
+                if(c.col>=at) {
+                    newcol=c.col+1; transfer(pos,&newcol,1,1);
+                }
+            }
+        }
+    } else {
+        for(r=ROWS;r>at;r--) start[r]=start[r-1];
+    }
+    return NULL;
 }

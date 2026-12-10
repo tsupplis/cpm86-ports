@@ -186,7 +186,7 @@ build also leaves each image in the repository as `cpmtest1.img` through
 | `ports2.img` | tinybas, xlisp, vtl2, ratfor, diskstat, sokoban, edlin, advent | BASIC, Lisp, VTL and RATFOR examples, plus `ADVENT.DAT` |
 | `ports3.img` | trek, expr, kilo, arc, rogue, cpu, ladder, patcher, page, frag | TinyExpr header and library, Rogue overlays, `LADDER.DAT` and the CPU emulator sample `VER.COM` |
 | `ports4.img` | focal, setboot, yacc, ansi2kr, res86, sd, du | FOCAL examples `QUEENS.FOC` and `SIEVE.FOC` |
-| `ports5.img` | tinasm, figforth, modem9, blackjak, foundry, sheet | fig-FORTH example screens in `DEMO.BLK` |
+| `ports5.img` | tinasm, figforth, modem9, blackjak, foundry, sheet | fig-FORTH screens in `DEMO.BLK`, Sheet examples in `BUDGET.SLK` and `WEEKLY.SLK` |
 
 ## Cross-development environment
 

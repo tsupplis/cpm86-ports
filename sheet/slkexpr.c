@@ -89,12 +89,13 @@ int convert_expr(const char *s, char *out, unsigned room, int exporting,
             memcpy(out,p,n); out+=n; *out=0; room-=n;
             continue;
         }
+        if (*s=='@' && exporting && isalpha(s[1])) ++s;
         if (isalpha(*s)) {
             p=s;
             if (ref(&p,first,exporting,row,col)) {
                 s=p;
                 while (*s==' ') ++s;
-                if (exporting && (*s=='>' || *s==':')) {
+                if (exporting && (*s=='>' || (*s==':' && (!depth || endings[depth-1]!=2)))) {
                     ++s;
                     while (*s==' ') ++s;
                     if (!ref(&s,last,1,row,col)) return 0;
@@ -120,22 +121,25 @@ int convert_expr(const char *s, char *out, unsigned room, int exporting,
                 }
                 square=exporting && !strcmp(word,"SQR");
                 if (!strcmp(word,"ARCTAN")) strcpy(word,"ATAN");
+                if (!strcmp(word,"AVG")) strcpy(word,"AVERAGE");
                 sprintf(token,"|%s|",word);
-                if (!strstr("|SUM|ABS|SQRT|SQR|SIN|COS|ATAN|EXP|LN|LOG|FACT|",token))
+                if (!strstr("|SUM|ABS|SQRT|SQR|SIN|COS|ATAN|EXP|LN|LOG|FACT|AVERAGE|MIN|MAX|COUNT|IF|EQ|GT|LT|AND|OR|MOD|ROUND|INT|NOT|TAN|ASIN|ACOS|LOOKUP|NPV|",token))
                     return 0;
                 if (square) strcpy(token,"((");
                 else sprintf(token,"%s(",word);
-                endings[depth++]=square;
+                endings[depth++]=(!strcmp(word,"SUM") || !strcmp(word,"AVERAGE") ||
+                    !strcmp(word,"MIN") || !strcmp(word,"MAX") || !strcmp(word,"COUNT") ||
+                    !strcmp(word,"NPV") || !strcmp(word,"LOOKUP")) ? 2 : square;
             }
         } else {
-            if (!strchr("()+-*/^:",*s)) return 0;
+            if (!strchr("()+-*/^:,",*s)) return 0;
             token[0]=*s++; token[1]=0;
             if (token[0]=='(') {
                 if (depth>=TEXTLEN) return 0;
                 endings[depth++]=0;
             } else if (token[0]==')') {
                 if (!depth) return 0;
-                if (endings[--depth]) strcpy(token,")^2)");
+                if (endings[--depth]==1) strcpy(token,")^2)");
             }
         }
         if (!append(&out,&room,token)) return 0;

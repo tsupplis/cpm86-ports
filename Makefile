@@ -40,7 +40,7 @@ DATA2 = $(addprefix tinybas/,a.bas hammurab.bas hurkle.bas lander.bas mandel.bas
 DATA3 = expr/tinyexpr.h expr/tinyexpr.lib cpu/samples/ver.com ladder/ladder.dat \
         rogue/init.ovr rogue/save.ovr rogue/score.ovr
 DATA4 = focal/queens.foc focal/sieve.foc
-DATA5 = figforth/examples/demo.blk
+DATA5 = figforth/examples/demo.blk sheet/budget.slk sheet/weekly.slk
 
 DISKS = 1 2 3 4 5
 IMAGES = $(foreach n,$(DISKS),cpmtest$(n).img)

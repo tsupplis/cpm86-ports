@@ -21,6 +21,9 @@ typedef struct {
     char text[TEXTLEN+1];
 } Cell;
 
+#define CELL_BYTES 65520UL
+int cell_bytes(Cell *cell);
+const char *insert_axis(int at,int columns);
 int cells_open(void);
 void cells_clear(void);
 unsigned long cells_used(void);
