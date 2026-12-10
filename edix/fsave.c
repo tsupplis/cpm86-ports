@@ -57,12 +57,10 @@ FILE *fs_create(char *name, size_t namesize, const char *destination)
 /* Reflected CRC-32, one nibble at a time to keep the table small. */
 void fs_count(file_stamp *stamp, const char *data, size_t count)
 {
-    static const unsigned long table[16] = {
-        0x00000000UL, 0x1db71064UL, 0x3b6e20c8UL, 0x26d930acUL,
-        0x76dc4190UL, 0x6b6b51f4UL, 0x4db26158UL, 0x5005713cUL,
-        0xedb88320UL, 0xf00f9344UL, 0xd6d6a3e8UL, 0xcb61b38cUL,
-        0x9b64c2b0UL, 0x86d3d2d4UL, 0xa00ae278UL, 0xbdbdf21cUL
-    };
+    static const unsigned long table[16] = {0x00000000UL, 0x1db71064UL, 0x3b6e20c8UL, 0x26d930acUL,
+                                            0x76dc4190UL, 0x6b6b51f4UL, 0x4db26158UL, 0x5005713cUL,
+                                            0xedb88320UL, 0xf00f9344UL, 0xd6d6a3e8UL, 0xcb61b38cUL,
+                                            0x9b64c2b0UL, 0x86d3d2d4UL, 0xa00ae278UL, 0xbdbdf21cUL};
     unsigned long crc = stamp->crc;
     stamp->size += count;
     while (count--) {
@@ -73,31 +71,43 @@ void fs_count(file_stamp *stamp, const char *data, size_t count)
     stamp->crc = crc;
 }
 
-int fs_count_rest(file_stamp *stamp, FILE *fp)
+int fs_tail(file_stamp *stamp, FILE *fp, long remaining)
 {
     char block[256];
     size_t n;
-    while ((n = fread(block,1,sizeof(block),fp)) != 0)
-        fs_count(stamp,block,n);
-    return !ferror(fp);
+    while (remaining != 0) {
+        n = sizeof(block);
+        if (remaining > 0 && remaining < (long)n)
+            n = (size_t)remaining;
+        n = fread(block, 1, n, fp);
+        if (!n)
+            break;
+        fs_count(stamp, block, n);
+        if (remaining > 0)
+            remaining -= n;
+    }
+    return remaining <= 0 && !ferror(fp);
 }
 
 int fs_stamp(const char *name, file_stamp *stamp)
 {
     int ok;
-    FILE *fp = fopen(name,"r");
-    if (!fp) return 0;
+    long length;
+    FILE *fp = fopen(name, "r");
+    if (!fp)
+        return 0;
     stamp->size = 0;
     stamp->crc = ~0UL;
-    ok = fs_count_rest(stamp,fp);
-    if (fclose(fp)) ok = 0;
+    ok = fs_length(name, &length) && fs_tail(stamp, fp, length);
+    if (fclose(fp))
+        ok = 0;
     return ok;
 }
 
 /* Returns success once the replacement is installed. Cleanup failures keep
  * a recoverable backup and are reported without undoing the new output. */
-int fs_commit(const char *temporary, const char *destination,
-              const char *keep, const file_stamp *expected)
+static int commit(const char *temporary, const char *destination, const char *keep,
+                  const file_stamp *expected, file_stamp *conflict)
 {
     char backup[FS_NAME];
     FILE *old, *reserved;
@@ -112,8 +122,14 @@ int fs_commit(const char *temporary, const char *destination,
     } else if (errno != ENOENT) {
         goto failed;
     }
-    if (expected && exists != (expected->size >= 0))
+    if (expected && exists != (expected->size >= 0)) {
+        if (conflict) {
+            conflict->size = -1;
+            if (exists && !fs_stamp(destination, conflict))
+                goto failed;
+        }
         return FS_CHANGED;
+    }
     backup[0] = 0;
     if (exists) {
         reserved = fs_create(backup, sizeof(backup), destination);
@@ -126,14 +142,18 @@ int fs_commit(const char *temporary, const char *destination,
         /* Compare the file actually moved aside, closing the race between
          * inspection and backup. Concurrent CP/M rename refuses a taken name. */
         if (expected) {
-            if (!fs_stamp(backup,&observed)) goto restore;
+            if (!fs_stamp(backup, &observed))
+                goto restore;
             if (observed.size != expected->size || observed.crc != expected->crc) {
+                if (conflict)
+                    *conflict = observed;
                 status = FS_CHANGED;
                 goto restore;
             }
         }
     }
-    if (rename(temporary, destination) != 0) goto restore;
+    if (rename(temporary, destination) != 0)
+        goto restore;
     if (exists) {
         if (keep != (const char *)0) {
             if (fs_same(keep, destination)) {
@@ -160,8 +180,21 @@ restore:
         fprintf(stderr, "Previous file retained at %s\n", backup);
         status = 0;
     }
-    if (status == FS_CHANGED) return status;
+    if (status == FS_CHANGED)
+        return status;
 failed:
     fprintf(stderr, "Replacement retained at %s\n", temporary);
     return 0;
+}
+
+int fs_commit(const char *temporary, const char *destination, const char *keep,
+              const file_stamp *expected)
+{
+    return commit(temporary, destination, keep, expected, NULL);
+}
+
+int fs_replace(const char *temporary, const char *destination, const file_stamp *expected,
+               file_stamp *conflict)
+{
+    return commit(temporary, destination, NULL, expected, conflict);
 }

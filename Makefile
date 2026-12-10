@@ -3,7 +3,7 @@ SUBDIRS1=filer lbr fv seemem disk7 wash15 xsq uucp grep sed diff ndbm life kermi
 
 SUBDIRS2=tinybas xlisp vtl2 ratfor diskstat sokoban edlin advent
     
-SUBDIRS3=trek expr kilo arc rogue cpu ladder patcher page frag
+SUBDIRS3=trek expr edix arc rogue cpu ladder patcher page frag
 
 SUBDIRS4=focal setboot yacc ansi2kr res86 sd du
 
@@ -17,7 +17,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc kilo yacc rogue figforth patcher page frag res86 sd du sheet,$(SUBDIRS))
+TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du sheet,$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)

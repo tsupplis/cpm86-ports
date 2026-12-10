@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Drive kilo.cmd under emu2 through a pty and report what happens."""
+"""Drive edix.cmd under emu2 through a pty and report what happens."""
 import os, pty, select, sys, time
 
 def run(args, keys, wait=1.5):
     pid, fd = pty.fork()
     if pid == 0:
-        os.execvp("emu2", ["emu2", "kilo.cmd"] + args)
+        os.execvp("emu2", ["emu2", "edix.cmd"] + args)
     out = b""
     def drain(t):
         nonlocal out

@@ -1,0 +1,218 @@
+/* CP/M-86 VT52 console. Keep key encoding and terminal attributes out
+ * of the editor. Flush a complete frame before waiting for a command. */
+#include <cpm.h>
+#include <string.h>
+#include <unistd.h>
+#include "screen.h"
+
+enum { ROWS = 24, COLS = 80 };
+
+/* Cache the inputs that determine every cell, including highlighted blanks.
+ * A negative length marks a row whose contents are unknown. */
+typedef struct {
+    char text[COLS];
+    int length;
+    unsigned char attr, first, last;
+} painted_row;
+
+static painted_row painted[ROWS];
+static int cursor_hidden, pending_key, output_error;
+static char output[1024];
+static unsigned used;
+static const char *cursor_on = "\033m";
+static const char *cursor_off = "\033n";
+
+extern unsigned bdosver(void);
+
+void screenInvalidate(void)
+{
+    int row;
+    for (row = 0; row < ROWS; ++row)
+        painted[row].length = -1;
+}
+
+static void flush(void)
+{
+    if (used && write(1, output, used) != (int)used)
+        output_error = 1;
+    used = 0;
+}
+
+static void emit(const char *text, unsigned length)
+{
+    if (used + length > sizeof(output))
+        flush();
+    memcpy(output + used, text, length);
+    used += length;
+}
+
+static void position(int row, int col)
+{
+    char seq[4];
+    seq[0] = 27;
+    seq[1] = 'Y';
+    seq[2] = 32 + row;
+    seq[3] = 32 + col;
+    emit(seq, sizeof(seq));
+}
+
+void screenCursor(int row, int col)
+{
+    position(row, col);
+    if (cursor_hidden) {
+        emit(cursor_on, 2);
+        cursor_hidden = 0;
+    }
+    flush();
+    if (output_error) {
+        screenInvalidate();
+        emit("\033q", 2);
+        output_error = 0;
+    }
+}
+
+int screenOpen(int *rows, int *cols)
+{
+    unsigned family = (bdosver() >> 8) & 15;
+    /* Concurrent consoles interpret the single-user cursor codes as text. */
+    if (family == 4 || family == 6) {
+        cursor_on = "\033e";
+        cursor_off = "\033f";
+    }
+    /* EDIX positions each display row. Native auto-wrap would scroll the
+     * screen when a full-width footer paints the bottom-right cell. */
+    emit("\033w", 2);
+    screenInvalidate();
+    *rows = ROWS - 2;
+    *cols = COLS;
+    return 1;
+}
+
+void screenLine(int row, const char *text, int length, int attr, int first, int last)
+{
+    painted_row *previous = &painted[row];
+    int i, reversed = 0, width;
+    if (length > COLS)
+        length = COLS;
+    if (length == previous->length && attr == previous->attr &&
+        first == previous->first && last == previous->last &&
+        !memcmp(text, previous->text, length))
+        return;
+    memcpy(previous->text, text, length);
+    previous->length = length;
+    previous->attr = attr;
+    previous->first = first;
+    previous->last = last;
+
+    width = attr == 0x70 || last > length ? COLS : length;
+    if (!cursor_hidden) {
+        emit(cursor_off, 2);
+        cursor_hidden = 1;
+    }
+    position(row, 0);
+    for (i = 0; i < width; ++i) {
+        char ch = i < length ? text[i] : ' ';
+        int reverse = attr == 0x70 || (i >= first && i < last);
+        if ((unsigned char)ch < 32 || (unsigned char)ch >= 127) {
+            ch = '?';
+            reverse = 1;
+        }
+        if (reverse != reversed)
+            emit(reverse ? "\033p" : "\033q", 2);
+        reversed = reverse;
+        emit(&ch, 1);
+    }
+    if (reversed)
+        emit("\033q", 2);
+    if (width < COLS)
+        emit("\033K", 2);
+}
+
+void screenClose(void)
+{
+    while (bdos(6, 255) & 255)
+        ;
+    emit("\033v", 2);
+    emit(cursor_on, 2);
+    emit("\033E", 2);
+    flush();
+}
+
+int editorReadKey(void)
+{
+    int c = pending_key;
+    pending_key = 0;
+    while (!c)
+        c = bdos(6, 255) & 255;
+    switch (c) {
+    case CTRL_KEY('B'):
+        return MARK_KEY;
+    case CTRL_KEY('U'):
+        return UNDO_KEY;
+    case CTRL_KEY('A'):
+        return SAVE_AS;
+    case CTRL_KEY('D'):
+        return FIND_FOLDED;
+    case CTRL_KEY('E'):
+        return DEL_KEY;
+    case CTRL_KEY('G'):
+        return HELP_KEY;
+    case 10:
+        return PAGE_DOWN;
+    case CTRL_KEY('N'):
+        return FIND_NEXT;
+    case CTRL_KEY('P'):
+        return FIND_PREV;
+    case CTRL_KEY('T'):
+        return REPLACE_FOLDED;
+    case CTRL_KEY('Z'):
+        return END_KEY;
+    case 127:
+        return 8;
+    case 27:
+        c = bdos(6, 255) & 255;
+        switch (c) {
+        case 'A':
+            return ARROW_UP;
+        case 'B':
+            return ARROW_DOWN;
+        case 'C':
+            return ARROW_RIGHT;
+        case 'D':
+            return ARROW_LEFT;
+        case 'H':
+            return HOME_KEY;
+        case 'I':
+            return PAGE_UP;
+        }
+        /* An ordinary byte after a standalone Esc belongs to the next key. */
+        pending_key = c;
+        return 27;
+    }
+    return c;
+}
+
+/* CP/M has no DOS country uppercase service. Preserve high bytes. */
+void caseTable(unsigned char *table)
+{
+    int i;
+    for (i = 0; i < 256; ++i)
+        table[i] = i >= 'a' && i <= 'z' ? i - 'a' + 'A' : i;
+}
+
+/* BDOS delivers control bytes without Shift state. Translate prompt keys
+ * separately because Ctrl-S saves and Ctrl-G opens help in the document. */
+int editorReadSearchKey(void)
+{
+    int key = editorReadKey();
+    switch (key) {
+    case CTRL_KEY('S'):
+        return TOGGLE_CASE;
+    case HELP_KEY:
+    case CTRL_KEY('Q'):
+        return 27;
+    case CTRL_KEY('L'):
+        return HELP_KEY;
+    }
+    return key;
+}
