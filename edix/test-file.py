@@ -47,6 +47,11 @@ def diagnostics():
             out = run("tests/testfile.cmd", [str(mode)], folder)
             assert b"EDIX PASS" in out and b"FAIL" not in out, (mode, out)
             assert target.read_bytes() == outputs.get(mode, data), mode
+    # Mode 35 is the DOS read-only attribute test. EDIX has no such mode.
+    with tempfile.TemporaryDirectory() as work:
+        for invalid in ("35", "99", "abc"):
+            out = run("tests/testfile.cmd", [invalid], Path(work))
+            assert b"FAIL:" in out and b"EDIX PASS" not in out, (invalid, out)
     print(f"{len(modes)} document, allocation and I/O cases passed")
 
 

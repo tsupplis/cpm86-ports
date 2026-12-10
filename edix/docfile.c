@@ -92,7 +92,14 @@ int editorOpen(char *filename, int allow_new)
                 break;
             }
             if ((unsigned)len == cap) {
-                cap = !cap ? 128 : cap < 16384U ? cap * 2 : 32767U;
+                /* Allow one extra byte for a possible CR before LF. Cap the
+                 * allocation before doubling would overflow a 16-bit count. */
+                if (!cap)
+                    cap = 128;
+                else if (cap <= (MAX_LINE + 1U) / 2)
+                    cap *= 2;
+                else
+                    cap = MAX_LINE + 1U;
                 p = realloc(line, cap);
                 if (!p) {
                     ok = 0;
@@ -107,6 +114,8 @@ int editorOpen(char *filename, int allow_new)
         ok = 0;
     if (fclose(fp))
         ok = 0;
+    /* Always materialize the EOF row. Its zero-length ending distinguishes
+     * a final newline followed by an empty row from an unterminated line. */
     if (ok)
         ok = len <= MAX_LINE && editorInsertRow(E.numrows, line ? line : "", len, 0);
     if (ok) {
@@ -122,8 +131,8 @@ int editorOpen(char *filename, int allow_new)
     return ok;
 }
 
-/* Recovery files are siblings of the document. Show their short names so
- * both remain visible even on a 40-column display. */
+/* Recovery copies are created on the destination drive and user area.
+ * Its leaf name leaves room in the status row for the confirmation key. */
 static const char *leaf(const char *path)
 {
     const char *name = path;
@@ -135,10 +144,14 @@ static const char *leaf(const char *path)
     return name;
 }
 
+/* The buffer becomes clean only after the temporary has been closed and
+ * installed. Until then E.saved still describes the previous disk version. */
 int editorSave(void)
 {
     char temporary[FS_NAME];
     file_stamp written;
+    /* A retry authorizes only the version seen at the conflict. Consume
+     * that authorization here so another disk change needs fresh consent. */
     const file_stamp *expected = E.confirm_save ? &E.observed : &E.saved;
     FILE *fp;
     int i, status, ok = 1;

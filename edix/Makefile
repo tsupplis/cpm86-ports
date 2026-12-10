@@ -33,6 +33,7 @@ tests/testkeys.cmd: testkeys.c screen.c screen.h bdosver.o
 	mkdir -p tests
 	$(CC) $(CFLAGS) $(CPM86_LDFLAGS) -o $@ testkeys.c bdosver.o
 
+# testfile injects allocation and stream failures. testsave exercises rename rollback.
 test: edix.cmd tests/testfile.cmd tests/testsave.cmd tests/testkeys.cmd
 	python3 test-file.py
 	python3 test-save.py

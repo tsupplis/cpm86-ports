@@ -1,34 +1,6 @@
-/* Portable editing core derived from Kilo and MS-DOS EDIT.
- *
- * -----------------------------------------------------------------------
- *
- * Copyright (C) 2016 Salvatore Sanfilippo <antirez at gmail dot com>
- *
- * All rights reserved.
- *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions are
- * met:
- *
- *  *  Redistributions of source code must retain the above copyright
- *     notice, this list of conditions and the following disclaimer.
- *
- *  *  Redistributions in binary form must reproduce the above copyright
- *     notice, this list of conditions and the following disclaimer in the
- *     documentation and/or other materials provided with the distribution.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
- * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
- * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
- * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
- * HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
- * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
- * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
- * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
- * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
- */
+/* Document rows, editing, undo and wrapped display.
+ * Derived from Kilo. Copyright (c) 2016 Salvatore Sanfilippo.
+ * Copyright (c) 2026 tsupplis. See LICENSE.md. */
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -39,6 +11,8 @@
 
 editor_state E;
 
+/* Grow in groups of 64 until rounding up would exceed the allocator's
+ * single-block limit. Near that limit, ask for only the slots needed. */
 static int reserveRows(int needed)
 {
     unsigned cap;
@@ -103,6 +77,8 @@ static int editorInsertNewline(void)
     }
     if (!editorInsertRow(E.cy + 1, r->chars + E.cx, r->size - E.cx, r->eol))
         return 0;
+    /* Inserting the suffix may have moved the row table. Reacquire the
+     * prefix before shortening it. Shrinking its allocation is optional. */
     r = &E.row[E.cy++];
     if (E.cx < r->size) {
         smaller = realloc(r->chars, E.cx + 1U);
@@ -181,6 +157,9 @@ static long advanceColumns(char *text, int count, long col)
     return col + count;
 }
 
+/* Slot 1 follows the caret line and slot 0 serves other visible lines.
+ * Entry n is the display column before byte n * COL_STEP. Rebuild only
+ * the suffix that changedFrom invalidated. */
 static const long *indexPrefix(int line, int blocks)
 {
     column_index *idx = &layout[line == E.cy];
@@ -205,6 +184,8 @@ static long displayColumn(int line, int bytes)
     return advanceColumns(E.row[line].chars + offset, bytes - offset, cols[block]);
 }
 
+/* Map a display cell back to an insertion point. Every cell inside a tab
+ * maps to the tab's byte offset. Columns beyond the line map to its end. */
 static int byteAtColumn(int line, long target)
 {
     const erow *r = &E.row[line];
@@ -272,6 +253,8 @@ static screen_row shiftRows(screen_row pos, int count)
     return pos;
 }
 
+/* Remember the preferred column across short rows. goal is one-based
+ * so zero can mean that the next vertical move starts a new sequence. */
 static void moveVertical(int rows)
 {
     long col = displayColumn(E.cy, E.cx);
@@ -534,6 +517,8 @@ static void beginEdit(undo_entry *u)
     u->dirty = E.dirty;
 }
 
+/* Transfer the completed entry's buffers to history. Evict the oldest
+ * entry only after the new edit has succeeded. */
 static void rememberEdit(const undo_entry *u)
 {
     if (history_count == UNDO_DEPTH) {
@@ -584,16 +569,18 @@ int applyEdit(int key, selection s)
     int has_selection = s.y != s.endy || s.x != s.endx;
     int ok;
 
-    if (key == 24 && !has_selection)
+    if (key == CTRL_KEY('X') && !has_selection)
         return copySelection(s);
-    if (key == 22 && !clipboard) {
+    if (key == CTRL_KEY('V') && !clipboard) {
         strcpy(E.message, "Clipboard is empty.");
         return 1;
     }
     beginEdit(&u);
-    if (!has_selection && (key == 8 || key == DEL_KEY)) {
-        editorMoveCursor(key == 8 ? ARROW_LEFT : ARROW_RIGHT);
-        if (key == 8) {
+    /* Turn a one-byte deletion into a range. Moving across a row boundary
+     * selects its newline, so joining lines uses the same undo path. */
+    if (!has_selection && (key == BACKSPACE_KEY || key == DEL_KEY)) {
+        editorMoveCursor(key == BACKSPACE_KEY ? ARROW_LEFT : ARROW_RIGHT);
+        if (key == BACKSPACE_KEY) {
             s.x = E.cx;
             s.y = E.cy;
         } else {
@@ -610,7 +597,7 @@ int applyEdit(int key, selection s)
         if (!u.removed)
             return 0;
     }
-    if (key == 24) {
+    if (key == CTRL_KEY('X')) {
         ok = replaceBlock(s, &empty_row, 1);
         if (ok) {
             releaseBlock(clipboard);
@@ -618,20 +605,20 @@ int applyEdit(int key, selection s)
             ++clipboard->owners;
             strcpy(E.message, "Cut.");
         }
-    } else if (key == 22)
+    } else if (key == CTRL_KEY('V'))
         ok = replaceBlock(s, clipboard->text.rows, clipboard->text.count);
     else if (has_selection) {
         insert[0] = empty_row;
         insert[0].chars = &ch;
-        insert[0].size = key == 9 || (key >= 32 && key <= 255);
+        insert[0].size = key == TAB_KEY || (key >= 32 && key <= 255);
         insert[0].eol = 2;
         insert[1] = empty_row;
-        ok = replaceBlock(s, insert, key == 13 ? 2 : 1);
-    } else if (key == 8 || key == DEL_KEY) {
+        ok = replaceBlock(s, insert, key == ENTER_KEY ? 2 : 1);
+    } else if (key == BACKSPACE_KEY || key == DEL_KEY) {
         E.cx = s.x;
         E.cy = s.y;
         ok = editorDelete();
-    } else if (key == 13)
+    } else if (key == ENTER_KEY)
         ok = editorInsertNewline();
     else
         ok = editorInsertChar(key);
@@ -644,6 +631,8 @@ int applyEdit(int key, selection s)
     E.marked = 0;
     E.dirty = 1;
     changedFrom(s.y, s.x);
+    /* Undo replaces what this edit inserted. Its end is the new caret,
+     * even if the old selection spanned several rows and is now empty. */
     u.range = s;
     u.range.endx = E.cx;
     u.range.endy = E.cy;
@@ -656,6 +645,9 @@ static int before(screen_row a, screen_row b)
     return a.line < b.line || (a.line == b.line && a.part < b.part);
 }
 
+/* Keep the caret visible in wrapped coordinates, then paint from top.
+ * The selection stays in file bytes until each displayed row is built.
+ * Highlighting the blank tail of a row makes a selected newline visible. */
 void editorRefreshScreen(void)
 {
     char line[81], status[100];
@@ -748,7 +740,7 @@ static char *findLiteral(char *text, const char *query, const unsigned char *fol
 /* Search a complete circuit, including the other side of the starting
  * line after wrapping. Bounds apply to match starts, allowing overlaps. */
 int findOccurrence(const char *query, const unsigned char *fold, int row, int column,
-                          int direction)
+                   int direction)
 {
     int pass, first, last;
     char *line, *scan, *hit, *best;

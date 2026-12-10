@@ -1,4 +1,5 @@
-/* Local display strings, selection gesture and allocator limits. */
+/* Ctrl-B latches the anchor and accepting a Find selects the hit.
+ * ROW_TABLE_LIMIT bounds one contiguous row-table allocation in bytes. */
 #ifndef PROFILE_H
 #define PROFILE_H
 #define EDITOR_NAME "EDIX"

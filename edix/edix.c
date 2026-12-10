@@ -1,34 +1,6 @@
-/* EDIX for CP/M-86, derived from Kilo and the MS-DOS EDIT port.
- *
- * -----------------------------------------------------------------------
- *
- * Copyright (C) 2016 Salvatore Sanfilippo <antirez at gmail dot com>
- *
- * All rights reserved.
- *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions are
- * met:
- *
- *  *  Redistributions of source code must retain the above copyright
- *     notice, this list of conditions and the following disclaimer.
- *
- *  *  Redistributions in binary form must reproduce the above copyright
- *     notice, this list of conditions and the following disclaimer in the
- *     documentation and/or other materials provided with the distribution.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
- * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
- * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
- * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
- * HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
- * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
- * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
- * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
- * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
- */
+/* CP/M-86 startup and built-in keyboard help.
+ * Derived from Kilo. Copyright (c) 2016 Salvatore Sanfilippo.
+ * Copyright (c) 2026 tsupplis. See LICENSE.md. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,8 +12,8 @@
 
 #include "editor.h"
 
-/* Two aligned columns (16-character keys) that fit the 40-column display.
-   The caller redraws its own view. */
+/* Use exactly the 24 application rows: one title, 22 bindings and a
+ * footer. The caller redraws the document or prompt after Help returns. */
 void editorHelp(void)
 {
     static const char *lines[] = {"EDIX Help",
@@ -78,9 +50,11 @@ void editorHelp(void)
     screenCursor(row, 0);
     do {
         key = editorReadKey();
-    } while (key != 27 && key != HELP_KEY);
+    } while (key != ESC_KEY && key != HELP_KEY);
 }
 
+/* Load before taking over the screen so startup errors go to the console.
+ * Once the screen is open, main owns cleanup after the command loop exits. */
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "/?")) {

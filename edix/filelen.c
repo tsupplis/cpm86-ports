@@ -7,6 +7,8 @@
 
 extern unsigned bdosver(void);
 
+/* Interpret the BDOS version as a family and a release level together.
+ * The same release number can use different last-record conventions. */
 int fs_exact(void)
 {
     unsigned version = bdosver();
@@ -34,16 +36,22 @@ static int fileLength(const char *name, long *length, int writing)
         return 0;
     olduser = bdos(32, 255) & 255;
     bdos(32, user);
+    /* Setting the current-record field to FFh asks Open (15) to return
+     * the last-record byte count there. Reset it before Close (16). */
     fcb[32] = 255;
     if ((bdos(15, (int)fcb) & 255) != 255) {
         count = fcb[32];
         fcb[32] = 0;
         if ((bdos(16, (int)fcb) & 255) != 255) {
             if (writing) {
+                /* Attribute F6 selects a last-record byte-count update
+                 * for Set File Attributes (30). Zero means a full record. */
                 fcb[6] |= 0x80;
                 fcb[32] = (unsigned)*length & 127;
                 ok = (bdos(30, (int)fcb) & 255) != 255;
             } else if (count <= 128 && (bdos(35, (int)fcb) & 255) != 255) {
+                /* Compute File Size (35) returns the number of records in
+                 * the three little-endian random-record bytes. */
                 records = fcb[33] + 256L * fcb[34] + 65536L * fcb[35];
                 *length = records * 128L;
                 if (records && count)

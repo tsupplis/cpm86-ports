@@ -1,34 +1,6 @@
-/* Portable editing core derived from Kilo and MS-DOS EDIT.
- *
- * -----------------------------------------------------------------------
- *
- * Copyright (C) 2016 Salvatore Sanfilippo <antirez at gmail dot com>
- *
- * All rights reserved.
- *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions are
- * met:
- *
- *  *  Redistributions of source code must retain the above copyright
- *     notice, this list of conditions and the following disclaimer.
- *
- *  *  Redistributions in binary form must reproduce the above copyright
- *     notice, this list of conditions and the following disclaimer in the
- *     documentation and/or other materials provided with the distribution.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
- * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
- * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
- * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
- * HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
- * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
- * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
- * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
- * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
- */
+/* Interactive commands, prompts and document switching.
+ * Derived from Kilo. Copyright (c) 2016 Salvatore Sanfilippo.
+ * Copyright (c) 2026 tsupplis. See LICENSE.md. */
 
 #include <stdio.h>
 #include <string.h>
@@ -46,10 +18,12 @@ static void rejectLongPrompt(int limit, int search_prompt)
     editorRefreshScreen();
     do {
         key = search_prompt ? editorReadSearchKey() : editorReadKey();
-    } while (key != 13 && key != 27);
+    } while (key != ENTER_KEY && key != ESC_KEY);
     sprintf(E.message, "Input exceeds %d bytes. Cancelled.", limit);
 }
 
+/* Repeat uses the last accepted query and its case mode. The prompt may
+ * already have switched modes for a different search. */
 static char last_query[PROMPT_LIMIT + 1];
 static int last_folded;
 
@@ -100,6 +74,9 @@ static void showPrompt(const char *label, const char *text, int length)
     editorRefreshScreen();
 }
 
+/* Preview uses the real caret so the viewport follows each hit. Keep the
+ * entry position and viewport for cancellation or a miss. Only acceptance
+ * turns a successful preview into the profile's persistent result. */
 static void editorFind(int folded)
 {
     char query[PROMPT_LIMIT + 1];
@@ -121,19 +98,19 @@ static void editorFind(int folded)
             editorHelp();
             continue;
         }
-        if (c == 13 && !len && SEARCH_SELECTS_MATCH && *last_query) {
+        if (c == ENTER_KEY && !len && SEARCH_SELECTS_MATCH && *last_query) {
             strcpy(query, last_query);
             len = strlen(query);
             E.matchlen = findOccurrence(query, folded ? fold : NULL, origin.y, origin.x + marked, 1)
                              ? len
                              : 0;
         }
-        if (c == 27 || c == 13) {
-            if (c == 13 && len) {
+        if (c == ESC_KEY || c == ENTER_KEY) {
+            if (c == ENTER_KEY && len) {
                 strcpy(last_query, query);
                 last_folded = folded;
             }
-            strcpy(E.message, c == 13 && len && !E.matchlen ? "Text not found." : "");
+            strcpy(E.message, c == ENTER_KEY && len && !E.matchlen ? "Text not found." : "");
             break;
         }
         row = SEARCH_SELECTS_MATCH ? origin.y : y;
@@ -150,9 +127,9 @@ static void editorFind(int folded)
                 col = E.cx + step;
             }
         } else {
-            if (c == 8 && len)
+            if (c == BACKSPACE_KEY && len)
                 len--;
-            else if (c == 9 || (c >= 32 && c <= 255)) {
+            else if (c == TAB_KEY || (c >= 32 && c <= 255)) {
                 if (len == PROMPT_LIMIT) {
                     rejectLongPrompt(PROMPT_LIMIT, 1);
                     break;
@@ -164,7 +141,7 @@ static void editorFind(int folded)
         }
         E.matchlen = len && findOccurrence(query, folded ? fold : NULL, row, col, step) ? len : 0;
     }
-    if (c != 13 || !E.matchlen) {
+    if (c != ENTER_KEY || !E.matchlen) {
         E.cx = x;
         E.cy = y;
         E.top = top;
@@ -194,17 +171,17 @@ static int textPrompt(const char *label, char *text, int limit, enum prompt_kind
             search_folded = *folded = !*folded;
             continue;
         }
-        if (key == 27 || key == 13) {
-            if (key == 13)
+        if (key == ESC_KEY || key == ENTER_KEY) {
+            if (key == ENTER_KEY)
                 return 1;
             strcpy(E.message, "Cancelled.");
             return 0;
         }
         if (key == HELP_KEY)
             editorHelp();
-        else if (key == 8 && len)
+        else if (key == BACKSPACE_KEY && len)
             --len;
-        else if ((kind != NAME_FIELD && key == 9) || (key >= 32 && key <= 255)) {
+        else if ((kind != NAME_FIELD && key == TAB_KEY) || (key >= 32 && key <= 255)) {
             if (len == limit) {
                 rejectLongPrompt(limit, kind != NAME_FIELD);
                 return 0;
@@ -260,6 +237,8 @@ static void openDocument(void)
             return;
         }
     }
+    /* A shallow copy transfers ownership of the old rows to this local.
+     * While loading, E owns only the new rows, including a partial load. */
     old = E;
     memset(&E, 0, sizeof(E));
     if (!editorOpen(name, 0)) {
@@ -305,7 +284,7 @@ static int saveDocument(int choose_name)
                 notice_length = strlen(E.message);
                 strcat(E.message, " Ctrl-S replaces.");
                 editorRefreshScreen();
-                if (editorReadKey() != 19) {
+                if (editorReadKey() != CTRL_KEY('S')) {
                     E.confirm_save = 0;
                     strcpy(E.message + notice_length, " Save cancelled.");
                 }
@@ -320,6 +299,8 @@ static int saveDocument(int choose_name)
     return 0;
 }
 
+/* Each iteration paints the result of the previous command, reads a key,
+ * then dispatches it. Selection and confirmation persist across iterations. */
 void editorLoop(void)
 {
     int c, movement, confirm = 0, ok, was_dirty;
@@ -332,6 +313,8 @@ void editorLoop(void)
         if (movement != ARROW_UP && movement != ARROW_DOWN && movement != PAGE_UP &&
             movement != PAGE_DOWN)
             E.goal = 0;
+        /* Overwrite consent applies only to the immediately repeated Save.
+         * editorSave rechecks the observed version even on that retry. */
         if (c != CTRL_KEY('S'))
             E.confirm_save = 0;
         if (c == CTRL_KEY('Q')) {
@@ -372,14 +355,14 @@ void editorLoop(void)
         case UNDO_KEY:
             ok = undoEdit();
             break;
-        case 8:
-        case 13:
+        case BACKSPACE_KEY:
+        case ENTER_KEY:
         case CTRL_KEY('V'):
         case CTRL_KEY('X'):
         case DEL_KEY:
             ok = applyEdit(c, s);
             break;
-        case 27:
+        case ESC_KEY:
             E.marked = 0;
             break;
         case HELP_KEY:
@@ -409,7 +392,7 @@ void editorLoop(void)
                 if (!LATCH_SELECTION)
                     E.marked = 0;
                 editorMoveCursor(c);
-            } else if (c == 9 || (c >= 32 && c <= 255))
+            } else if (c == TAB_KEY || (c >= 32 && c <= 255))
                 ok = applyEdit(c, s);
         }
         if (!ok)

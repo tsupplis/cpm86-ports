@@ -37,9 +37,11 @@ Long lines wrap on screen. Saving writes CRLF for each entered line break and
 preserves a missing final newline. The clipboard survives opening another file.
 
 On single-user IBM PC CP/M-86, EDIX reads the BIOS keyboard. On Concurrent
-CP/M-86 and Concurrent DOS, it reads the active BDOS console, temporarily
-disables programmable function-key expansion, and enables it again on exit.
-The display uses BDOS on both paths.
+systems it reads the active BDOS console. With a reported level of 3.0 or
+later, EDIX disables function-key expansion on entry and enables it on exit.
+Earlier Concurrent consoles supply expanded key sequences, so F1 depends on
+the console mapping. Ctrl-G in the document and Ctrl-L in Find or Replace
+also open help. Display output goes through the CP/M console in all cases.
 
 ## Files and recovery
 
@@ -74,3 +76,50 @@ entry point, help and key conventions. screen.c owns VT52 I/O. docfile.c,
 fsave.c, filelen.c and bdosver.asm implement CP/M file handling.
 
 The BSD two-clause license and original Kilo attribution are in LICENSE.md.
+
+## Following an edit through the source
+
+Consider pressing Backspace at the start of the second line of a file.
+
+1. `editorLoop` reads a logical key and asks `selected()` for the affected
+   range. With no selection, both ends are at the caret. For Backspace,
+   `applyEdit` extends the start to the end of the preceding line. This
+   selects exactly the stored line break. See [edcmd.c](edcmd.c) and
+   [edcore.c](edcore.c).
+2. The undo entry captures that break, the caret, the selection and the
+   previous dirty flag. `editorDelete` gets space for the joined text
+   before removing the second row. If the allocation fails, both rows and
+   the existing undo history survive. After a successful join, undo can
+   reinsert the break at the join and restore the old caret.
+3. On the next refresh, `editorRefreshScreen` converts file-byte offsets
+   into display columns and wrapped rows. A tab occupies one stored byte
+   but can cover up to eight cells. A visual wrap has no stored break to
+   delete. The renderer passes complete display rows to `screenLine` and
+   finishes the frame with `screenCursor`. See [editor.h](editor.h) and
+   [screen.h](screen.h).
+
+**Opening another file.** `openDocument` keeps the old row table alive
+while `editorOpen` builds the new one. On failure it frees the partial load
+and restores the old state. On success it frees the old rows and discards
+their undo records. The clipboard owns its text separately and survives
+the switch. See [edcmd.c](edcmd.c) and [docfile.c](docfile.c).
+
+**Tracing a CP/M save.** If the final record looks padded or truncated,
+start with `fs_length` and `fs_setlength`. On a kernel with byte-count
+support, the directory records the used bytes in the last 128-byte record.
+A count of zero in a nonempty file means the record is full. On a
+record-only kernel, the text reader stops at Ctrl-Z and the disk fingerprint
+still includes the tail. EDIX closes the new file and sets its length
+before trying to replace the original. A conflict leaves the completed
+temporary on disk and reports its name. See [filelen.c](filelen.c),
+[docfile.c](docfile.c) and [fsave.c](fsave.c).
+
+**Tracing a CP/M key or redraw.** Start in `screenOpen` to see which
+keyboard encoding the console supplies. `readKey` decodes it, then the
+document or prompt reader interprets context-sensitive keys such as Ctrl-G.
+For a missing or scrolling Help title, count one title, 22 bindings and one
+footer. The editor uses rows 1–24, and disables terminal auto-wrap while
+painting the bottom-right cell. The queued-key diagnostic exercises input
+translation separately from the executable's redraw checks.
+See [screen.c](screen.c), [edix.c](edix.c), [testkeys.c](testkeys.c)
+and [test-file.py](test-file.py).

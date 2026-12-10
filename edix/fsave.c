@@ -71,6 +71,8 @@ void fs_count(file_stamp *stamp, const char *data, size_t count)
     stamp->crc = crc;
 }
 
+/* Fingerprint the unread tail. remaining is a logical byte count on
+ * exact-length systems and -1 when only physical records are available. */
 int fs_tail(file_stamp *stamp, FILE *fp, long remaining)
 {
     char block[256];

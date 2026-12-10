@@ -6,6 +6,8 @@
 #include <unistd.h>
 #include "screen.h"
 
+/* The system may use physical row 25 for its own status. Every view,
+ * including Help, stays inside these 24 rows. */
 enum { ROWS = 24, COLS = 80 };
 
 /* Cache the inputs that determine every cell, including highlighted blanks.
@@ -16,6 +18,9 @@ typedef struct {
     unsigned char attr, first, last;
 } painted_row;
 
+/* EXPANDED_KEYS reads console bytes and VT52 escape sequences. BIOS_KEYS
+ * reads IBM PC scan codes. CONCURRENT_KEYS reads the active virtual console
+ * with key expansion disabled by screenOpen and restored by screenClose. */
 enum keyboard_mode { EXPANDED_KEYS, BIOS_KEYS, CONCURRENT_KEYS };
 static enum keyboard_mode keyboard;
 static painted_row painted[ROWS];
@@ -55,6 +60,7 @@ static void emit(const char *text, unsigned length)
     used += length;
 }
 
+/* VT52 direct cursor addressing encodes each zero-based coordinate plus 32. */
 static void position(int row, int col)
 {
     char seq[4];
@@ -73,6 +79,8 @@ void screenCursor(int row, int col)
         cursor_hidden = 0;
     }
     flush();
+    /* A short console write leaves the visible frame uncertain. Repaint
+     * next time, starting in normal video in case a reverse span was cut. */
     if (output_error) {
         screenInvalidate();
         emit("\033q", 2);
@@ -120,6 +128,8 @@ void screenLine(int row, const char *text, int length, int attr, int first, int 
     previous->first = first;
     previous->last = last;
 
+    /* Erase-to-end suffices for ordinary blanks. Selected trailing blanks
+     * and a reverse-video status bar must be painted explicitly. */
     width = attr == 0x70 || last > length ? COLS : length;
     if (!cursor_hidden) {
         emit(cursor_off, 2);
@@ -148,6 +158,8 @@ void screenClose(void)
 {
     while (bdos(6, 255) & 255)
         ;
+    /* Pair the raw-function-key and no-wrap settings from screenOpen
+     * before handing the active virtual console back to the shell. */
     if (keyboard == CONCURRENT_KEYS)
         emit("\0337", 2);
     emit("\033v", 2);
@@ -171,11 +183,13 @@ static int scanKey(int scan)
     case 0x4f: return END_KEY;
     case 0x50: return ARROW_DOWN;
     case 0x51: return PAGE_DOWN;
-    case 0x53: return 8;
+    case 0x53: return BACKSPACE_KEY;
     }
     return 0;
 }
 
+/* Keep a byte read past a standalone Esc for the next command. Only the
+ * expanded console needs lookahead: BIOS and raw XIOS identify keys directly. */
 static int readKey(void)
 {
     static union REGS regs;
@@ -216,10 +230,10 @@ static int readKey(void)
     case CTRL_KEY('Z'):
         return END_KEY;
     case 127:
-        return 8;
-    case 27:
+        return BACKSPACE_KEY;
+    case ESC_KEY:
         if (keyboard != EXPANDED_KEYS)
-            return 27;
+            return ESC_KEY;
         c = bdos(6, 255) & 255;
         switch (c) {
         case 'A':
@@ -237,7 +251,7 @@ static int readKey(void)
         }
         /* An ordinary byte after a standalone Esc belongs to the next key. */
         pending_key = c;
-        return 27;
+        return ESC_KEY;
     }
     return c;
 }
@@ -266,7 +280,7 @@ int editorReadSearchKey(void)
         return TOGGLE_CASE;
     case CTRL_KEY('G'):
     case CTRL_KEY('Q'):
-        return 27;
+        return ESC_KEY;
     case CTRL_KEY('L'):
         return HELP_KEY;
     }
