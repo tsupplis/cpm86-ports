@@ -5,7 +5,7 @@ OBJS = sheet.o cells.o eval.o sylk.o slkexpr.o fsave.o
 all: sheet.cmd
 
 sheet.cmd: $(OBJS) util.lib
-	$(CC) -target=cpm86 -o sheetnew.cmd $(OBJS) util.lib -lm87s
+	$(CC) -target=cpm86 -o sheetnew.cmd $(OBJS) util.lib -lm
 	cmdmod -t EXTRA -n fff0 -m fff0 sheetnew.cmd 2
 	mv sheetnew.cmd $@
 

@@ -3,7 +3,7 @@ LD = aztec43_acc
 LIB = aztec43_lib
 CMDINFO=pcdev_cmdinfo
 CFLAGS = -target=cpm86 -I. -squeeze
-LDFLAGS = -target=cpm86 -lm87s
+LDFLAGS = -target=cpm86 -lm
 
 .PHONY = all clean
 
