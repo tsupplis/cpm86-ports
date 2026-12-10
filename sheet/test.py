@@ -153,6 +153,47 @@ def check_saved_view(root):
     assert b"\x1bcB236 " in frame and b"     U          V" in frame
 
 
+def check_load_origin(root):
+    # Compare the first grid after /load with a cold open of the same file.
+    (root / "view.slk").write_bytes(
+        b"ID;PSHEET;ZFREEZE 1 1\r\nC;Y1;X2;K\"Amount\"\r\nE\r\n"
+    )
+    cold = run(root, "/quit\n", "VIEW.SLK")
+    loaded = run(root, "/goto Z255\n/load VIEW.SLK\n/quit\n")
+
+    def grid(output):
+        return output.rsplit(b"\x1bE", 1)[1].split(b"\x1bY5 ", 1)[0]
+
+    assert b"Amount" in grid(cold)
+    assert grid(loaded) == grid(cold)
+
+    # In a split session both panes belong to the newly opened worksheet.
+    out = run(root, "/split v\n/goto Z255\n/pane\n/goto Y254\n/sync on\n"
+                    "/load VIEW.SLK\n/pane\n/quit\n")
+    frame = out.rsplit(b"\x1bE", 1)[1]
+    assert frame.count(b"Amount") == 2 and b"\x1bY5 \x1bKA1  " in frame
+
+
+def check_format_coordinates(root):
+    # X and Y carry independently across cell and format records. A width
+    # record must leave both untouched, including for relative formulas.
+    (root / "format.slk").write_bytes(
+        b"ID;PTEST\r\nP;PGeneral\r\nC;Y1;X1;K10\r\nF;Y2;X2;P0\r\nC;K20\r\n"
+        b"F;Y3;P0\r\nF;W4 5 15\r\nC;ERC[1]+1\r\nF;X3;P0\r\nC;K30\r\nE\r\n"
+    )
+    out = run(root, "/save COPY.SLK\n/quit\n", "FORMAT.SLK")
+    assert final_cell(out, 1, 0) == b"10.00000"
+    assert final_cell(out, 2, 1) == b"20.00000"
+    assert final_cell(out, 3, 1) == b"31.00000"
+    assert final_cell(out, 3, 2) == b"30.00000"
+    records = (root / "copy.slk").read_bytes().splitlines()
+    assert b"C;Y3;X2;ER3C3+1" in records
+    # An out-of-bounds inherited address must trigger rollback.
+    (root / "badpos.slk").write_bytes(b"ID;PTEST\r\nF;X27;Y1;P0\r\nC;K99\r\nE\r\n")
+    out = run(root, "/load BADPOS.SLK\n/quit\n", "COPY.SLK")
+    assert b"Invalid or unsupported" in out and final_cell(out, 2, 1) == b"20.00000"
+
+
 def check_operations(root):
     for name in ("budget", "weekly"):
         source = cmd.with_name(name + ".slk")
@@ -460,6 +501,8 @@ if __name__ == "__main__":
         check_layout,
         check_views,
         check_saved_view,
+        check_load_origin,
+        check_format_coordinates,
         check_files,
     ]
     for check in checks:

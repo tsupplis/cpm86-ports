@@ -223,7 +223,8 @@ with tempfile.TemporaryDirectory() as work:
         worksheet_command("load budget.slk")
         lines, _ = worksheet_command("goto z255")
         assert lines[1][:4].strip() == "236" and "A" not in lines[0], lines
-        worksheet_command("load view.slk")
+        lines, _ = worksheet_command("load view.slk")
+        assert lines[21].startswith("A1  Item") and "Amount" in lines[1], lines
         lines, _ = worksheet_command("goto b255")
         assert lines[1][:4].strip() == "1" and lines[20][:4].strip() == "255", lines
         assert lines[0].index("B") == 22, lines[0]

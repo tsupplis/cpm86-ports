@@ -199,16 +199,23 @@ static int layout_numbers(const char *s, int *values, int count)
     return !*s;
 }
 
-static void read_widths(char *line, SheetLayout *layout)
+/* F and C share a current cell. Width ranges do not move it. Keep an
+ * invalid coordinate invalid until replaced, so an implicit C cannot
+ * accidentally write to the previous cell. */
+static void read_format(char *line, SheetLayout *layout, int *row, int *col)
 {
-    int v[3], col;
+    int v[3], i;
     char *item;
     while (*line) {
         item = field(&line);
-        if (*item == 'W' && layout_numbers(item + 1, v, 3) && v[0] >= 1 &&
-            v[2] >= MIN_WIDTH && v[2] <= MAX_WIDTH) {
-            for (col = v[0]; col <= v[1] && col <= COLS; ++col)
-                layout->width[col - 1] = v[2];
+        if (*item == 'X')
+            *col = coordinate(item + 1, COLS);
+        else if (*item == 'Y')
+            *row = coordinate(item + 1, ROWS);
+        else if (*item == 'W' && layout_numbers(item + 1, v, 3) && v[0] >= 1 &&
+                 v[2] >= MIN_WIDTH && v[2] <= MAX_WIDTH) {
+            for (i = v[0]; i <= v[1] && i <= COLS; ++i)
+                layout->width[i - 1] = v[2];
         }
     }
 }
@@ -255,7 +262,7 @@ static const char *read_sheet(char *name, SheetLayout *layout)
             if (!record(line + 2, &row, &col))
                 break;
         } else if (!strncmp(line, "F;", 2)) {
-            read_widths(line + 2, &pending);
+            read_format(line + 2, &pending, &row, &col);
         } else if (strncmp(line, "B;", 2) && strncmp(line, "P;", 2))
             break;
     }

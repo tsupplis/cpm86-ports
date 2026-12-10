@@ -143,6 +143,8 @@ void view_loaded(View *v)
         v->active = 0;
         v->split = ONE_PANE;
     }
+    /* A new worksheet opens at A1 in each pane, including linked panes. */
+    memset(v->panes, 0, sizeof(v->panes));
     configure(v);
 }
 
