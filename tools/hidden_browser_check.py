@@ -76,10 +76,11 @@ def session(d, cases):
         .read_text()
         .replace('driver = "sdl"', 'driver = "null"')
         .replace('driver      = "sdl:lowpass=5000"', 'driver      = "null"')
-        .replace('"cdostools.img"', '"fat.img"')
-        .replace('"ccpmtools.img"', '"fat.img"')
-        .replace('"ccpm86.img"', '"cdos86.img"')
     )
+    # Use the disposable boot and data copies supplied by this test.
+    cfg = re.sub(r'(?m)^disk\s*\{[^{}]*\}', '', cfg)
+    for drive, image in enumerate(('cdos86.img', 'fat.img')):
+        cfg += f'\ndisk {{ drive={drive} type="auto" file="{image}" }}\n'
     cfg = re.sub(
         r'(?m)^path\s*=\s*"([^"\n]+)"',
         lambda m: 'path = "' + str((CONFIG.parent / m[1]).resolve()) + '"',
@@ -152,9 +153,14 @@ def classic_check():
     print('Diagnostics:',d,flush=True)
     (d/'diskdefs').write_bytes((R/'diskdefs').read_bytes())
     def twist(mode,source,target):
-        run(d,'python3',str(R/'tools/cpm86twist.py'),mode,str(source),str(target))
+        run(d,'python3',str(R/'tools/pack_floppy_order.py'),mode,str(source),str(target))
     (d/'cdos86.img').write_bytes(BOOT.read_bytes())
-    twist('untwist',args.blank.resolve(),d/'data.logical')
+    if args.blank:
+        twist('untwist', args.blank.resolve(), d/'data.logical')
+    else:
+        run(d, 'python3', R/'tools/pack_floppy_320.py', 'data.logical',
+            '--format', 'cpm86-320', '--boot', R/'ref/bootsect.bin',
+            '--loader', R/'ref/loader.bin')
     run(d,'cpmcp','-f','cpm86-320','data.logical',str(R/args.tool/(args.tool+'.cmd')),'0:BROWSE.CMD')
     (d/'text').write_bytes(b'UNCHANGED\r\n\x1a')
     run(d,'cpmcp','-f','cpm86-320','data.logical','text','0:SYSTEM.TXT')
@@ -179,7 +185,7 @@ if __name__ == '__main__':
     parser.add_argument('--boot',type=Path,required=True)
     parser.add_argument('--config',type=Path,required=True)
     parser.add_argument('--classic',action='store_true',help='CP/M data disk; FILER also checks its RO override')
-    parser.add_argument('--blank',type=Path,default=R/'cpmbase.img',help='blank physical CP/M 320K template')
+    parser.add_argument('--blank',type=Path,help='use a supplied physical 320K data disk for --classic')
     args=parser.parse_args()
     BOOT=args.boot.resolve(); CONFIG=args.config.resolve()
     if args.classic:

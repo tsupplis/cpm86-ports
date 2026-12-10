@@ -119,8 +119,8 @@ The independent live test (from the ports root) is:
 python3 tools/hidden_browser_check.py filer --boot BOOT.img --config PCE.cfg
 ```
 
-Add --classic --blank BLANK320.img for an original CP/M/CCP/M boot disk:
-it tests a SYSTEM+READ-ONLY CP/M file, with no FAT metadata dependency.
-Boot disks and data templates are copied; supplied originals are untouched.
+Add --classic for an original CP/M or CCP/M boot disk. The test creates a
+320 KiB data disk and checks a SYSTEM+READ-ONLY CP/M file. To use a copy
+of a particular data disk, pass --blank BLANK320.img.
 
 Verification passed on CDOS FAT, original CP/M-86 1.1 and CCP/M-86 3.1.

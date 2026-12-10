@@ -19,9 +19,9 @@ help distinguish adjacent pieces.
 | Space | Drop and settle |
 | Q / Esc | Quit |
 
-Build with `make` (Aztec C 4.3) and run `FOUNDRY`. The build uses
-`conio.h` and `util.lib` from the sibling `cpm86-hacking` checkout. Set
-`HACKING` in the Make invocation to use another checkout. Use `FOUNDRY -M` for
+Build with `make` (Aztec C 4.3) and run `FOUNDRY`. The local
+`conio.h` and `util.lib` links point into the repository’s `util` directory.
+Use `FOUNDRY -M` for
 monochrome, or `FOUNDRY -S` for manual stepping. In manual mode the console
 may require Enter after each command. Use Q or Esc followed by Enter to quit
 in manual mode. The default timed mode uses BIOS

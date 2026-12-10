@@ -8,11 +8,18 @@ all: advent.cmd advent.dat
 
 OBJS=main.o wizard.o save.o subr.o vocab.o init.o io.o done.o
 
+# Keep the original spellings beside the decoder for old data and saved games.
+vocab.o: words.inc
+
+words.inc: advent.msg
+	awk '$$0 == "4" { vocab = 1; next } vocab && $$1 == -1 { exit } \
+	     vocab { printf "{\"%s\", %d},\n", $$2, $$1 }' $< > $@.tmp
+	mv $@.tmp $@
+
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-# util.lib and its headers are local snapshots supplied from cpm86-hacking.
-advent.cmd: $(OBJS) 
+advent.cmd: $(OBJS)
 	$(LD) $(LDFLAGS) -o $@ $(OBJS)
 	$(CMDINFO) $@
 
@@ -21,11 +28,11 @@ advent.cmd: $(OBJS)
 advent.dat: advent.cmd advent.msg
 	emu2 advent.cmd advent.msg
 
-test: advent.cmd advent.dat
+test: test-keys
 
 clean:
-	rm -rf *.o *.cmd
+	rm -f *.o *.cmd words.inc words.inc.tmp
 
-.PHONY: test-keys
-test-keys:
+.PHONY: all clean test test-keys
+test-keys: advent.cmd advent.dat
 	python3 testkeys.py

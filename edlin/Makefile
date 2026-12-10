@@ -35,8 +35,6 @@ run: edlin.cmd
 clean:
 	rm -rf *.h86 *.lst *.sys *.cmd *.hex *.sym *.log *.bin *.exe *.com
 
-# Use the repository's configured PCE images and launcher for manual checks.
-final-test: all
-	$(MAKE) -C .. final-test
+final-test: test
 
 .PHONY: all clean test run final-test

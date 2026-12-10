@@ -112,10 +112,14 @@ class Machine:
 
 
 def validate(work, system, fat=False):
-    base = ROOT if not system.startswith('cdos') else ROOT.parent/'cpm86-hacking'
-    image = system+'.img' if not system.startswith('cdos') else 'cdos-'+system[4]+'.'+system[5]+'.img'
-    cfg = system+'.cfg'
-    shutil.copyfile(base/image,work/'boot.img')
+    image = {
+        'cpm86': 'cpm86-1.1.img',
+        'ccpm86': 'ccpm86-3.1.img',
+        'cdos32': 'cdos-3.2.img',
+        'cdos41': 'cdos-4.1.img',
+        'cdos62': 'cdos-6.2.img',
+    }[system]
+    shutil.copyfile(ROOT / 'ref' / image, work / 'boot.img')
     (work/'ALPHA.BIN').write_bytes(b'A'*40000)
     (work/'ZETA.BIN').write_bytes(b'Z'*1024)
     if fat:
@@ -123,12 +127,14 @@ def validate(work, system, fat=False):
         for p in (ROOT/'frag/frag.cmd',work/'ALPHA.BIN',work/'ZETA.BIN'):
             run('mcopy','-i',work/'disk.img',p,'::'+p.name)
     else:
-        run('python3',ROOT/'tools/cpm86twist.py','untwist',ROOT/'cpmbase.img',work/'data.img')
+        run('python3', ROOT / 'tools/pack_floppy_320.py', work / 'data.img',
+            '--format', 'cpm86-320', '--boot', ROOT / 'ref/bootsect.bin',
+            '--loader', ROOT / 'ref/loader.bin')
         for p in (ROOT/'frag/frag.cmd',work/'ZETA.BIN',work/'ALPHA.BIN'):
             run('cpmcp','-f','cpm86-320',work/'data.img',p,'0:')
-        run('python3',ROOT/'tools/cpm86twist.py','twist',work/'data.img',work/'disk.img')
+        run('python3',ROOT/'tools/pack_floppy_order.py','twist',work/'data.img',work/'disk.img')
     original = (work/'disk.img').read_bytes()
-    config = (base/cfg).read_text().replace('path = "rom"',f'path = "{base/"rom"}"')
+    config = (ROOT / (system + '.cfg')).read_text().replace('path = "rom"',f'path = "{ROOT / "rom"}"')
     config = re.sub(r'speed\s*=\s*\d+', 'speed = 16', config)
     config = re.sub(r'disk \{[^{}]*\}', '',config)
     config = config.replace('driver = "sdl"','driver = "null"')

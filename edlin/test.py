@@ -9,6 +9,18 @@ image = (root / 'edlin.cmd').read_bytes()
 
 
 def run(folder, limit, commands):
+    if limit is None:
+        cmd = image
+    else:
+        cmd = limited_image(limit)
+    (folder / 'EDITOR.CMD').write_bytes(cmd)
+    return subprocess.run(
+        ['emu2', str(folder / 'EDITOR.CMD'), 'EDIT.TXT'],
+        input=commands, cwd=folder, capture_output=True,
+        start_new_session=True, timeout=10)
+
+
+def limited_image(limit):
     cmd = bytearray(image)
     # emu2 grants 8080 programs at least 64 KB. A test-only startup stub
     # supplies a smaller base-page allocation before the real entry code.
@@ -22,18 +34,14 @@ def run(folder, limit, commands):
     stub += b'\xe9' + struct.pack('<h', 0x106 - (stub_offset + len(stub) + 3))
     cmd[stub_at:stub_at + len(stub)] = stub
     cmd[entry:entry + 3] = b'\xe9' + struct.pack('<h', stub_offset - 0x103)
-    (folder / 'EDITOR.CMD').write_bytes(cmd)
-    return subprocess.run(
-        ['emu2', str(folder / 'EDITOR.CMD'), 'EDIT.TXT'],
-        input=commands, cwd=folder, capture_output=True,
-        start_new_session=True, timeout=10)
+    return cmd
 
 
 def contents(folder, name):
     return next(p for p in folder.iterdir() if p.name.upper() == name).read_bytes()
 
 
-for limit in (65536, 16384, 8192):
+for limit in (None, 65536, 16384, 8192):
     with tempfile.TemporaryDirectory() as directory:
         folder = Path(directory)
         original = b''.join(('line %04d: vintage editor\r\n' % i).encode()
@@ -45,7 +53,8 @@ for limit in (65536, 16384, 8192):
         assert contents(folder, 'EDIT.TXT').split(b'\x1a')[0] == b'inserted\r\n' + original
         assert contents(folder, 'EDIT.BAK') == original + b'\x1a'
         assert not any(p.suffix == '.$$$' for p in folder.iterdir())
-        print('EDLIN: insert/save and multi-buffer preservation at %d KB passed' % (limit // 1024))
+        allocation = 'production CMD' if limit is None else '%d KB diagnostic' % (limit // 1024)
+        print('EDLIN: insert/save and multi-buffer preservation passed (%s)' % allocation)
 
 with tempfile.TemporaryDirectory() as directory:
     folder = Path(directory)

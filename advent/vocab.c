@@ -2,6 +2,7 @@
  * Re-coding of advent in C: data structure routines
  */
 #include "hdr.h"
+#include <string.h>
 
 void
 dstroy(object)
@@ -85,62 +86,83 @@ unsigned int rot13_hash (char *str)
                 if (! (c & 0x80))
                         len--;
                 hash += (unsigned char) *str;
-                hash -= (hash << 13) | (hash >> 19);
+                /* The saved Aztec table uses a 16-bit accumulator. Widen
+                 * the right shift so a shift by 19 is defined there. */
+                hash -= (hash << 13) | ((unsigned long)hash >> 19);
         }
         return hash;
 }
 
+/* Saves retain the hash and meaning but omit the original word. Consult
+ * section 4 of the build's ADVENT.MSG when two meanings share a hash. */
+static const struct {
+        char word[6];
+        int meaning;
+} spellings[] = {
+#include "words.inc"
+};
+
+static int
+has_spelling(char *word, int meaning)
+{
+        unsigned int i;
+
+        for (i = 0; i < sizeof spellings / sizeof spellings[0]; i++)
+                if (spellings[i].meaning == meaning &&
+                    strncmp(word, spellings[i].word, 5) == 0)
+                        return TRUE;
+        return FALSE;
+}
+
 int
-vocab(word, type, value)                /* look up or store a word      */
+vocab(word, type, value)
 char *word;
-int type;       /* -2 for store, -1 for user word, >=0 for canned lookup*/
-int value;                              /* used for storing only        */
-{       register int adr;
-	unsigned int hash32, hash;
-	struct hashtab *h;
+int type;       /* -2 stores, -1 accepts any word, >=0 selects a word class */
+int value;
+{
+        unsigned int key = rot13_hash(word);
+        int slot = key % HTSIZE;
+        int first = -1;
+        int count;
+        struct hashtab *entry;
 
-        hash32 = rot13_hash (word);     /* some kind of hash            */
-	hash = hash32 % HTSIZE;         /* put it into range of table   */
-
-	for(adr = hash; ; adr++) {      /* look for entry in table      */
-	        if (adr == HTSIZE)
-                        adr = 0;        /* wrap around                  */
-		h = &voc[adr];          /* point at the entry           */
-		switch(type) {
-                case -2:                /* fill in entry                */
-			if (h->val)     /* already got an entry?        */
-				goto exitloop2;
-			h->val = value;
-			h->hash = hash32;
-                        /*printf("Stored \"%s\" (%d ch) as entry %d\n",
-                                word, length(word), adr);*/
-			return 0;       /* entry unused                 */
-
-                case -1:                /* looking up user word         */
-			if (h->val == 0)    /* not found                */
-                                return(-1);
-			if (h->hash != hash32)
-				goto exitloop2;
-			return h->val;  /* the word matched o.k.        */
-
-                default:                /* looking up known word        */
-			if (h->val == 0) {
-                                printf("Unable to find %s in vocab\n", word);
-				exit(0);
-			}
-			if (h->hash != hash32)
-				goto exitloop2;
-			/* the word matched o.k.                        */
-			if (h->val/1000 != type)
-                                continue;
-			return h->val % 1000;
-		}
-exitloop2:      /* hashed entry does not match  */
-		if (adr+1 == hash || (adr == HTSIZE && hash == 0)) {
-                        printf("Hash table overflow\n");
-			exit(0);
-		}
-	}
+        for (count = 0; count < HTSIZE; count++) {
+                entry = &voc[slot];
+                if (entry->val == 0) {
+                        if (type == -2) {
+                                entry->hash = key;
+                                entry->val = value;
+                                return 0;
+                        }
+                        break;
+                }
+                if (type != -2 && (unsigned int)entry->hash == key &&
+                    (type == -1 || entry->val / 1000 == type)) {
+                        if (first < 0)
+                                first = entry->val;
+                        else if (first != entry->val) {
+                                /* Retain the first meaning of a true homonym. */
+                                if (has_spelling(word, first))
+                                        break;
+                                if (has_spelling(word, entry->val)) {
+                                        first = entry->val;
+                                        break;
+                                }
+                        }
+                }
+                if (++slot == HTSIZE)
+                        slot = 0;
+        }
+        if (type == -1)
+                return first;
+        if (first >= 0)
+                return first % 1000;
+        if (type == -2)
+                printf("Hash table overflow\n");
+        else
+                printf("Unable to find %s in vocab\n", word);
+        exit(0);
+        return -1;
 }
 
 void

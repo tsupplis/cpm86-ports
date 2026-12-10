@@ -42,7 +42,7 @@ extern char *wd1, *wd2;                 /* the complete words           */
 
 struct hashtab {                        /* hash table for vocabulary    */
         int val;                        /* word type &index (ktab)      */
-        int hash;                       /* 32-bit hash value            */
+        int hash;                       /* target-width vocabulary hash */
 };
 
 struct text {

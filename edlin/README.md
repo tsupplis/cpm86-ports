@@ -60,11 +60,8 @@ A>EDLIN [d:]filename.ext
 On the host, with the cpm86-crossdev tools:
 
 ```
-cpm86 edlin.cmd myfile.txt
+make run FILE=myfile.txt
 ```
-
-Or copy `edlin.cmd` to a CP/M-86 disk image with cpmtools
-(`cpmcp -f ibmpc-514ss cpmtest.img edlin.cmd 0:`) and run it in PCE.
 
 The editor behaves as on DOS. The file is read into memory (up to 3/4 of the
 buffer), edits go to the in-memory text, and `E` writes `name.$$$`, renames the

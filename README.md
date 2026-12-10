@@ -84,6 +84,12 @@ Ancillary goals:
 | [setboot](setboot/README.md)| Active boot partition setter for CP/M-86, CCP/M-86 and DOS, also showing how to create a unique binary for both DOS and CP/M | Local | MIT |
 
 
+### Productivity
+
+| Project | What | Implementation |
+| --- | --- | --- |
+| [Sheet](sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | Aztec C for CP/M-86 |
+
 ### Games
 
 | Project | What | From | License |
@@ -159,7 +165,13 @@ Archive round trips, multi-page binary database persistence, and XLISP behavior
 are included. Each distribution archive or image replaces its previous version
 only after its packaging step succeeds.
 Suites run without a controlling terminal so emulators cannot alter the console.
-PCE sessions in `ansi2kr` and `edlin` are available only through `final-test`.
+EDLIN and RES86 exercise their shipped CMDs under emu2. Optional PCE tests cover
+raw disk access, OS file behavior, and serial transfers.
+Reference boot images are in `ref/`. IBM PC firmware is in `rom/`.
+The build creates each 320 KiB data disk with `tools/pack_floppy_320.py` and
+`mkfs.cpm`. The two boot stages in `ref/bootsect.bin` and `ref/loader.bin`
+preserve the original data disk’s reserved track. After installing files in
+logical track order, `tools/pack_floppy_order.py` converts the disk to physical order.
 
 ## Distribution images
 
@@ -174,7 +186,7 @@ build also leaves each image in the repository as `cpmtest1.img` through
 | `ports2.img` | tinybas, xlisp, vtl2, ratfor, diskstat, sokoban, edlin, advent | BASIC, Lisp, VTL and RATFOR examples, plus `ADVENT.DAT` |
 | `ports3.img` | trek, expr, kilo, arc, rogue, cpu, ladder, patcher, page, frag | TinyExpr header and library, Rogue overlays, `LADDER.DAT` and the CPU emulator sample `VER.COM` |
 | `ports4.img` | focal, setboot, yacc, ansi2kr, res86, sd, du | FOCAL examples `QUEENS.FOC` and `SIEVE.FOC` |
-| `ports5.img` | tinasm, figforth, modem9, blackjak, foundry | fig-FORTH example screens in `DEMO.BLK` |
+| `ports5.img` | tinasm, figforth, modem9, blackjak, foundry, sheet | fig-FORTH example screens in `DEMO.BLK` |
 
 ## Cross-development environment
 

@@ -114,21 +114,25 @@ class Machine:
 def prepare(work, system, index, port):
     directory = work / system
     directory.mkdir()
-    base = ROOT if system in ('cpm86', 'ccpm86') else ROOT.parent / 'cpm86-hacking'
-    image = system + '.img' if system in ('cpm86', 'ccpm86') else 'cdos-4.1.img'
-    cfg = system + '.cfg' if system in ('cpm86', 'ccpm86') else 'cdos41.cfg'
-    shutil.copyfile(base / image, directory / 'boot.img')
+    image = {
+        'cpm86': 'cpm86-1.1.img',
+        'ccpm86': 'ccpm86-3.1.img',
+        'cdos41': 'cdos-4.1.img',
+    }[system]
+    shutil.copyfile(ROOT / 'ref' / image, directory / 'boot.img')
     name = 'TEST.BIN' if index == 0 else 'BACK.BIN'
     data = bytes(range(256)) * 4
     if index:
         data = data[::-1]
     (directory / name).write_bytes(data)
-    run('python3', ROOT / 'tools/cpm86twist.py', 'untwist', ROOT / 'cpmbase.img', directory / 'data.img')
+    run('python3', ROOT / 'tools/pack_floppy_320.py', directory / 'data.img',
+        '--format', 'cpm86-320', '--boot', ROOT / 'ref/bootsect.bin',
+        '--loader', ROOT / 'ref/loader.bin')
     for path in (ROOT / 'modem9/modem9.cmd', directory / name):
         run('cpmcp', '-f', 'cpm86-320', directory / 'data.img', path, '0:')
-    run('python3', ROOT / 'tools/cpm86twist.py', 'twist', directory / 'data.img', directory / 'disk.img')
-    config = (base / cfg).read_text()
-    config = config.replace('path = "rom"', f'path = "{base / "rom"}"')
+    run('python3', ROOT / 'tools/pack_floppy_order.py', 'twist', directory / 'data.img', directory / 'disk.img')
+    config = (ROOT / (system + '.cfg')).read_text()
+    config = config.replace('path = "rom"', f'path = "{ROOT / "rom"}"')
     config = re.sub(r'speed\s*=\s*\d+', 'speed = 1', config)
     config = re.sub(r'disk \{[^{}]*\}', '', config)
     config = config.replace('driver = "sdl"', 'driver = "null"')
@@ -201,7 +205,7 @@ def validate(work, systems):
         directory = work/system
         other = work/systems[1-index]
         name = 'BACK.BIN' if index == 0 else 'TEST.BIN'
-        run('python3', ROOT/'tools/cpm86twist.py', 'untwist', directory/'disk.img', directory/'result.img')
+        run('python3', ROOT/'tools/pack_floppy_order.py', 'untwist', directory/'disk.img', directory/'result.img')
         output = directory/'received.bin'
         run('cpmcp', '-f', 'cpm86-320', directory/'result.img', '0:'+name, output)
         assert output.read_bytes() == (other/name).read_bytes(), system + ': received contents differ'

@@ -69,7 +69,6 @@ The original manual contains some inherited 8080 terminology and examples.
 
 ```
 make test
-python3 testpce.py --work-dir /tmp/res86-pce
 ```
 
 `make test` runs the production CMD through emu2, using real console prompts and
@@ -80,12 +79,6 @@ Each prompt has a five-second deadline. Those profiles are not real OS tests.
 A separate source-derived diagnostic CMD injects a BDOS read error during each
 annotation import and checks table clearing and subsequent recovery.
 
-Validated: 111 production cases and nine diagnostic read-error cases; PCE
-smoke tests on CP/M-86 1.1 and CCP/M-86 3.1.
-
-The separate PCE smoke test boots CP/M-86 and CCP/M-86 from private image copies,
-checks decoding, segments, invalid-input recovery, and extracts a saved comment
-file for byte comparison. It is deliberately outside the Makefile. The named
-work directory must not already exist; logs and images are retained there.
+The suite covers 111 production cases and nine diagnostic read-error cases.
 
 See [LICENSE.md](LICENSE.md) for the available licensing evidence.

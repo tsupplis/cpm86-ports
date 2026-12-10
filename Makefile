@@ -7,7 +7,7 @@ SUBDIRS3=trek expr kilo arc rogue cpu ladder patcher page frag
 
 SUBDIRS4=focal setboot yacc ansi2kr res86 sd du
 
-SUBDIRS5=tinasm figforth modem9 blackjak foundry
+SUBDIRS5=tinasm figforth modem9 blackjak foundry sheet
 
 SUBDIRS=$(SUBDIRS1) $(SUBDIRS2) $(SUBDIRS3) $(SUBDIRS4) $(SUBDIRS5)
 
@@ -17,8 +17,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-# Interactive PCE sessions are reserved for final-test.
-TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban focal arc kilo yacc rogue figforth patcher page frag res86 sd du,$(SUBDIRS))
+TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc kilo yacc rogue figforth patcher page frag res86 sd du sheet,$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
@@ -55,12 +54,12 @@ ports.zip: all
 	zip -MM -j "$$stage/$@" $(foreach n,$(DISKS),$(call disk_files,$(n))); \
 	mv "$$stage/$@" "$@"
 
-$(IMAGES): cpmtest%.img: all cpmbase.img diskdefs tools/cpm86twist.py
+$(IMAGES): cpmtest%.img: all ref/bootsect.bin ref/loader.bin diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py
 	set -e; stage=$$(mktemp -d ./.image.XXXXXXXX); \
 	trap 'rm -rf "$$stage"' EXIT; \
-	python3 tools/cpm86twist.py untwist cpmbase.img "$$stage/logical.img"; \
+	python3 tools/pack_floppy_320.py "$$stage/logical.img" --format cpm86-320 --boot ref/bootsect.bin --loader ref/loader.bin; \
 	cpmcp -f cpm86-320 "$$stage/logical.img" $(call disk_files,$*) 0:; \
-	python3 tools/cpm86twist.py twist "$$stage/logical.img" "$$stage/$@"; \
+	python3 tools/pack_floppy_order.py twist "$$stage/logical.img" "$$stage/$@"; \
 	mv "$$stage/$@" "$@"
 
 disks.zip: $(IMAGES)

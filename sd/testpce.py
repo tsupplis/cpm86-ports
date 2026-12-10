@@ -111,18 +111,23 @@ class Machine:
 
 
 def validate(work, system):
-    base = ROOT if system != 'cdos41' else ROOT.parent/'cpm86-hacking'
-    boot = base/(system+'.img') if system != 'cdos41' else base/'cdos-4.1.img'
-    shutil.copyfile(boot, work/'boot.img')
+    image = {
+        'cpm86': 'cpm86-1.1.img',
+        'ccpm86': 'ccpm86-3.1.img',
+        'cdos41': 'cdos-4.1.img',
+    }[system]
+    shutil.copyfile(ROOT / 'ref' / image, work / 'boot.img')
     (work/'alpha.txt').write_bytes(b'A'*128)
     (work/'zeta.txt').write_bytes(b'Z'*20000)
     prefix = b'Q'*16383
     (work/'sd.dir').write_bytes(prefix+b'\x1a')
-    run('python3', ROOT/'tools/cpm86twist.py', 'untwist', ROOT/'cpmbase.img', work/'data.img')
+    run('python3', ROOT / 'tools/pack_floppy_320.py', work / 'data.img',
+        '--format', 'cpm86-320', '--boot', ROOT / 'ref/bootsect.bin',
+        '--loader', ROOT / 'ref/loader.bin')
     for p in [ROOT/'sd/sd.cmd'] + [work/n for n in ['alpha.txt','zeta.txt','sd.dir']]:
         run('cpmcp','-f','cpm86-320',work/'data.img',p,'0:')
-    run('python3',ROOT/'tools/cpm86twist.py','twist',work/'data.img',work/'disk.img')
-    config = (base/(system+'.cfg')).read_text().replace('path = "rom"',f'path = "{base/"rom"}"')
+    run('python3',ROOT/'tools/pack_floppy_order.py','twist',work/'data.img',work/'disk.img')
+    config = (ROOT / (system+'.cfg')).read_text().replace('path = "rom"',f'path = "{ROOT / "rom"}"')
     config = re.sub(r'speed\s*=\s*\d+', 'speed = 1', config)
     config = re.sub(r'disk \{[^{}]*\}', '',config)
     config = config.replace('driver = "sdl"','driver = "null"')
@@ -152,7 +157,7 @@ def validate(work, system):
                 raise AssertionError(screen)
     finally:
         m.close()
-    run('python3',ROOT/'tools/cpm86twist.py','untwist',work/'disk.img',work/'result.img')
+    run('python3',ROOT/'tools/pack_floppy_order.py','untwist',work/'disk.img',work/'result.img')
     run('cpmcp','-f','cpm86-320',work/'result.img','0:sd.dir',work/'result.dir')
     data = (work/'result.dir').read_bytes().split(b'\x1a')[0]
     assert data.startswith(prefix), 'Existing listing prefix overwritten'

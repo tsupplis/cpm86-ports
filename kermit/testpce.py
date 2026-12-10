@@ -113,7 +113,11 @@ class Machine:
 def prepare(work, system, index, port, baud):
     directory = work / system
     directory.mkdir()
-    shutil.copyfile(ROOT / (system + '.img'), directory / 'boot.img')
+    image = {
+        'cpm86': 'cpm86-1.1.img',
+        'ccpm86': 'ccpm86-3.1.img',
+    }[system]
+    shutil.copyfile(ROOT / 'ref' / image, directory / 'boot.img')
     stem = 'TEST' if index == 0 else 'BACK'
     binary = bytes(range(256)) * 4
     if index:
@@ -123,11 +127,13 @@ def prepare(work, system, index, port, baud):
         (f'{system} Kermit text transfer\r\n' * 3).encode() + b'\x1a')
     commands = [f'set baud {baud}', 'set file-type binary', 'set timer off']
     (directory / 'KERMIT.INI').write_bytes(('\r\n'.join(commands) + '\r\n\x1a').encode())
-    run('python3', ROOT / 'tools/cpm86twist.py', 'untwist', ROOT / 'cpmbase.img', directory / 'data.img')
+    run('python3', ROOT / 'tools/pack_floppy_320.py', directory / 'data.img',
+        '--format', 'cpm86-320', '--boot', ROOT / 'ref/bootsect.bin',
+        '--loader', ROOT / 'ref/loader.bin')
     for path in [ROOT / 'kermit/kermibm.cmd', directory / 'KERMIT.INI',
                  directory / (stem + '.BIN'), directory / (stem + '.TXT')]:
         run('cpmcp', '-f', 'cpm86-320', directory / 'data.img', path, '0:')
-    run('python3', ROOT / 'tools/cpm86twist.py', 'twist', directory / 'data.img', directory / 'disk.img')
+    run('python3', ROOT / 'tools/pack_floppy_order.py', 'twist', directory / 'data.img', directory / 'disk.img')
     config = (ROOT / (system + '.cfg')).read_text()
     config = config.replace('path = "rom"', f'path = "{ROOT / "rom"}"')
     config = config.replace('speed = 16', 'speed = 1')
@@ -219,7 +225,7 @@ def validate(work, baud):
         directory = work / system
         other = work / ('ccpm86' if index == 0 else 'cpm86')
         stem = 'BACK' if index == 0 else 'TEST'
-        run('python3', ROOT / 'tools/cpm86twist.py', 'untwist', directory / 'disk.img', directory / 'result.img')
+        run('python3', ROOT / 'tools/pack_floppy_order.py', 'untwist', directory / 'disk.img', directory / 'result.img')
         for extension in ('BIN', 'TXT'):
             name = stem + '.' + extension
             output = directory / ('RX.' + extension)

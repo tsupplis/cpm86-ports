@@ -111,9 +111,12 @@ class Machine:
 
 
 def validate(work, system, fat=False, probe=False):
-    base = ROOT if system != 'cdos41' else ROOT.parent/'cpm86-hacking'
-    image = system+'.img' if system != 'cdos41' else 'cdos-4.1.img'
-    shutil.copyfile(base/image,work/'boot.img')
+    image = {
+        'cpm86': 'cpm86-1.1.img',
+        'ccpm86': 'ccpm86-3.1.img',
+        'cdos41': 'cdos-4.1.img',
+    }[system]
+    shutil.copyfile(ROOT / 'ref' / image, work / 'boot.img')
     # A diagnostic companion reports the real BDOS version independently of DU.
     (work/'ver.a86').write_bytes("""CSEG
 ORG 100H
@@ -150,7 +153,9 @@ END
         run('mcopy','-i',work/'disk.img',ROOT/'du/du.cmd','::du.cmd')
         run('mcopy','-i',work/'disk.img',work/'ver.cmd','::ver.cmd')
     else:
-        run('python3',ROOT/'tools/cpm86twist.py','untwist',ROOT/'cpmbase.img',work/'data.img')
+        run('python3', ROOT / 'tools/pack_floppy_320.py', work / 'data.img',
+            '--format', 'cpm86-320', '--boot', ROOT / 'ref/bootsect.bin',
+            '--loader', ROOT / 'ref/loader.bin')
         run('cpmcp','-f','cpm86-320',work/'data.img',ROOT/'du/du.cmd','0:')
         run('cpmcp','-f','cpm86-320',work/'data.img',work/'ver.cmd','0:')
         data=bytearray((work/'data.img').read_bytes())
@@ -159,9 +164,9 @@ END
             offset=30*4096+record*128
             data[offset:offset+128]=(f'DUREC{record:02d} '.encode()*16)
         (work/'data.img').write_bytes(data)
-        run('python3',ROOT/'tools/cpm86twist.py','twist',work/'data.img',work/'disk.img')
+        run('python3',ROOT/'tools/pack_floppy_order.py','twist',work/'data.img',work/'disk.img')
     original=(work/'disk.img').read_bytes()
-    config=(base/(system+'.cfg')).read_text().replace('path = "rom"',f'path = "{base/"rom"}"')
+    config=(ROOT / (system+'.cfg')).read_text().replace('path = "rom"',f'path = "{ROOT / "rom"}"')
     config=re.sub(r'speed\s*=\s*\d+', 'speed = 16', config)
     config=re.sub(r'disk \{[^{}]*\}', '',config)
     config=config.replace('driver = "sdl"','driver = "null"').replace('driver      = "sdl:lowpass=5000"','driver = "null"')

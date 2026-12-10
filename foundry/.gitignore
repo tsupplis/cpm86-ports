@@ -3,5 +3,4 @@
 *.cmd
 *.lst
 *.sym
-/conio.h
-/util.lib
+!/util.lib

@@ -1,6 +1,5 @@
 */__pycache__/**
 /local/**
-rom
 **/*.bak
 **/*.$$$
 **/*.lock
@@ -65,6 +64,9 @@ tinybas/wumpus.cmd
 !util/util.lib
 !arc/util.lib
 !tinasm/util.lib
-# Distribution inputs: the empty 320K physical template and CP/M-80 sample.
-!/cpmbase.img
+# Reference boot disks and boot stages used to format 320 KiB data disks.
+!/ref/*.img
+/ref/cpmbase.img
+!/ref/bootsect.bin
+!/ref/loader.bin
 !/cpu/samples/ver.com
