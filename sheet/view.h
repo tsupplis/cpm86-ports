@@ -21,7 +21,9 @@ void view_open(View *v);
  * geometry. A split survives if its panes have room for the saved titles. */
 void view_loaded(View *v);
 void view_select(View *v, int row, int col);
-int view_page(const View *v);
+/* Move by one active-pane page (+1 or -1). Linked panes share the row
+ * displacement and clamp their own scrolling origins to the sheet. */
+void view_move_page(View *v, int direction);
 /* On success return the screen row, left edge and displayed width, including
  * the gutter. A zero return means the cell is outside this pane; discard
  * the output coordinates in that case. */

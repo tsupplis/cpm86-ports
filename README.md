@@ -34,12 +34,12 @@ Ancillary goals:
 <img src="images/filer.png" alt="filer" width="48%">
 <img src="images/fv.png" alt="fv" width="48%">
 <br><sub>filer (VFILER file manager) &nbsp;·&nbsp; fv (FileView hex/ASCII editor)</sub><br>
-<img src="images/seemem.png" alt="seemem" width="48%">
+<img src="images/sheet.png" alt="sheet" width="48%">
 <img src="images/sokoban.png" alt="sokoban" width="48%">
-<br><sub>seemem (memory browser) &nbsp;·&nbsp; sokoban</sub><br>
+<br><sub>sheet (spreadsheet application) &nbsp;·&nbsp; sokoban</sub><br>
 <img src="images/xlisp.png" alt="xlisp" width="48%">
-<img src="images/disk7.png" alt="disk7" width="48%">
-<br><sub>xlisp &nbsp;·&nbsp; disk7 (DISK7 full-screen file manager)</sub>
+<img src="images/sweep.png" alt="sweep" width="48%">
+<br><sub>xlisp &nbsp;·&nbsp; sweep (full-screen file manager)</sub>
 </p>
 
 ## Included projects

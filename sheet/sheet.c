@@ -22,7 +22,7 @@ static char filename[16];
 /* Bounds describe the visible selection independently of drag direction.
  * An inverted row interval means that only the cursor is highlighted. */
 typedef struct {
-    int row, col, top, bottom, left, right;
+    int row, col, top, bottom, left, right, pane;
 } Selection;
 
 enum { PLAIN, RANGE_CELL, CURSOR_CELL };
@@ -111,6 +111,7 @@ static void grid(int full)
     char part[VIEW_COLS];
     now.row = row;
     now.col = col;
+    now.pane = view.active;
     now.top = anchor_r < row ? anchor_r : row;
     now.bottom = marking ? (anchor_r > row ? anchor_r : row) : -1;
     now.left = anchor_c < col ? anchor_c : col;
@@ -119,9 +120,11 @@ static void grid(int full)
         Pane *p = &view.panes[i];
         repaint = full || p->top != top[i] || p->left != left[i];
         if (!repaint && now.bottom < 0 && previous.bottom < 0) {
-            if (i == view.active && (previous.row != row || previous.col != col)) {
-                paint_cursor(p, &previous, PLAIN);
-                paint_cursor(p, &now, CURSOR_CELL);
+            if (previous.row != row || previous.col != col || previous.pane != now.pane) {
+                if (i == previous.pane)
+                    paint_cursor(p, &previous, PLAIN);
+                if (i == now.pane)
+                    paint_cursor(p, &now, CURSOR_CELL);
             }
             continue;
         }
@@ -145,7 +148,7 @@ static void grid(int full)
             for (c = 0; c < p->count; ++c) {
                 style = cell_style(&now, p->rows[r], p->cols[c], i == view.active);
                 if (repaint || style != cell_style(&previous, p->rows[r], p->cols[c],
-                                                   i == view.active)) {
+                                                   i == previous.pane)) {
                     if (!repaint)
                         gotoxy(p->y + r + 1, x);
                     draw_cell(p->rows[r], p->cols[c], p->widths[c], style);
@@ -186,7 +189,6 @@ static int go(char *s)
 static void move_cursor(int ch)
 {
     Pane *p = &view.panes[view.active];
-    int oldrow = row, page = view_page(&view);
     if (ch == K_UP && row)
         row--;
     if (ch == K_DOWN && row < ROWS - 1)
@@ -199,12 +201,10 @@ static void move_cursor(int ch)
         col = p->cols[0];
     if (ch == K_END)
         col = p->cols[p->count - 1];
-    if (ch == K_PGUP)
-        row = row < page ? 0 : row - page;
-    if (ch == K_PGDN)
-        row = row + page >= ROWS ? ROWS - 1 : row + page;
-    if (ch == K_PGUP || ch == K_PGDN)
-        p->top += row - oldrow;
+    if (ch == K_PGUP || ch == K_PGDN) {
+        view_move_page(&view, ch == K_PGUP ? -1 : 1);
+        row = p->row;
+    }
 }
 
 static const char ready_hint[] =
@@ -422,7 +422,7 @@ int main(int argc, char **argv)
                 message = apply_command(id, line);
                 redraw = id == CMD_LOAD || id == CMD_CLEAR || id == CMD_ROW ||
                          id == CMD_COL || id == CMD_WIDTH || id == CMD_FREEZE ||
-                         id == CMD_SPLIT || id == CMD_PANE || id == CMD_SYNC;
+                         id == CMD_SPLIT;
             }
             continue;
         } else {

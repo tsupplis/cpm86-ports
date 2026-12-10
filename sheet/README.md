@@ -109,7 +109,7 @@ Open **View** in the slash menu, or type the commands below. Save the worksheet 
 | `/freeze` | Keep rows above and columns left of the active cell visible. At B2 this fixes row 1 and column A. `/freeze off` releases them. |
 | `/split h` or `/split v` | Show two views of the same sheet. Each remembers its cursor. `/split off` keeps the active pane. |
 | `/pane` | Switch to the other pane. |
-| `/sync on` or `/sync off` | Link or unlink the two cursors' movements. |
+| `/sync on` or `/sync off` | Link or unlink the two cursors' movements. When linked, PgUp and PgDn scroll both panes by one active-pane page, preserving their offset until a sheet edge is reached. |
 
 ## Building and testing
 

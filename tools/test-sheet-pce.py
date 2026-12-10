@@ -85,9 +85,9 @@ with tempfile.TemporaryDirectory() as work:
         for _ in range(30):
             mon("c 300000")
             lines, attr = screen()
-            matches = (
-                lines[y] == pattern.rstrip() if exact else pattern.rstrip() in lines[y]
-            )
+            # screen() trims the VGA row. Restore its padding so an address
+            # followed by two spaces matches a blank cell, but B2 cannot match B21.
+            matches = lines[y] == pattern.rstrip() if exact else pattern in lines[y].ljust(80)
             if matches:
                 return lines, attr
         raise AssertionError((y, pattern, lines))
@@ -273,6 +273,31 @@ with tempfile.TemporaryDirectory() as work:
         assert lines[1][:4].strip() == "1" and lines[20][:4].strip() == "255", lines
         assert lines[0].index("B") == 22, lines[0]
         print("PASS PCE saved column width and frozen titles after reload")
+
+        worksheet_command("load budget.slk")
+        worksheet_command("split v")
+        worksheet_command("sync on")
+
+        def page(key_name, address, screen_row, left, right):
+            key(key_name)
+            lines, _ = until(21, address + "  ")
+            actual = lines[screen_row]
+            assert (int(actual[:4]), int(actual[40:44])) == (left, right), lines
+
+        page("pagedown", "A21", 1, 21, 21)
+        page("pageup", "A1", 1, 1, 1)
+        worksheet_command("goto b2")
+        worksheet_command("freeze")
+        worksheet_command("sync off")
+        worksheet_command("goto b100")
+        worksheet_command("pane")
+        worksheet_command("sync on")
+        page("pagedown", "B21", 2, 101, 21)
+        page("pageup", "B2", 2, 82, 2)
+        worksheet_command("goto b250")
+        page("pagedown", "B255", 2, 237, 237)
+        assert screen()[0][1][:4].strip() == "1"
+        print("PASS PCE linked paging in both directions, offsets, frozen rows and bottom edge")
     finally:
         proc.kill()
         proc.wait()

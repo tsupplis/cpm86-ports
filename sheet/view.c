@@ -141,7 +141,17 @@ void view_select(View *v, int row, int col)
     layout_columns(v, p, 0);
 }
 
-int view_page(const View *v) { return v->panes[v->active].height - v->layout.frozen_rows; }
+void view_move_page(View *v, int direction)
+{
+    Pane *p = &v->panes[v->active];
+    int rows = p->height - v->layout.frozen_rows;
+    int next = bounded(p->row + direction * rows, ROWS);
+    int delta = next - p->row;
+    p->top += delta;
+    if (v->split && v->linked)
+        v->panes[1 - v->active].top += delta;
+    view_select(v, next, p->col);
+}
 
 int view_position(const Pane *p, int row, int col, int *y, int *x, int *width)
 {
@@ -241,7 +251,7 @@ const char *view_command(View *v, int id, const char *arg)
         if (!v->split)
             return "Split the view first";
         v->active = 1 - v->active;
-        break;
+        return "";
     case CMD_SYNC:
         if (!strcmp(arg, "on"))
             v->linked = 1;
@@ -249,7 +259,7 @@ const char *view_command(View *v, int id, const char *arg)
             v->linked = 0;
         else
             return "Sync: on or off";
-        break;
+        return "";
     }
     configure(v);
     return "";

@@ -113,13 +113,15 @@ def check_views(root):
 
     # An independent second pane stays at A1. Linked movement preserves
     # the pane offset. Both modes keep the active address on line 22.
-    for mode, keys, address, pane_origin in [
-        ("h", "/goto Z255\n/pane\n", "A1", bytes((42, 32))),
-        ("v", "/sync on\n/goto F6\n/pane\n", "F6", bytes((32, 72))),
+    for mode, keys, address, pane_origin, cursor in [
+        ("h", "/goto Z255\n/pane\n", "A1", (42, 32), (43, 36)),
+        ("v", "/sync on\n/goto F6\n/pane\n", "F6", (32, 72), (38, 98)),
     ]:
         out = run(root, f"/split {mode}\n{keys}/quit\n")
-        frame = out.rsplit(GRID_ORIGIN, 1)[1]
-        assert b"\x1bY" + pane_origin + b"\x1bb@\x1bcB" in frame
+        assert b"\x1bY" + bytes(pane_origin) + b"\x1bb@\x1bcB" in out
+        frame = out.split(b"Ready")[-2]
+        assert GRID_ORIGIN not in frame
+        assert b"\x1bY" + bytes(cursor) + b"\x1bb@\x1bcG" in frame
         assert b"\x1bY5 \x1bK" + address.encode() + b"  " in frame
     out = run(root, "/view\ns" + "v\n/width all 20\n/goto C1\n/freeze\n/quit!\n")
     assert b"Split (h/v/off)" in out and b"Choose fewer title rows or columns" in out
@@ -148,6 +150,20 @@ def check_selection_paint(root):
     positions = re.findall(rb"\x1bY([!-4])(.)", navigation)
     starts = [(b"!", bytes([32 + 4 + 11 * c])) for c in range(6)]
     assert positions == starts + starts[:-1], positions
+
+
+def check_pane_focus(root):
+    # Scroll the wide D column into the space vacated by A. Neither linking
+    # nor switching focus should recompute that width or redraw either grid.
+    out = run(root, "/split v\n/goto D1\n/width 30\n/goto A1\n/goto C1\n"
+              "/right\n/sync on\n/pane\n/pane\n/quit!\n")
+    sync, to_right, to_left = out.split(b"Ready")[-4:-1]
+    writes = rb"\x1bY([ -4])(.)"
+    assert not re.findall(writes, sync), sync
+    # D1 starts after the row header and B/C. A1 in the right pane starts at 44.
+    for frame, active in ((to_right, 44), (to_left, 26)):
+        assert re.findall(writes, frame) == [(b"!", bytes([32 + x])) for x in (26, 44)]
+        assert b"\x1bY!" + bytes([32 + active]) + b"\x1bb@\x1bcG" in frame
 
 
 def check_wide_column_scroll(root):
@@ -540,6 +556,7 @@ if __name__ == "__main__":
         check_operations,
         check_layout,
         check_selection_paint,
+        check_pane_focus,
         check_wide_column_scroll,
         check_views,
         check_saved_view,
