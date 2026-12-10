@@ -7,7 +7,7 @@ SUBDIRS3=trek expr edix arc rogue cpu ladder patcher page frag
 
 SUBDIRS4=focal setboot yacc ansi2kr res86 sd du
 
-SUBDIRS5=tinasm figforth modem9 blackjak foundry sheet
+SUBDIRS5=tinasm figforth modem9 blackjak foundry sheet sweep
 
 SUBDIRS=$(SUBDIRS1) $(SUBDIRS2) $(SUBDIRS3) $(SUBDIRS4) $(SUBDIRS5)
 
@@ -17,7 +17,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du sheet,$(SUBDIRS))
+TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du sheet sweep,$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
@@ -89,3 +89,8 @@ ccpm86test: cpmtest1.img cpmtest2.img cpmtest3.img
 test-sheet-pce:
 	$(MAKE) -C sheet
 	python3 tools/test-sheet-pce.py
+
+.PHONY: test-sweep-pce
+test-sweep-pce:
+	$(MAKE) -C sweep
+	python3 tools/test-sweep-pce.py all

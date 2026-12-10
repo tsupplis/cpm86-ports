@@ -68,6 +68,7 @@ Ancillary goals:
 | --- | --- | --- | --- |
 | [arc86](arc/README.md) | Create, list and extract ARC archives (`arc86.cmd`, `marc86.cmd`); archives are interchangeable with the CP/M-86 Classic freeware `ARC86.CMD` | Unix ARC 5.21 / Howard Chu, from MSDOS ARC by Thom Henderson, SEA Sources (https://github.com/ani6al/arc) | GPL |
 | [disk7](disk7/README.md) | DISK7, a full-screen file manager, translated from CP/M-80 with XLT86 | Frank Gaudé | Non-commercial (© 1984) |
+| [Sweep](sweep/README.md) | Teletype file browser with tagged and verified copies across drives and user areas | - | MIT |
 | [diskstat](diskstat/README.md) | DISKSTAT 1.2, display a disk drive's DPB, DPH and usage statistics (used / free blocks), translated from CP/M-80 with XLT86 | D. Powys-Lybbe, MML Systems (1983); 8086 conversion by John Elliott (2015) | Freeware / Abandonware |
 | [du](du/README.md) | Raw CP/M disk inspector/editor | Ward Christensen; CP/M-86 adaptations by H. M. Van Tassell and others | Historical attribution; terms unspecified |
 | [filer](filer/README.md) | VFILER, a full-screen file manager | ZCPR2 VFILER by Rich Conn, CP/M-86 translation by H. M. Van Tassell | Public domain / Abandonware |
@@ -86,9 +87,9 @@ Ancillary goals:
 
 ### Productivity
 
-| Project | What | Implementation |
+| Project | What | From | License |
 | --- | --- | --- |
-| [Sheet](sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | Aztec C for CP/M-86 |
+| [Sheet](sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | Aztec C for CP/M-86 | - | MIT |
 
 ### Games
 
@@ -186,7 +187,7 @@ build also leaves each image in the repository as `cpmtest1.img` through
 | `ports2.img` | tinybas, xlisp, vtl2, ratfor, diskstat, sokoban, edlin, advent | BASIC, Lisp, VTL and RATFOR examples, plus `ADVENT.DAT` |
 | `ports3.img` | trek, expr, edix, arc, rogue, cpu, ladder, patcher, page, frag | TinyExpr header and library, Rogue overlays, `LADDER.DAT` and the CPU emulator sample `VER.COM` |
 | `ports4.img` | focal, setboot, yacc, ansi2kr, res86, sd, du | FOCAL examples `QUEENS.FOC` and `SIEVE.FOC` |
-| `ports5.img` | tinasm, figforth, modem9, blackjak, foundry, sheet | fig-FORTH screens in `DEMO.BLK`, Sheet examples in `BUDGET.SLK` and `WEEKLY.SLK` |
+| `ports5.img` | tinasm, figforth, modem9, blackjak, foundry, sheet, sweep | fig-FORTH screens in `DEMO.BLK`, Sheet examples in `BUDGET.SLK` and `WEEKLY.SLK` |
 
 ## Cross-development environment
 

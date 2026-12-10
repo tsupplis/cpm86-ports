@@ -8,7 +8,7 @@ Run `SHEET` to start with an empty worksheet or `SHEET BUDGET.SLK` to open a sav
 | --- | --- |
 | Arrow keys | Move the highlight one cell. |
 | Home / End | Select the leftmost / rightmost visible cell on this row. |
-| PgUp / PgDn | Move twenty rows and keep the column, stopping at row 1 or 255. |
+| PgUp / PgDn | Move one scrolling page in the active pane, keeping the column. The default is 20 rows, or 19 with row 1 frozen. A horizontal split also reduces the page size. |
 | Ctrl-B or / → Range | Anchor a rectangle. Move to its opposite corner. Esc cancels the selection. |
 | Ctrl-C / Ctrl-X | Copy / cut the rectangle, or just the current cell. |
 | Ctrl-V | Paste with the current cell as the top left. Blank source cells clear the corresponding destinations. |
@@ -21,7 +21,11 @@ Run `SHEET` to start with an empty worksheet or `SHEET BUDGET.SLK` to open a sav
 
 For a quick example, type `10` in A1 and press Enter. Press Down, type `15`, and press Enter. Press Right, then Up to select B1. Enter `=A1+A2` to see 25. Return to A1 and press Enter to edit the original 10.
 
-The menu provides **Go to**, **Save**, **Load**, **Clear**, **Quit**, **Row+**, **Col+**, **Range**, and **View**. Save offers the current filename. Quit asks before discarding unsaved edits. You can also type a command such as `/goto Z255`, `/save BUDGET.SLK`, or `/quit` and press Enter.
+The menu provides **Go to**, **Save**, **Load**, **Clear**, **Quit**, **Row+**, **Col+**, **Range**, and **View**. You can select an item or type a command such as `/goto Z255` and press Enter.
+
+**Saving and loading.** Save offers the current filename. Use `/save MYCOPY.SLK` to save under a different name. Sheet checks the file it opened or last saved before replacing it. If that file changed on disk, your edits stay in memory and you can save them under another name. If a formula or cell cannot be written to SYLK, Sheet identifies the cell to correct.
+
+`/load FILE.SLK` requires a worksheet with no unsaved changes. Save first to keep your work. To discard edits, choose **Quit** and confirm, or type `/quit!`.
 
 A leading equals sign introduces a formula. Use an apostrophe to force a label, such as `'0012` or `'/fees`. When editing a label, Sheet supplies the apostrophe so a numeric-looking label keeps its type. Use Clear to erase a cell.
 
@@ -36,11 +40,27 @@ Use `/insrow` or `/inscol` to insert a blank row above or a column to the left. 
 
 ## Formulas and files
 
-Use A1 addresses, parentheses, and the operators `+ - * / ^`. For a rectangular sum, enter `=SUM(A1:B3)`. Arithmetic binds before comparisons (`<`, `<=`, `=`, `<>`, `>=`, `>`). Functions include `ABS`, `SQRT`, `SQR`, `SIN`, `COS`, `ATAN`, `EXP`, `LN`, `LOG` (base 10), and `FACT`.
+Use A1 addresses, parentheses, and the operators `+ - * / ^`. For a rectangular sum, enter `=SUM(A1:B3)`. Arithmetic binds before comparisons (`<`, `<=`, `=`, `<>`, `>=`, `>`). A function may use the VisiCalc-style `@` prefix after the equals sign. Edits trigger recalculation. A circular dependency displays `#CYCLE`. Invalid expressions display `#ERROR`.
 
-Range functions include `SUM`, `AVG` (or `AVERAGE`), `MIN`, `MAX` and `COUNT`. They accept colon ranges and comma-separated arguments, for example `=AVERAGE(B2:B4,20)`. Labels and blanks in a range are skipped.
+### Formula reference
 
-Use comparisons in conditions, for example `=IF(B2>40,1,0)`. For sorted lookup keys, `LOOKUP(2,A2:A4)` returns the adjacent value from column B for the last key at or below 2. `NPV(0.1,B2:B4)` discounts three end-of-period cash flows at 10% per period. Other functions include `AND`, `OR`, `NOT`, `INT`, `MOD`, `ROUND`, `TAN`, `ASIN` and `ACOS`. A function may use the VisiCalc-style `@` prefix after the equals sign. Edits trigger recalculation. A circular dependency displays `#CYCLE`. Invalid expressions display `#ERROR`.
+Brackets below mark optional arguments. A list can mix individual values and ranges. In `WEEKLY.SLK`, B2:B4 contains 8, 12 and 16.
+
+| Use | Functions and arguments | Example |
+| --- | --- | --- |
+| Summaries | `SUM(list)`, `AVERAGE(list)` or `AVG(list)`, `MIN(list)`, `MAX(list)`, `COUNT(list)`. These skip labels and blanks in ranges. | `=AVERAGE(B2:B4,20)` gives 14 in WEEKLY. |
+| Arithmetic | `ABS(x)`, `INT(x)`, `SQR(x)`, `SQRT(x)`, `FACT(x)`, `EXP(x)`, `LN(x)`, `LOG(x)` or `LOG10(x)`, `MOD(x,y)`, `ROUND(x[,digits])` | `=ROUND(123,-1)` gives 120. Omit digits to round to a whole number. |
+| Trigonometry | `SIN(x)`, `COS(x)`, `TAN(x)`, `ASIN(x)`, `ACOS(x)`, `ATAN(x)` or `ARCTAN(x)`. Angles are in radians. | `=SIN(@PI/2)` gives 1. |
+| Logic | `IF(test,yes,no)`, `AND(list)`, `OR(list)`, `NOT(x)`, `EQ(x,y)`, `LT(x,y)`, `GT(x,y)`, `@TRUE`, `@FALSE` | `=IF(0,1/0,8)` gives 8. Only the selected branch contributes to the result. |
+| Lookup and selection | `LOOKUP(key,sorted_range[,offset])`, `CHOOSE(index,list)`, `DOTPROD(range1,range2)` | `=LOOKUP(2,A2:A4)` gives 12 in WEEKLY. Keys run down a column or across a row. The default offset of 1 reads the adjacent column or row. |
+| Errors and values | `@NA`, `@ERROR`, `ISNA(x)`, `ISERROR(x)`, `VALUE(x)` | `=ISNA(@NA)` gives 1. |
+| Annuities | `PV(rate,periods,payment[,future])`, `FV(rate,periods,payment[,present])`, `PMT(rate,periods,present[,future])` | `=PMT(0,2,100)` gives −50 per period. |
+| Term and rate | `PERIODS(rate,payment,present[,future])`, `RATE(periods,payment,present[,future])` | `=RATE(2,0,-100,121)` gives 0.1, or 10% per period. |
+| Cash-flow series | `NPV(rate,range)`, `IRR(initial,range)`. Supply successive periods in one row or column. | With 110 in A1, `=NPV(0.1,A1:A1)` gives 100. |
+| Calendar | `MDY(month,day,year)`, `VMDY(month,day,year)`, `YEAR(serial)`, `MONTH(serial)`, `DAY(serial)` | `=MDY(1,1,1979)` gives 0, the first day of the Sheet epoch. |
+| Time | `HMS(hour,minute[,second])`, `HOUR(serial)`, `MINUTE(serial)`, `SECOND(serial)` | `=HMS(12,0)` gives 0.5, or noon. |
+
+### Worksheet files
 
 Sheet reads and writes a single-sheet SYLK subset with numeric values, labels and arithmetic formulas. It translates cell references between A1 and SYLK R1C1 notation. Column widths use SYLK width records. Sheet stores frozen title counts in its own optional file-header field. Use CP/M 8.3 filenames. Cells span A1 through Z255 and accept up to 70 characters each. Only occupied cells consume worksheet space.
 
@@ -94,8 +114,5 @@ Open **View** in the slash menu, or type the commands below. Save the worksheet 
 Run `make` in this directory to build `sheet.cmd` for the CP/M-86 family. The Aztec C build links the repository's `util.lib` and the default math library (`-lm`). The CMD reserves 65,520 bytes of EXTRA memory for cell records. This leaves one paragraph below the 64 KiB segment limit for compatibility with the loader and group-size API.
 
 Run `make test` to exercise the shipped CMD in a disposable emu2 drive. The distribution includes Sheet on `ports5.img`.
-
-
-Sheet checks the file it opened or last saved before replacing it. If that file changed on disk, the current edits stay in memory and can be saved under another name. A formula syntax error or an unsupported file representation identifies the cell that must be corrected before saving.
 
 From the repository root, `make test-sheet-pce` checks the keyboard and VGA display on a disposable CP/M-86 1.1 guest using the repository's boot image and ROMs.
