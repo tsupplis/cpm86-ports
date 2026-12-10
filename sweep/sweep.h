@@ -40,12 +40,8 @@ int disk_rename(Area area, const char *from, const char *to);
 int disk_delete(Area area, const char *name);
 int disk_same_area(Area a, Area b);
 
-/* Counts the files and characters already printed on this console line.
- * Set files to zero after a command starts a fresh line. */
-typedef struct {
-    int files, width;
-} PromptRow;
-void display_prompt(const Browser *b, PromptRow *row);
+/* Return the new file count on this line. Pass zero after a command. */
+int display_prompt(const Browser *b, int files_on_line);
 void display_help(void);
 
 int console_key(void);

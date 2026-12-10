@@ -214,10 +214,9 @@ int main(int argc, char **argv)
     Browser browser;
     Area area;
     char pattern[NAME_LEN];
-    PromptRow row;
+    int files_on_line = 0;
     int key;
     long space;
-    row.files = 0;
     disk_init();
     memset(&browser, 0, sizeof(browser));
     if (argc > 2 || !parse_spec(argc == 2 ? argv[1] : "", disk_current(), &area, pattern)) {
@@ -230,7 +229,7 @@ int main(int argc, char **argv)
     }
     display_help();
     for (;;) {
-        display_prompt(&browser, &row);
+        files_on_line = display_prompt(&browser, files_on_line);
         /* An empty listing stays at the same prompt. Only
          * commands that address the area or the saved tags need a new line. */
         do {
@@ -241,12 +240,13 @@ int main(int argc, char **argv)
             continue;
         }
         putchar('\n');
-        row.files = 0;
+        files_on_line = 0;
         if (key == 'X' || key == 27)
             break;
         switch (key) {
         case '?':
         case 'H':
+            putchar('\n');
             display_help();
             break;
         case 'M':

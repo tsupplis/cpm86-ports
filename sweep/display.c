@@ -1,7 +1,6 @@
 /* The menu and browsing transcript use printable ASCII on an 80-column
  * console. No cursor addressing is required, including on virtual consoles. */
 #include <stdio.h>
-#include <string.h>
 #include "sweep.h"
 
 /* Share the tab stops between commands and the file-mark legend. The
@@ -20,36 +19,34 @@ void display_help(void)
     menu_row("G - Go to mask",   "R - Rename file", "L - File length", "Y - Punch text");
     menu_row("J - Jump 22",      "D - Delete file", "S - Free space",  "X - Exit to CP/M");
     menu_row("Space/Enter - Next", "B - Back",      "? - Help",        "Esc - Cancel/exit");
+    putchar('\n');
     puts("Attributes:");
     menu_row("* = Tagged", "R = Read-only", "S = System", "H = Hidden");
     putchar('\n');
 }
 
-/* Each entry begins with one separator. End the row before the next
- * entry would reach the terminal's wrap column, or after four files. */
-void display_prompt(const Browser *b, PromptRow *row)
+/* Each entry is one tag column, a full 8.3 name, and the attribute field.
+ * For a two-digit user area, omit the space before the last prompt so the
+ * cursor still fits on the 80-column line without wrapping. */
+int display_prompt(const Browser *b, int files_on_line)
 {
-    char entry[28];
-    int width;
     const Entry *e;
     if (b->current < 0) {
         printf("%c%d: (%s) >", 'A' + b->area.drive, b->area.user,
                b->count ? "system/hidden only" : "no match");
-        return;
+        return 0;
     }
-    e = &b->entries[b->current];
-    sprintf(entry, " %s%s %c%c%c >", e->tagged ? "*" : "", e->name,
-            e->readonly ? 'R' : '-', e->system ? 'S' : '-', e->hidden ? 'H' : '-');
-    width = strlen(entry);
-    if (row->files && (row->files == 4 || row->width + width >= 80)) {
+    if (files_on_line == 4) {
         putchar('\n');
-        row->files = 0;
+        files_on_line = 0;
     }
-    if (!row->files) {
+    if (!files_on_line)
         printf("%c%d:", 'A' + b->area.drive, b->area.user);
-        row->width = b->area.user < 10 ? 3 : 4;
-    }
-    fputs(entry, stdout);
-    row->width += width;
-    ++row->files;
+    e = &b->entries[b->current];
+    printf("%c%-12s %c%c%c", e->tagged ? '*' : ' ', e->name,
+           e->readonly ? 'R' : '-', e->system ? 'S' : '-', e->hidden ? 'H' : '-');
+    if (files_on_line < 3 || b->area.user < 10)
+        putchar(' ');
+    putchar('>');
+    return files_on_line + 1;
 }

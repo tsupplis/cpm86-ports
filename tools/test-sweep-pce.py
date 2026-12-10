@@ -20,7 +20,7 @@ PROFILES = {
     "cdos41": ("cdos41.cfg", "cdos-4.1.img"),
     "cdos62": ("cdos62.cfg", "cdos-6.2.img"),
 }
-KEYS = {" ": "space", ":": "+shift semicolon -shift", ".": "period", "\n": "return"}
+KEYS = {"?": "+shift slash -shift", " ": "space", ":": "+shift semicolon -shift", ".": "period", "\n": "return"}
 
 
 class Guest:
@@ -103,7 +103,7 @@ def start_from_empty_drive(guest):
     screen = guest.until(r"^C0: \(no match\) >$")
     rows = [line for line in screen.splitlines() if " | " in line]
     assert len(rows) == 6 and all(len(row) < 80 for row in rows), rows
-    menu = ["Command:", *rows[:5], "Attributes:", rows[5]]
+    menu = ["Command:", *rows[:5], "", "Attributes:", rows[5]]
     assert "\n".join(menu) in screen, "Each heading must directly precede its table"
     for row in rows:
         assert [i for i, char in enumerate(row) if char == "|"] == [19, 39, 59], row
@@ -116,28 +116,49 @@ def start_from_empty_drive(guest):
     ]
     guest.type(" ")
     guest.until(r"^C0: \(no match\) >$")
-    select_file(guest, "b:", r"^B0: AB CD\.DAT --- >")
+    select_file(guest, "b:", r"^B0: AB CD\.DAT +--- >")
     names = ["AB CD.DAT", "AB.DAT", "NOTE.TXT", "SAMPLE.DAT"]
     for end in range(1, len(names)):
         guest.type(" ")
-        screen = guest.until(r"^B0: AB CD\.DAT[^\n]*" + re.escape(names[end]) + (" R-- >" if names[end] == "SAMPLE.DAT" else " --- >"))
+        screen = guest.until(r"^B0: AB CD\.DAT[^\n]*" + re.escape(names[end]) + (" +R-- >" if names[end] == "SAMPLE.DAT" else " +--- >"))
     row = next(line for line in screen.splitlines() if line.startswith("B0: AB CD.DAT"))
-    assert row == "B0: AB CD.DAT --- > AB.DAT --- > NOTE.TXT --- > SAMPLE.DAT R-- >", row
+    # Column starts alone miss drifting attributes. Compare the whole VGA
+    # row, including the tag position, 8.3 field, flags and input cursor.
+    assert row == (
+        "B0: AB CD.DAT    --- > AB.DAT       --- >"
+        " NOTE.TXT     --- > SAMPLE.DAT   R-- >"
+    ), row
+
+    # Start another line with a different first name. A tag in the second
+    # column must leave both the selected filename and the next one aligned.
+    guest.type("t")
+    guest.until(r"1 tagged .*\nB0: SWEEP\.CMD +--- >")
+    previous = ["SWEEP.CMD", "SAMPLE.DAT", "NOTE.TXT", "AB.DAT"]
+    for name in previous[1:]:
+        guest.type("b")
+        screen = guest.until(r"^B0: SWEEP\.CMD[^\n]*" + re.escape(name) + r" +(?:---|R--) >$")
+    row = next(line for line in screen.splitlines() if line.startswith("B0: SWEEP.CMD"))
+    assert row == (
+        "B0: SWEEP.CMD    --- >*SAMPLE.DAT   R-- >"
+        " NOTE.TXT     --- > AB.DAT       --- >"
+    ), row
     guest.type(" ")
-    guest.until(r"SAMPLE\.DAT R-- >\nB0: SWEEP\.CMD --- >")
-    select_file(guest, "sample.dat", r"^B0: SAMPLE\.DAT R-- >")
+    guest.until(r"AB\.DAT +--- >\nB0: NOTE\.TXT +--- >")
+    guest.type("?")
+    guest.until(r"^B0: NOTE\.TXT +--- >\n\n +SWEEP  -  File manager\nCommand:")
+    select_file(guest, "sample.dat", r"^B0: SAMPLE\.DAT +R-- >")
 
 
 def identity_check(guest):
     """Open and delete the spaced entry, then read the surviving plain file."""
-    select_file(guest, "ab cd.dat", r"^B0: +AB CD\.DAT --- >")
+    select_file(guest, "ab cd.dat", r"^B0: +AB CD\.DAT +--- >")
     guest.type("v")
     guest.until(r"^Spaced file\n\nB0: +AB CD\.DAT")
     guest.type("d")
     guest.until(r"Delete 0/B:AB CD\.DAT\? \[Y/N\]")
     guest.type("y")
     guest.until(r"\[Y/N\] Y\nB0: \(no match\) >$")
-    select_file(guest, "ab.dat", r"^B0: +AB\.DAT --- >")
+    select_file(guest, "ab.dat", r"^B0: +AB\.DAT +--- >")
     guest.type("v")
     guest.until(r"^Plain file\n\nB0: +AB\.DAT")
 
@@ -146,16 +167,16 @@ def rename_and_copy_tags(guest):
     """Rename a system file, hide the tagged selection, then copy it."""
     select_file(guest, "mark.dat", r"Drive/user or mask: mark\.dat\nB0: \(system/hidden only\) >$")
     guest.type("o")
-    guest.until(r"^B0: +MARK\.DAT -S- >")
+    guest.until(r"^B0: +MARK\.DAT +-S- >")
     guest.type("r")
     guest.until(r"New filename: *$")
     guest.type("moved.dat\n")
     guest.until(r"New filename: moved\.dat\nB0: \(no match\) >$")
-    select_file(guest, "moved.dat", r"^B0: +MOVED\.DAT -S- >")
+    select_file(guest, "moved.dat", r"^B0: +MOVED\.DAT +-S- >")
     guest.type("t")
-    guest.until(r"1 tagged .*\nB0: \*MOVED\.DAT -S- >")
+    guest.until(r"1 tagged .*\nB0:\*MOVED\.DAT +-S- >")
     guest.type("o")
-    guest.until(r"B0: \*MOVED\.DAT -S- >\nB0: \(system/hidden only\) >$")
+    guest.until(r"B0:\*MOVED\.DAT +-S- >\nB0: \(system/hidden only\) >$")
     guest.type("m")
     guest.until(r"Copy to drive/user: *$")
     guest.type("c3:\n")
@@ -303,7 +324,7 @@ def verify(profile, config, boot, fat):
                 start_from_empty_drive(guest)
             else:
                 guest.type("b:sweep b:sample.dat\n")
-            guest.until(r"B0: +SAMPLE\.DAT R-- >")
+            guest.until(r"B0: +SAMPLE\.DAT +R-- >")
             guest.type("l")
             guest.until(rf"^{len(expected)} bytes,")
             guest.type("s")
@@ -312,12 +333,12 @@ def verify(profile, config, boot, fat):
             guest.until("Copy to drive/user:")
             guest.type(target + "\n")
             guest.until(rf"Verified {user}/C:SAMPLE\.DAT \({len(expected)} bytes\)")
-            guest.until(rf"Verified {user}/C:SAMPLE\.DAT .*\nB0: +SAMPLE\.DAT R-- >")
+            guest.until(rf"Verified {user}/C:SAMPLE\.DAT .*\nB0: +SAMPLE\.DAT +R-- >")
             guest.type("c")
             guest.until(r"Copy to drive/user: *$")
             guest.type(target + "\n")
             guest.until(
-                rf"Read-only destination: {user}/C:SAMPLE\.DAT\nB0: +SAMPLE\.DAT R-- >"
+                rf"Read-only destination: {user}/C:SAMPLE\.DAT\nB0: +SAMPLE\.DAT +R-- >"
             )
             if profile == "cpm11":
                 identity_check(guest)
@@ -328,20 +349,20 @@ def verify(profile, config, boot, fat):
             if fat:
                 guest.until(r"Drive/user or mask: note\.txt\nB0: \(system/hidden only\) >$")
                 guest.type("o")
-                guest.until(r"NOTE\.TXT RSH >")
+                guest.until(r"NOTE\.TXT +RSH >")
                 guest.type("d")
                 guest.until("Read-only file")
             else:
                 # The directory scan may still own the disk after Enter.
-                guest.until(r"^B0: +NOTE\.TXT --- >")
+                guest.until(r"^B0: +NOTE\.TXT +--- >")
             guest.type("v")
             guest.until(r"^First line\nSecond line\n\nB0: +NOTE\.TXT")
             if profile == "cpm11":
                 guest.type("p")
-                guest.until(r"Second line\n\nB0: +NOTE\.TXT --- >\n\nB0: +NOTE\.TXT --- >")
+                guest.until(r"Second line\n\nB0: +NOTE\.TXT +--- >\n\nB0: +NOTE\.TXT +--- >")
                 guest.type("y")
                 guest.until(
-                    r"Second line\n\n(?:B0: +NOTE\.TXT --- >\n\n){2}B0: +NOTE\.TXT --- >"
+                    r"Second line\n\n(?:B0: +NOTE\.TXT +--- >\n\n){2}B0: +NOTE\.TXT +--- >"
                 )
             if fat:
                 # The bundled 4.1 kernel implements the FAT hidden-attribute
