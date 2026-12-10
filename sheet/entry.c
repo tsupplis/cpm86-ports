@@ -67,7 +67,8 @@ static const struct {
             {CMD_QUIT, "quit", "Quit", "Leave the worksheet"},
             {CMD_ROW, "insrow", "Row+", "Insert a row above"},
             {CMD_COL, "inscol", "Col+", "Insert a column to the left"},
-            {CMD_RANGE, "range", "Range", "Mark a block of cells"}};
+            {CMD_RANGE, "range", "Range", "Mark a block of cells"},
+            {CMD_VIEW, "view", "View", "Sheet display"}};
 #define MENU_SIZE (sizeof(menu) / sizeof(menu[0]))
 
 static int typed_command(char *arg, int first)
@@ -77,7 +78,8 @@ static int typed_command(char *arg, int first)
         int id;
     } extra[] = {{"s", CMD_SAVE},        {"l", CMD_LOAD},    {"help", CMD_HELP},
                  {"quit!", CMD_DISCARD}, {"left", CMD_LEFT}, {"right", CMD_RIGHT},
-                 {"up", CMD_UP},         {"down", CMD_DOWN}};
+                 {"width", CMD_WIDTH}, {"freeze", CMD_FREEZE}, {"split", CMD_SPLIT},
+                 {"pane", CMD_PANE}, {"sync", CMD_SYNC}, {"up", CMD_UP},         {"down", CMD_DOWN}};
     char text[76], *p = text;
     unsigned i;
     text[0] = first;
@@ -120,7 +122,13 @@ int command(char *arg, const char *filename, int dirty)
                 cputs(NORMAL);
         }
         cputs("  ");
-        cputs((char *)menu[choice].hint);
+        {
+            int available = 75;
+            for (i = 0; i < MENU_SIZE; ++i)
+                available -= strlen(menu[i].label) + 2;
+            for (i = 0; i < available && menu[choice].hint[i]; ++i)
+                cputc(menu[choice].hint[i]);
+        }
         c = read_key();
         if (c == K_ESCAPE)
             return 0;
@@ -135,6 +143,24 @@ int command(char *arg, const char *filename, int dirty)
         }
     }
     c = menu[choice].id;
+    if (c == CMD_VIEW) {
+        footer(22, "VIEW   Width, Freeze, Split, Pane, Sync");
+        footer(23, "W width   F freeze   S split   P switch pane   L link scrolling   Esc cancel");
+        c = read_key();
+        if (c >= 'A' && c <= 'Z')
+            c = tolower(c);
+        if (c == 'p')
+            return CMD_PANE;
+        if (c == 'w')
+            return edit(arg, 8, "Width (4-75 or all N): ") ? CMD_WIDTH : CMD_CANCEL;
+        if (c == 'f')
+            return edit(arg, 3, "Freeze here (Enter) or off: ") ? CMD_FREEZE : CMD_CANCEL;
+        if (c == 's')
+            return edit(arg, 3, "Split (h/v/off): ") ? CMD_SPLIT : CMD_CANCEL;
+        if (c == 'l')
+            return edit(arg, 3, "Linked scrolling (on/off): ") ? CMD_SYNC : CMD_CANCEL;
+        return CMD_CANCEL;
+    }
     if (c == CMD_GOTO || c == CMD_SAVE || c == CMD_LOAD) {
         if (c == CMD_SAVE)
             strcpy(arg, filename);

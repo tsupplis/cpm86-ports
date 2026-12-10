@@ -1,0 +1,198 @@
+#include <ctype.h>
+#include <string.h>
+#include "view.h"
+#include "entry.h"
+
+enum { ONE_PANE, HORIZONTAL, VERTICAL };
+
+static int smaller(int a, int b) { return a < b ? a : b; }
+
+static int bounded(int n, int limit)
+{
+    if (n < 0)
+        return 0;
+    return smaller(n, limit - 1);
+}
+
+/* At least one scrolling column is always visible. A very wide column
+ * is clipped to its pane without changing the configured worksheet width. */
+static int columns_that_fit(const View *v, int start, int space)
+{
+    int c = start;
+    while (c < COLS && v->width[c] <= space) {
+        space -= v->width[c];
+        ++c;
+    }
+    return c == start ? 1 : c - start;
+}
+
+static void layout(View *v, Pane *p)
+{
+    int c, i, start, n, space = p->span - 4;
+    int body = p->height - v->frozen_rows;
+    int top = v->frozen_rows;
+    if (p->row >= top)
+        top += (p->row - top) / body * body;
+    top = smaller(top, ROWS - body);
+    for (i = 0; i < p->height; ++i)
+        p->rows[i] = i < v->frozen_rows ? i : top + i - v->frozen_rows;
+    for (c = 0; c < v->frozen_cols; ++c) {
+        p->cols[c] = c;
+        p->widths[c] = v->width[c];
+        space -= v->width[c];
+    }
+    start = p->left < c ? c : p->left;
+    if (p->col >= c && (p->col < start || p->col >= start + columns_that_fit(v, start, space))) {
+        start = c;
+        while (start + (n = columns_that_fit(v, start, space)) <= p->col)
+            start += n;
+    }
+    n = columns_that_fit(v, start, space);
+    if (start + n == COLS) {
+        while (start > c && start - 1 + columns_that_fit(v, start - 1, space) == COLS)
+            --start;
+    }
+    p->left = start;
+    p->count = c + columns_that_fit(v, start, space);
+    while (c < p->count) {
+        p->cols[c] = start;
+        p->widths[c] = smaller(space, v->width[start++]);
+        space -= p->widths[c++];
+    }
+}
+
+static void configure(View *v)
+{
+    int i;
+    for (i = 0; i <= (v->split != ONE_PANE); ++i) {
+        Pane *p = &v->panes[i];
+        p->x = v->split == VERTICAL ? 40 * i : 0;
+        p->span = v->split == VERTICAL ? 39 : 79;
+        p->y = v->split == HORIZONTAL ? 10 * i : 0;
+        p->height = v->split == HORIZONTAL ? 9 + i : VIEW_ROWS;
+        layout(v, p);
+    }
+}
+
+void view_open(View *v)
+{
+    int i;
+    memset(v, 0, sizeof(*v));
+    for (i = 0; i < COLS; ++i)
+        v->width[i] = 11;
+    configure(v);
+}
+
+void view_select(View *v, int row, int col)
+{
+    Pane *p = &v->panes[v->active], *other = &v->panes[1 - v->active];
+    if (v->split && v->linked) {
+        other->row = bounded(other->row + row - p->row, ROWS);
+        other->col = bounded(other->col + col - p->col, COLS);
+        layout(v, other);
+    }
+    p->row = row;
+    p->col = col;
+    layout(v, p);
+}
+
+int view_page(const View *v)
+{
+    return v->panes[v->active].height - v->frozen_rows;
+}
+
+int view_position(const Pane *p, int row, int col, int *y, int *x, int *width)
+{
+    int i;
+    for (i = 0; i < p->height && p->rows[i] != row; ++i)
+        ;
+    if (i == p->height)
+        return 0;
+    *y = p->y + 1 + i;
+    *x = p->x + 4;
+    for (i = 0; i < p->count; ++i) {
+        if (p->cols[i] == col) {
+            *width = p->widths[i];
+            return 1;
+        }
+        *x += p->widths[i];
+    }
+    return 0;
+}
+
+static int titles_fit(int split, int rows, int cols, const int *widths)
+{
+    int c, space = split == VERTICAL ? 35 : 75;
+    for (c = 0; c < cols; ++c)
+        space -= widths[c];
+    return space >= 4 && rows < (split == HORIZONTAL ? 9 : VIEW_ROWS);
+}
+
+const char *view_command(View *v, int id, const char *arg)
+{
+    Pane *p = &v->panes[v->active];
+    int i, width, all, rows, cols, split, proposed[COLS];
+    switch (id) {
+    case CMD_WIDTH:
+        all = strncmp(arg, "all ", 4) == 0;
+        if (all)
+            arg += 4;
+        width = 0;
+        while (isdigit(*arg) && width < 100)
+            width = width * 10 + (*arg++ - '0');
+        if (*arg || width < 4 || width > 75)
+            return "Width: 4 to 75, or all N";
+        for (i = 0; i < COLS; ++i)
+            proposed[i] = all || i == p->col ? width : v->width[i];
+        if (!titles_fit(v->split, v->frozen_rows, v->frozen_cols, proposed))
+            return "Frozen columns would fill the pane";
+        memcpy(v->width, proposed, sizeof(proposed));
+        break;
+    case CMD_FREEZE:
+        rows = p->row;
+        cols = p->col;
+        if (!strcmp(arg, "off"))
+            rows = cols = 0;
+        else if (*arg)
+            return "Freeze at the active cell, or use /freeze off";
+        if (!titles_fit(v->split, rows, cols, v->width))
+            return "Choose fewer title rows or columns";
+        v->frozen_rows = rows;
+        v->frozen_cols = cols;
+        break;
+    case CMD_SPLIT:
+        if (!strcmp(arg, "h"))
+            split = HORIZONTAL;
+        else if (!strcmp(arg, "v"))
+            split = VERTICAL;
+        else if (!strcmp(arg, "off"))
+            split = ONE_PANE;
+        else
+            return "Split: h, v or off";
+        if (!titles_fit(split, v->frozen_rows, v->frozen_cols, v->width))
+            return "Reduce frozen titles before splitting";
+        if (!v->split)
+            v->panes[1] = *p;
+        if (!split) {
+            v->panes[0] = *p;
+            v->active = 0;
+        }
+        v->split = split;
+        break;
+    case CMD_PANE:
+        if (!v->split)
+            return "Split the view first";
+        v->active = 1 - v->active;
+        break;
+    case CMD_SYNC:
+        if (!strcmp(arg, "on"))
+            v->linked = 1;
+        else if (!strcmp(arg, "off"))
+            v->linked = 0;
+        else
+            return "Sync: on or off";
+        break;
+    }
+    configure(v);
+    return "";
+}

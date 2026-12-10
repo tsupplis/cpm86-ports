@@ -9,32 +9,16 @@
 #include "entry.h"
 #include "clip.h"
 
-/* Of 24 lines, four hold the headings, active entry, status and prompt. */
-#define VIEW_ROWS 20
+#include "view.h"
 
+static View view;
 static int row, col, dirty;
-static int marking, anchor_r, anchor_c, view_left;
+static int marking, anchor_r, anchor_c;
 static char filename[16];
 
-static int page_top(void)
+static void draw_cell(int r, int c, int width, int active)
 {
-    int top = row / VIEW_ROWS * VIEW_ROWS;
-    return top > ROWS - VIEW_ROWS ? ROWS - VIEW_ROWS : top;
-}
-
-static int page_left(void)
-{
-    if (col < view_left || col >= view_left + 6) {
-        view_left = col / 6 * 6;
-        if (view_left > COLS - 6)
-            view_left = COLS - 6;
-    }
-    return view_left;
-}
-
-static void draw_cell(int r, int c)
-{
-    char field[80], part[16];
+    char field[80], part[80];
     Cell cell;
     cell_get(r, c, &cell);
     if (cell.kind == NUMBER || cell.kind == FORMULA) {
@@ -42,15 +26,16 @@ static void draw_cell(int r, int c)
             int precision = 7;
             do {
                 sprintf(field, "%.*g", precision--, cell.value);
-            } while (strlen(field) > 10 && precision);
+            } while (strlen(field) >= width && precision);
         } else
             strcpy(field, cell.state == CIRCLE ? "#CYCLE" : cell.state == UNAVAILABLE ? "#N/A" : "#ERROR");
     } else
         strcpy(field, cell.text);
-    if (cell.kind == LABEL)
-        field[10] = 0;
-    sprintf(part, cell.kind == LABEL ? " %-10s" : " %10s", field);
-    if (r == row && c == col)
+    if (strlen(field) >= width && cell.kind != LABEL)
+        memset(field, '#', width - 1);
+    field[width - 1] = 0;
+    sprintf(part, cell.kind == LABEL ? " %-*s" : " %*s", width - 1, field);
+    if (active && r == row && c == col)
         cputs(SELECTED);
     else if (marking && r >= (row < anchor_r ? row : anchor_r) &&
              r <= (row > anchor_r ? row : anchor_r) &&
@@ -63,23 +48,31 @@ static void draw_cell(int r, int c)
 
 static void grid(void)
 {
-    int r, c, top = page_top(), left = page_left();
-    char part[16];
+    int i, r, c, width;
+    char part[80];
     clrscr();
-    cputs(HEADER);
-    cputs("    ");
-    for (c = left; c < COLS && c < left + 6; c++) {
-        sprintf(part, "     %c     ", 'A' + c);
-        cputs(part);
-    }
-    for (r = top; r < top + VIEW_ROWS; r++) {
-        gotoxy(1 + r - top, 0);
+    for (i = 0; i <= (view.split != 0); ++i) {
+        Pane *p = &view.panes[i];
+        if (i)
+            gotoxy(p->y, p->x);
         cputs(HEADER);
-        sprintf(part, "%3d ", r + 1);
-        cputs(part);
-        cputs(NORMAL);
-        for (c = left; c < COLS && c < left + 6; c++)
-            draw_cell(r, c);
+        cputs("    ");
+        for (c = 0; c < p->count; ++c) {
+            width = p->widths[c];
+            memset(part, ' ', width);
+            part[width / 2] = 'A' + p->cols[c];
+            part[width] = 0;
+            cputs(part);
+        }
+        for (r = 0; r < p->height; ++r) {
+            gotoxy(p->y + r + 1, p->x);
+            cputs(HEADER);
+            sprintf(part, "%3d ", p->rows[r] + 1);
+            cputs(part);
+            cputs(NORMAL);
+            for (c = 0; c < p->count; ++c)
+                draw_cell(p->rows[r], p->cols[c], p->widths[c], i == view.active);
+        }
     }
 }
 
@@ -103,11 +96,10 @@ static int go(char *s)
 /* Return true when the whole viewport needs repainting. */
 static int move_cursor(int ch)
 {
-    int oldrow, oldcol, top, left;
+    Pane *p = &view.panes[view.active];
+    int oldrow, oldcol, y, x, width, page = view_page(&view);
     oldrow = row;
     oldcol = col;
-    top = page_top();
-    left = page_left();
     if (ch == K_UP && row)
         row--;
     if (ch == K_DOWN && row < ROWS - 1)
@@ -117,21 +109,21 @@ static int move_cursor(int ch)
     if (ch == K_RIGHT && col < COLS - 1)
         col++;
     if (ch == K_HOME)
-        col = left;
+        col = p->cols[0];
     if (ch == K_END)
-        col = left + 5;
+        col = p->cols[p->count - 1];
     if (ch == K_PGUP)
-        row = row < VIEW_ROWS ? 0 : row - VIEW_ROWS;
+        row = row < page ? 0 : row - page;
     if (ch == K_PGDN)
-        row = row + VIEW_ROWS >= ROWS ? ROWS - 1 : row + VIEW_ROWS;
-    if (marking || page_top() != top || page_left() != left)
+        row = row + page >= ROWS ? ROWS - 1 : row + page;
+    if (marking || view.split || !view_position(p, row, col, &y, &x, &width))
         return 1;
-    else {
-        gotoxy(1 + oldrow - top, 4 + 11 * (oldcol - left));
-        draw_cell(oldrow, oldcol);
-        gotoxy(1 + row - top, 4 + 11 * (col - left));
-        draw_cell(row, col);
-    }
+    view_position(p, oldrow, oldcol, &y, &x, &width);
+    gotoxy(y, x);
+    draw_cell(oldrow, oldcol, width, 1);
+    view_position(p, row, col, &y, &x, &width);
+    gotoxy(y, x);
+    draw_cell(row, col, width, 1);
     return 0;
 }
 
@@ -155,6 +147,15 @@ static const char *apply_command(int id, char *arg)
 {
     const char *error;
     switch (id) {
+    case CMD_WIDTH:
+    case CMD_FREEZE:
+    case CMD_SPLIT:
+    case CMD_PANE:
+    case CMD_SYNC:
+        error = view_command(&view, id, arg);
+        row = view.panes[view.active].row;
+        col = view.panes[view.active].col;
+        return error;
     case CMD_QUIT:
         return "Save first or use /quit! to discard changes";
     case CMD_HELP:
@@ -245,8 +246,10 @@ int main(int argc, char **argv)
             return 1;
         }
     }
+    view_open(&view);
     keys_open();
     for (;;) {
+        view_select(&view, row, col);
         if (redraw)
             grid();
         redraw = 0;

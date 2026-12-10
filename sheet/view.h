@@ -1,0 +1,22 @@
+#ifndef VIEW_H
+#define VIEW_H
+/* Screen geometry uses zero-based coordinates and keeps lines 22-24 for input.
+ * A pane lists the worksheet rows/columns actually visible, including titles. */
+#include "sheet.h"
+#define VIEW_ROWS 20
+typedef struct {
+    int x, y, height, span, row, col, left;
+    int rows[VIEW_ROWS], cols[COLS], widths[COLS], count;
+} Pane;
+typedef struct {
+    Pane panes[2];
+    int active, split, linked, frozen_rows, frozen_cols;
+    int width[COLS];
+} View;
+
+void view_open(View *v);
+void view_select(View *v, int row, int col);
+int view_page(const View *v);
+int view_position(const Pane *p, int row, int col, int *y, int *x, int *width);
+const char *view_command(View *v, int id, const char *arg);
+#endif

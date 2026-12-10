@@ -67,6 +67,81 @@ static int range_separator(Parser *p)
     return formula_range(&p->p);
 }
 
+/* A rectangle iterates in worksheet row order. Its size fits a 16-bit int. */
+typedef struct {
+    int row, col, width, count;
+} Rect;
+
+static int rectangle(Parser *p, Rect *rect)
+{
+    int lastrow, lastcol;
+    if (!address(p, &rect->row, &rect->col) || !range_separator(p) ||
+        !address(p, &lastrow, &lastcol) || lastrow < rect->row || lastcol < rect->col)
+        return 0;
+    rect->width = lastcol - rect->col + 1;
+    rect->count = rect->width * (lastrow - rect->row + 1);
+    return 1;
+}
+
+static double range_item(Parser *p, const Rect *rect, int i)
+{
+    return reference(p, rect->row + i / rect->width, rect->col + i % rect->width);
+}
+
+static double dot_product(Parser *p)
+{
+    Rect a, b;
+    int i;
+    double x, total = 0;
+    if (!rectangle(p, &a) || !take(p, ',') || !rectangle(p, &b) || !take(p, ')')) {
+        p->syntax_error = 1;
+        return 0;
+    }
+    if (a.count != b.count) {
+        p->status = INVALID;
+        return 0;
+    }
+    for (i = 0; i < a.count; ++i) {
+        x = range_item(p, &a, i);
+        total += x * range_item(p, &b, i);
+    }
+    return total;
+}
+
+static double choose(Parser *p)
+{
+    double index = expression(p), selected = 0, value;
+    int n = 0, state = p->status, chosen = UNAVAILABLE;
+    const char *start;
+    Rect rect;
+    if (!take(p, ',')) {
+        p->syntax_error = 1;
+        return 0;
+    }
+    do {
+        start = p->p;
+        p->status = READY;
+        if (rectangle(p, &rect)) {
+            if (index > n && index <= n + rect.count && index == floor(index)) {
+                selected = range_item(p, &rect, (int)index - n - 1);
+                chosen = p->status;
+            }
+            n += rect.count;
+        } else {
+            p->p = start;
+            value = expression(p);
+            if (++n == index) {
+                selected = value;
+                chosen = p->status;
+            }
+        }
+    } while (take(p, ','));
+    if (!take(p, ')'))
+        p->syntax_error = 1;
+    p->status = state == READY ? chosen : state;
+    return selected;
+}
+
 /* A bare range argument streams occupied numeric cells; expressions
  * contribute a single value. Labels and blanks do not affect averages. */
 static double aggregate(Parser *p, int id)
@@ -333,6 +408,10 @@ static double call_function(Parser *p, const Function *fn)
 {
     double x, y = 0, z;
     int condition, yes, no;
+    if (fn->form == FN_RANGES)
+        return dot_product(p);
+    if (fn->form == FN_CHOICE)
+        return choose(p);
     if (fn->form == FN_FINANCE)
         return financial_call(p, fn->id);
     if (fn->form == FN_DATE)

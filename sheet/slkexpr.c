@@ -218,7 +218,8 @@ int convert_expr(const char *s, char *out, unsigned room, int exporting, int row
                             function->id == F_AVG && !exporting ? "AVG" : function->name);
                 if (square)
                     endings[depth++] = EXPORT_SQUARE;
-                else if (function->form == FN_LIST || function->form == FN_SERIES)
+                else if (function->form == FN_LIST || function->form == FN_SERIES ||
+                         function->form == FN_RANGES || function->form == FN_CHOICE)
                     endings[depth++] = RANGE_ARGUMENTS;
                 else
                     endings[depth++] = PLAIN_GROUP;

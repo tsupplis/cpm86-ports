@@ -6,6 +6,7 @@ void footer(int row, const char *text);
 int edit(char *line, int limit, const char *prompt);
 enum CommandId {
     CMD_CANCEL,
+    CMD_VIEW, CMD_WIDTH, CMD_FREEZE, CMD_SPLIT, CMD_PANE, CMD_SYNC,
     CMD_UNKNOWN,
     CMD_GOTO,
     CMD_SAVE,

@@ -21,6 +21,8 @@ static const Function functions[] = {
     {"PERIODS", F_PERIODS, FN_FINANCE},
     {"RATE", F_RATE, FN_FINANCE},
     {"IRR", F_IRR, FN_SERIES},
+    {"DOTPROD", F_DOTPROD, FN_RANGES},
+    {"CHOOSE", F_CHOOSE, FN_CHOICE},
     {"PI", F_PI, FN_CONSTANT},
     {"TRUE", F_TRUE, FN_CONSTANT},
     {"FALSE", F_FALSE, FN_CONSTANT},
