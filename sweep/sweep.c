@@ -235,6 +235,9 @@ int main(int argc, char **argv)
         do {
             key = toupper(console_key());
         } while (browser.current < 0 && !strchr("?HNMOSX\033", key));
+        /* Overwrite the consumed prompt; the space restores the original
+         * cursor column so the next file still starts in its fixed slot. */
+        fputs("\b ", stdout);
         if (key == ' ' || key == '\r' || key == '\n' || key == 'B' || key == 8 || key == 'J') {
             browse_step(&browser, key == 'B' || key == 8 ? -1 : 1, key == 'J' ? 22 : 1);
             continue;

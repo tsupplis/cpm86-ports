@@ -125,8 +125,8 @@ def start_from_empty_drive(guest):
     # Column starts alone miss drifting attributes. Compare the whole VGA
     # row, including the tag position, 8.3 field, flags and input cursor.
     assert row == (
-        "B0: AB CD.DAT    --- > AB.DAT       --- >"
-        " NOTE.TXT     --- > SAMPLE.DAT   R-- >"
+        "B0: AB CD.DAT    ---   AB.DAT       ---  "
+        " NOTE.TXT     ---   SAMPLE.DAT   R-- >"
     ), row
 
     # Start another line with a different first name. A tag in the second
@@ -139,13 +139,13 @@ def start_from_empty_drive(guest):
         screen = guest.until(r"^B0: SWEEP\.CMD[^\n]*" + re.escape(name) + r" +(?:---|R--) >$")
     row = next(line for line in screen.splitlines() if line.startswith("B0: SWEEP.CMD"))
     assert row == (
-        "B0: SWEEP.CMD    --- >*SAMPLE.DAT   R-- >"
-        " NOTE.TXT     --- > AB.DAT       --- >"
+        "B0: SWEEP.CMD    ---  *SAMPLE.DAT   R--  "
+        " NOTE.TXT     ---   AB.DAT       --- >"
     ), row
     guest.type(" ")
-    guest.until(r"AB\.DAT +--- >\nB0: NOTE\.TXT +--- >")
+    guest.until(r"AB\.DAT +---\nB0: NOTE\.TXT +--- >")
     guest.type("?")
-    guest.until(r"^B0: NOTE\.TXT +--- >\n\n +SWEEP  -  File manager\nCommand:")
+    guest.until(r"^B0: NOTE\.TXT +---\n\n +SWEEP  -  File manager\nCommand:")
     select_file(guest, "sample.dat", r"^B0: SAMPLE\.DAT +R-- >")
 
 
@@ -176,7 +176,7 @@ def rename_and_copy_tags(guest):
     guest.type("t")
     guest.until(r"1 tagged .*\nB0:\*MOVED\.DAT +-S- >")
     guest.type("o")
-    guest.until(r"B0:\*MOVED\.DAT +-S- >\nB0: \(system/hidden only\) >$")
+    guest.until(r"B0:\*MOVED\.DAT +-S-\nB0: \(system/hidden only\) >$")
     guest.type("m")
     guest.until(r"Copy to drive/user: *$")
     guest.type("c3:\n")
@@ -359,10 +359,10 @@ def verify(profile, config, boot, fat):
             guest.until(r"^First line\nSecond line\n\nB0: +NOTE\.TXT")
             if profile == "cpm11":
                 guest.type("p")
-                guest.until(r"Second line\n\nB0: +NOTE\.TXT +--- >\n\nB0: +NOTE\.TXT +--- >")
+                guest.until(r"Second line\n\nB0: +NOTE\.TXT +---\n\nB0: +NOTE\.TXT +--- >")
                 guest.type("y")
                 guest.until(
-                    r"Second line\n\n(?:B0: +NOTE\.TXT +--- >\n\n){2}B0: +NOTE\.TXT +--- >"
+                    r"Second line\n\n(?:B0: +NOTE\.TXT +---\n\n){2}B0: +NOTE\.TXT +--- >"
                 )
             if fat:
                 # The bundled 4.1 kernel implements the FAT hidden-attribute

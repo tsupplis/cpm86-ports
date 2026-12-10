@@ -9,7 +9,7 @@ and browses the current drive. Use `B:SWEEP B:` to start browsing B.
 
 Stepping through files prints four entries per 80-column line. Filenames,
 attribute flags and prompts each have fixed columns. The cursor follows the
-current file at the rightmost `>`. An asterisk marks a tagged file. R, S and H
+current file at the rightmost `>`, which disappears when a command is entered. An asterisk marks a tagged file. R, S and H
 after a name mean read-only, system and hidden. A dash in each position
 means that attribute is clear. Commands that ask for input
 or display a result start a fresh line. If the prompt says `(system/hidden only)`,
