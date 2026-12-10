@@ -23,7 +23,8 @@ The two programs build independently.
 | Ctrl-N, Ctrl-P | Repeat the last search forward or backward, wrapping at either end |
 | Ctrl-R, Ctrl-T | Replace all literal matches. Ctrl-T starts a case-insensitive Replace |
 | Ctrl-O, Ctrl-S, Ctrl-A | Open, save or save under another name |
-| Ctrl-G | Quick help while editing. Use Ctrl-L for help inside Find or Replace |
+| F1 | Open or close quick help while editing or entering a filename, search or replacement. Esc also closes help |
+| Ctrl-G, Ctrl-L | Alternative help keys in the document (Ctrl-G) and in Find or Replace (Ctrl-L) |
 | Ctrl-Q | Quit. Repeat to discard unsaved changes |
 
 Find and Replace All start with ASCII case-insensitive matching. Press Ctrl-S in
@@ -34,6 +35,11 @@ cancels either prompt. A found match becomes the selection; type to replace it.
 Search and replacement fields hold 64 bytes. An empty replacement deletes matches.
 Long lines wrap on screen. Saving writes CRLF for each entered line break and
 preserves a missing final newline. The clipboard survives opening another file.
+
+On single-user IBM PC CP/M-86, EDIX reads the BIOS keyboard. On Concurrent
+CP/M-86 and Concurrent DOS, it reads the active BDOS console, temporarily
+disables programmable function-key expansion, and enables it again on exit.
+The display uses BDOS on both paths.
 
 ## Files and recovery
 

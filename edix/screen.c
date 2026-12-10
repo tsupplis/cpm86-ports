@@ -1,6 +1,7 @@
 /* CP/M-86 VT52 console. Keep key encoding and terminal attributes out
  * of the editor. Flush a complete frame before waiting for a command. */
 #include <cpm.h>
+#include <regs.h>
 #include <string.h>
 #include <unistd.h>
 #include "screen.h"
@@ -15,6 +16,8 @@ typedef struct {
     unsigned char attr, first, last;
 } painted_row;
 
+enum keyboard_mode { EXPANDED_KEYS, BIOS_KEYS, CONCURRENT_KEYS };
+static enum keyboard_mode keyboard;
 static painted_row painted[ROWS];
 static int cursor_hidden, pending_key, output_error;
 static char output[1024];
@@ -33,7 +36,13 @@ void screenInvalidate(void)
 
 static void flush(void)
 {
-    if (used && write(1, output, used) != (int)used)
+    unsigned i;
+    /* Normal CP/M console output can pull typeahead into BDOS while the
+     * BIOS reader is waiting for it. All encoded VT52 output is 7-bit. */
+    if (keyboard == BIOS_KEYS) {
+        for (i = 0; i < used; ++i)
+            bdos(6, output[i]);
+    } else if (used && write(1, output, used) != (int)used)
         output_error = 1;
     used = 0;
 }
@@ -73,11 +82,18 @@ void screenCursor(int row, int col)
 
 int screenOpen(int *rows, int *cols)
 {
-    unsigned family = (bdosver() >> 8) & 15;
+    unsigned version = bdosver();
+    unsigned family = (version >> 8) & 15;
     /* Concurrent consoles interpret the single-user cursor codes as text. */
     if (family == 4 || family == 6) {
         cursor_on = "\033e";
         cursor_off = "\033f";
+        if ((version & 255) >= 0x30) {
+            keyboard = CONCURRENT_KEYS;
+            emit("\0336", 2);
+        }
+    } else if (family == 0) {
+        keyboard = BIOS_KEYS;
     }
     /* EDIX positions each display row. Native auto-wrap would scroll the
      * screen when a full-width footer paints the bottom-right cell. */
@@ -132,18 +148,52 @@ void screenClose(void)
 {
     while (bdos(6, 255) & 255)
         ;
+    if (keyboard == CONCURRENT_KEYS)
+        emit("\0337", 2);
     emit("\033v", 2);
     emit(cursor_on, 2);
     emit("\033E", 2);
     flush();
 }
 
-int editorReadKey(void)
+/* Concurrent XIOS encodes keypad and function keys as scan | 0x80.
+ * BIOS reports the same scans in AH for extended keys. Keep keypad Delete
+ * equivalent to the CP/M console's DEL byte (delete left). */
+static int scanKey(int scan)
 {
+    switch (scan) {
+    case 0x3b: return HELP_KEY;
+    case 0x47: return HOME_KEY;
+    case 0x48: return ARROW_UP;
+    case 0x49: return PAGE_UP;
+    case 0x4b: return ARROW_LEFT;
+    case 0x4d: return ARROW_RIGHT;
+    case 0x4f: return END_KEY;
+    case 0x50: return ARROW_DOWN;
+    case 0x51: return PAGE_DOWN;
+    case 0x53: return 8;
+    }
+    return 0;
+}
+
+static int readKey(void)
+{
+    static union REGS regs;
     int c = pending_key;
     pending_key = 0;
-    while (!c)
-        c = bdos(6, 255) & 255;
+    if (keyboard == BIOS_KEYS) {
+        regs.x.ax = 0;
+        int86(0x16, &regs, &regs);
+        c = regs.h.al;
+        if (!c)
+            return scanKey(regs.h.ah);
+    } else {
+        while (!c)
+            c = bdos(6, 255) & 255;
+        if (keyboard == CONCURRENT_KEYS &&
+            ((c >= 0xbb && c <= 0xc4) || (c >= 0xc7 && c <= 0xd3)))
+            return scanKey(c & 127);
+    }
     switch (c) {
     case CTRL_KEY('B'):
         return MARK_KEY;
@@ -155,8 +205,6 @@ int editorReadKey(void)
         return FIND_FOLDED;
     case CTRL_KEY('E'):
         return DEL_KEY;
-    case CTRL_KEY('G'):
-        return HELP_KEY;
     case 10:
         return PAGE_DOWN;
     case CTRL_KEY('N'):
@@ -170,6 +218,8 @@ int editorReadKey(void)
     case 127:
         return 8;
     case 27:
+        if (keyboard != EXPANDED_KEYS)
+            return 27;
         c = bdos(6, 255) & 255;
         switch (c) {
         case 'A':
@@ -192,6 +242,12 @@ int editorReadKey(void)
     return c;
 }
 
+int editorReadKey(void)
+{
+    int key = readKey();
+    return key == CTRL_KEY('G') ? HELP_KEY : key;
+}
+
 /* CP/M has no DOS country uppercase service. Preserve high bytes. */
 void caseTable(unsigned char *table)
 {
@@ -204,11 +260,11 @@ void caseTable(unsigned char *table)
  * separately because Ctrl-S saves and Ctrl-G opens help in the document. */
 int editorReadSearchKey(void)
 {
-    int key = editorReadKey();
+    int key = readKey();
     switch (key) {
     case CTRL_KEY('S'):
         return TOGGLE_CASE;
-    case HELP_KEY:
+    case CTRL_KEY('G'):
     case CTRL_KEY('Q'):
         return 27;
     case CTRL_KEY('L'):

@@ -52,7 +52,7 @@ def diagnostics():
 
 def editor_case(folder, keys, args=("B:EDIT.TXT",), version="3.1"):
     out = run("edix.cmd", list(args), folder, version, keys)
-    assert b"Ctrl-G Help" in out and b"\x1bm\x1bE" in out, out[-400:]
+    assert b"F1 Help" in out and b"\x1bm\x1bE" in out, out[-400:]
     return out
 
 
@@ -65,7 +65,7 @@ def commands():
         # A CP/M console scrolls immediately on writing the bottom-right
         # cell with wrap enabled. Check the mode around the full help frame.
         title = out.index(b"\x1bY  \x1bpEDIX Help")
-        footer = out.index(b"\x1bY7 \x1bpEsc or Ctrl-G to return", title)
+        footer = out.index(b"\x1bY7 \x1bpF1 or Esc to return", title)
         assert b"\x1bw" in out[:title] and b"\x1bv" not in out[:footer]
         assert b"\x1bv\x1bm\x1bE" in out[footer:]
         assert b"3 replacements." in out

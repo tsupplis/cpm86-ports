@@ -61,7 +61,7 @@ void editorHelp(void)
                                   "  Enter         Accept (empty reuses last)",
                                   "Ctrl-N / Ctrl-P Next / previous match",
                                   "Ctrl-R          Replace all",
-                                  "  Ctrl-G/Q      Cancel prompt; Ctrl-L help",
+                                  "  Ctrl-G/Q      Cancel prompt; F1 help",
                                   "Ctrl-O          Open file",
                                   "Ctrl-S          Save",
                                   "Ctrl-A          Save as",
@@ -73,7 +73,7 @@ void editorHelp(void)
         line = (unsigned)row < sizeof(lines) / sizeof(lines[0]) ? lines[row] : (const char *)"";
         screenLine(row, line, strlen(line), row == 0 ? 0x70 : 7, 0, 0);
     }
-    line = "Esc or Ctrl-G to return";
+    line = "F1 or Esc to return";
     screenLine(row, line, strlen(line), 0x70, 0, 0);
     screenCursor(row, 0);
     do {
@@ -84,7 +84,7 @@ void editorHelp(void)
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "/?")) {
-        puts("EDIX [filename]    Ctrl-G help, Ctrl-S save, Ctrl-Q quit.");
+        puts("EDIX [filename]    F1 help, Ctrl-S save, Ctrl-Q quit.");
         return 0;
     }
     if (argc > 2 || (argc == 2 && !validName(argv[1]))) {

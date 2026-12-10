@@ -3,8 +3,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <cpm.h>
+#include <regs.h>
 
-static const unsigned char keys[] = {27, 'x', 27, 'C', 27, 21, 27, 0, '!'};
+static const unsigned char keys[] = {
+    27, 'x', 27, 'C', 27, 21, 27, 0, '!', /* expanded console */
+    0xbb, 0xbb, 0xcd, 0xd3, 7, 7, 12      /* Concurrent console */
+};
+static const unsigned bios_keys[] = {0x3b00, 0x3b00, 0x4d00, 0x5300, 0x3078};
+static unsigned bios_consumed;
 static unsigned consumed;
 
 static int queuedByte(int function, int parameter)
@@ -16,9 +22,22 @@ static int queuedByte(int function, int parameter)
     return keys[consumed++];
 }
 
+static int queuedBiosKey(int interrupt, union REGS *in, union REGS *out)
+{
+    if (interrupt != 0x16 || in->h.ah != 0 ||
+        bios_consumed == sizeof(bios_keys) / sizeof(bios_keys[0])) {
+        puts("Unexpected BIOS keyboard read.");
+        exit(1);
+    }
+    out->x.ax = bios_keys[bios_consumed++];
+    return 0;
+}
+
+#define sysint queuedBiosKey
 #define bdos queuedByte
 #include "screen.c"
 #undef bdos
+#undef sysint
 
 int main(void)
 {
@@ -29,6 +48,20 @@ int main(void)
             printf("Wrong key at index %u.\n", i);
             return 1;
         }
+    }
+    keyboard = CONCURRENT_KEYS;
+    if (editorReadKey() != HELP_KEY || editorReadSearchKey() != HELP_KEY ||
+        editorReadKey() != ARROW_RIGHT || editorReadKey() != 8 ||
+        editorReadKey() != HELP_KEY || editorReadSearchKey() != 27 ||
+        editorReadSearchKey() != HELP_KEY) {
+        puts("Concurrent key translation failed.");
+        return 1;
+    }
+    keyboard = BIOS_KEYS;
+    if (editorReadKey() != HELP_KEY || editorReadSearchKey() != HELP_KEY ||
+        editorReadKey() != ARROW_RIGHT || editorReadKey() != 8 || editorReadKey() != 'x') {
+        puts("BIOS key translation failed.");
+        return 1;
     }
     puts("KEYS PASS");
     return 0;
