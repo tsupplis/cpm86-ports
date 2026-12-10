@@ -71,6 +71,8 @@ static const struct {
             {CMD_VIEW, "view", "View", "Sheet display"}};
 #define MENU_SIZE (sizeof(menu) / sizeof(menu[0]))
 
+/* Split the command name from its argument in the edit buffer. Only the
+ * name is case-folded; the caller receives the original argument text. */
 static int typed_command(char *arg, int first)
 {
     static const struct {

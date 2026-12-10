@@ -4,6 +4,9 @@
 #include "formula.h"
 #include "clip.h"
 
+/* Store only occupied cells, with offsets relative to the selection's top
+ * left. The saved width and height also describe the blank part of a range,
+ * so pasting an empty source cell can clear a populated destination. */
 typedef struct Item {
     struct Item *next;
     int row;
@@ -63,6 +66,8 @@ const char *clip_take(int top, int left, int bottom, int right, int cut)
             fresh = item;
         }
     }
+    /* Publish the snapshot only after the last allocation succeeds. Until
+     * here, both the old clipboard and the source of a cut are intact. */
     clip_close();
     items = fresh;
     origin_r = top;
@@ -93,6 +98,8 @@ const char *clip_paste(int row, int col)
         return "Clipboard empty";
     if (row + height > ROWS || col + width > COLS)
         return "Range exceeds worksheet";
+    /* Budget the final rectangle before clearing it. A translated reference
+     * such as A9 -> A10 can increase the packed size of a copied formula. */
     for (r = row; r < row + height; r++) {
         cursor = 0;
         while (cell_next(r, &cursor, &cell))

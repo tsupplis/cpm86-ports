@@ -9,6 +9,9 @@
 #include "formula.h"
 #include "funcs.h"
 
+/* status follows the value of the current expression. syntax_error is
+ * sticky across the whole parse: IF can ignore a value error in its unused
+ * branch, but a missing operand there still makes the formula invalid. */
 typedef struct {
     const char *p;
     int status;
@@ -541,6 +544,8 @@ static double atom(Parser *p)
     return 0;
 }
 
+/* Exponents take a unary expression on the right, giving 2^3^2 = 2^(3^2)
+ * and allowing 2^-3. A leading sign applies after the power in -2^2. */
 static double unary(Parser *p)
 {
     double x, y;
@@ -654,6 +659,9 @@ int formula_syntax(const char *text)
     return !p.syntax_error && !*p.p;
 }
 
+/* A pass can settle both values and errors. If a full evaluation pass
+ * settles nothing, all remaining pending cells depend on a cycle, directly
+ * or indirectly. Mark them together so the display has no pending results. */
 enum RecalcPhase { MARK_PENDING, EVALUATE_PENDING, MARK_CYCLES };
 
 void recalc(void)

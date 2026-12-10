@@ -3,6 +3,8 @@
 /* Footer rows use zero-based screen coordinates. Editors return zero on Esc.
  * command needs a 128-byte output buffer, edit needs limit+1 bytes. */
 void footer(int row, const char *text);
+/* Edits the caller's scratch buffer in place, starting at its current end.
+ * On Esc the buffer may contain tentative text. Only commit on success. */
 int edit(char *line, int limit, const char *prompt);
 enum CommandId {
     CMD_CANCEL,

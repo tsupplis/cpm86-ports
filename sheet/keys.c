@@ -3,6 +3,9 @@
 #include "util.h"
 #include "keys.h"
 
+/* Both the menu and the worksheet consume the same key codes. On Concurrent
+ * systems the console supplies high-bit navigation keys. Other terminals
+ * may send an Escape prefix. pending holds a byte read while testing it. */
 static int concurrent, pending;
 
 void keys_open(void)
@@ -77,6 +80,8 @@ int read_key(void)
     case 'D':
         return K_LEFT;
     default:
+        /* Treat an unrecognized suffix as the next keystroke. A plain Esc
+         * can then cancel the editor without eating the following command. */
         pending = c;
         return K_ESCAPE;
     }

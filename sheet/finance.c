@@ -34,6 +34,9 @@ static double scaled_growth(double coefficient, double rate, double n)
     return coefficient < 0 ? -magnitude : magnitude;
 }
 
+/* The factor is (1 + rate)^n. Near zero, subtracting 1 loses the interest
+ * term; the first two terms of the expansion retain it. Negative n is used
+ * by the present-value calculation. */
 static double annuity(double rate, double n, double factor)
 {
     if (rate == 0)

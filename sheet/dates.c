@@ -44,6 +44,8 @@ int date_value(int id, const double *args, double *value)
         if (id == F_VMDY &&
             (x < 1 || x > 12 || args[1] < 1 || args[1] > month_days(year, (int)x)))
             return 0;
+        /* MDY carries out-of-range months across years, then counts day 1
+         * from the start of that month. VMDY has already rejected overflow. */
         year += (long)floor((x - 1) / 12);
         month = (int)(x - 12 * (year - (long)args[2]));
         if (year < 1 || year > 9999)

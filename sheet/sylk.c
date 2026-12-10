@@ -6,6 +6,8 @@
 #include "sheet.h"
 #include "fsave.h"
 
+/* Remember the last successful load or save. The baseline describes the
+ * file on disk at that point, even after the in-memory cells are edited. */
 static char watched[16], save_error[60];
 static file_stamp baseline;
 
@@ -35,6 +37,8 @@ static int write_cells(FILE *f)
         while (cell_next(row, &cursor, &c)) {
             fprintf(f, "C;Y%d;X%d;", row + 1, c.col + 1);
             if (c.kind == FORMULA) {
+                /* Also try the return trip: an expanded SYLK expression
+                 * must still fit a Sheet cell when this file is reopened. */
                 if (!formula_syntax(c.text) ||
                     !convert_expr(c.text, expr, sizeof(expr), 1, row, c.col) ||
                     !convert_expr(expr, decoded, sizeof(decoded), 0, row, c.col)) {
@@ -226,6 +230,8 @@ static const char *read_sheet(char *name, SheetLayout *layout)
     char line[600], *end;
     int header = 0, done = 0, row = 0, col = 0;
     file_stamp loaded;
+    /* Stage the small layout locally. Cells must stream directly into the
+     * one EXTRA segment, so load_sheet backs them up before calling here. */
     SheetLayout pending;
     int freeze[2];
     loaded.size = 0;

@@ -15,9 +15,14 @@ typedef struct {
 } View;
 
 void view_open(View *v);
+/* After loading into v->layout, reset both cursors to A1 and rebuild their
+ * geometry. A split survives if its panes have room for the saved titles. */
 void view_loaded(View *v);
 void view_select(View *v, int row, int col);
 int view_page(const View *v);
+/* On success return the screen row, left edge and displayed width, including
+ * the gutter. A zero return means the cell is outside this pane; discard
+ * the output coordinates in that case. */
 int view_position(const Pane *p, int row, int col, int *y, int *x, int *width);
 const char *view_command(View *v, int id, const char *arg);
 #endif

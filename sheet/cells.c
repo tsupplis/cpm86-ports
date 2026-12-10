@@ -13,6 +13,8 @@
 enum { REC_COLUMN, REC_KIND, REC_LENGTH, REC_STATE, REC_HEADER_SIZE };
 
 static cmdseg group;
+/* Row r occupies [start[r], start[r+1]). Equal offsets denote an empty
+ * row. The sentinel start[ROWS] is also the number of used EXTRA bytes. */
 static unsigned long start[ROWS + 1];
 
 int cells_open(void)
@@ -118,6 +120,8 @@ void cell_result(int row, unsigned cursor, int state, double value)
     transfer(p + 1, &value, sizeof(value), 1);
 }
 
+/* Source and destination overlap in EXTRA. On growth, copy back to front
+ * so the next unread chunk survives; on shrink, copy front to back. */
 static void move_tail(unsigned long from, int delta)
 {
     unsigned char buf[256];
@@ -253,6 +257,8 @@ const char *insert_axis(int at, int columns)
             }
         }
     } else {
+        /* Rows carry no stored row number. Duplicating the insertion
+         * boundary creates an empty row without moving its successors' data. */
         for (r = ROWS; r > at; r--)
             start[r] = start[r - 1];
     }

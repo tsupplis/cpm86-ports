@@ -26,6 +26,9 @@ static int columns_that_fit(const View *v, int start, int space)
     return c == start ? 1 : c - start;
 }
 
+/* Build the row/column maps used by both drawing and hit lookup. Titles
+ * fill the leading slots. Rows page in steps of the scrolling body height;
+ * columns retain their left edge while the selected cell remains in view. */
 static void layout(View *v, Pane *p)
 {
     int c, i, start, n, space = p->span - 4;

@@ -75,6 +75,9 @@ typedef struct {
     const char *name;
     int id, form;
 } Function;
+/* Look up an uppercase spelling or alias. The borrowed table entry supplies
+ * the canonical name for export, the evaluator ID and the argument grammar.
+ * Unknown names return NULL. */
 const Function *function_named(const char *name);
 /* Calendar and time functions return zero for an out-of-domain argument. */
 int date_value(int id, const double *args, double *value);

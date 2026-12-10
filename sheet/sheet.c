@@ -11,6 +11,9 @@
 
 #include "view.h"
 
+/* The command loop owns the selection and dirty flag. row/col are the
+ * requested cursor position; view_select maps it into the active pane on
+ * each loop. Split and pane commands copy the active cursor back here. */
 static View view;
 static int row, col, dirty;
 static int marking, anchor_r, anchor_c;
@@ -23,6 +26,9 @@ static void draw_cell(int r, int c, int width, int active)
     cell_get(r, c, &cell);
     if (cell.kind == NUMBER || cell.kind == FORMULA) {
         if (cell.state == READY) {
+            /* Narrow columns may need fewer significant digits. If even
+             * the shortest attempt overflows, show hash marks rather than
+             * truncating the exponent and displaying a different number. */
             int precision = 7;
             do {
                 sprintf(field, "%.*g", precision--, cell.value);
@@ -286,6 +292,8 @@ int main(int argc, char **argv)
             redraw = 1;
             continue;
         }
+        /* Clipboard commands consume the marked rectangle before ordinary
+         * typing cancels it. A failed operation leaves the mark available. */
         if (ch == K_CTRL_C || ch == K_CTRL_X || ch == K_CTRL_V) {
             if (ch == K_CTRL_V)
                 message = clip_paste(row, col);
@@ -330,6 +338,9 @@ int main(int argc, char **argv)
             }
             continue;
         } else {
+            /* Reconstruct the entry prefix from the stored kind. In
+             * particular a label containing digits must survive Enter/Edit
+             * as a label. All edits stay in line until the editor accepts. */
             if (editing) {
                 strcpy(line, cell.kind == FORMULA ? "=" : cell.kind == LABEL ? "'" : "");
                 strcat(line, cell.text);
