@@ -4,5 +4,24 @@
  * command needs a 128-byte output buffer, edit needs limit+1 bytes. */
 void footer(int row, const char *text);
 int edit(char *line, int limit, const char *prompt);
-int command(char *line, const char *filename, int dirty);
+enum CommandId {
+    CMD_CANCEL,
+    CMD_UNKNOWN,
+    CMD_GOTO,
+    CMD_SAVE,
+    CMD_LOAD,
+    CMD_CLEAR,
+    CMD_QUIT,
+    CMD_ROW,
+    CMD_COL,
+    CMD_RANGE,
+    CMD_DISCARD,
+    CMD_HELP,
+    CMD_LEFT,
+    CMD_RIGHT,
+    CMD_UP,
+    CMD_DOWN
+};
+/* Menu selection and typed input produce the same ID and a separate argument. */
+int command(char *arg, const char *filename, int dirty);
 #endif

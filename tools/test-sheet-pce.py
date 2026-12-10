@@ -1,0 +1,206 @@
+"""Exercise the actual Sheet keyboard and VGA output in a disposable CP/M-86 PCE guest."""
+
+from pathlib import Path
+import os
+import pty
+import select
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+root = Path(__file__).resolve().parents[1]
+image = "cpm86-1.1.img"
+with tempfile.TemporaryDirectory() as work:
+    d = Path(work)
+    shutil.copytree(root / "rom", d / "rom")
+    shutil.copyfile(root / "ref" / image, d / "boot.img")
+    cfg = (root / "cpm86.cfg").read_text().split("disk {")[0]
+    (d / "demo.cfg").write_text(
+        cfg.replace("sdl:lowpass=5000", "null")
+        + 'disk { drive=0 type="auto" file="boot.img" }\ndisk { drive=1 type="auto" file="demo.img" }\n'
+    )
+
+    def run(*a):
+        subprocess.run(a, cwd=root, check=True, timeout=30)
+
+    run(
+        sys.executable,
+        "tools/pack_floppy_320.py",
+        d / "logical.img",
+        "--format",
+        "cpm86-320",
+        "--boot",
+        "ref/bootsect.bin",
+        "--loader",
+        "ref/loader.bin",
+    )
+    run(
+        "cpmcp",
+        "-f",
+        "cpm86-320",
+        d / "logical.img",
+        "sheet/sheet.cmd",
+        "sheet/budget.slk",
+        "0:",
+    )
+    run(
+        sys.executable,
+        "tools/pack_floppy_order.py",
+        "twist",
+        d / "logical.img",
+        d / "demo.img",
+    )
+    m, s = pty.openpty()
+    proc = subprocess.Popen(
+        ["pce-ibmpc", "-c", "demo.cfg", "-t", "null", "-g", "vga"],
+        cwd=d,
+        stdin=s,
+        stdout=s,
+        stderr=s,
+    )
+
+    def mon(cmd=None):
+        if cmd:
+            os.write(m, cmd.encode() + b"\n")
+        out = b""
+        end = time.monotonic() + 15
+        while time.monotonic() < end:
+            if select.select([m], [], [], 0.3)[0]:
+                out += os.read(m, 65536)
+                if out.endswith(b"\n-"):
+                    return
+        raise RuntimeError(cmd, out[-300:])
+
+    def screen():
+        mon("save scr.bin bin b800:0 fa0")
+        data = (d / "scr.bin").read_bytes()
+        return [
+            data[160 * i : 160 * (i + 1) : 2].decode("cp437").rstrip()
+            for i in range(25)
+        ], data[1::2]
+
+    def until(y, pattern, exact=False):
+        for _ in range(30):
+            mon("c 300000")
+            lines, attr = screen()
+            matches = (
+                lines[y] == pattern.rstrip() if exact else pattern.rstrip() in lines[y]
+            )
+            if matches:
+                return lines, attr
+        raise AssertionError((y, pattern, lines))
+
+    def key(k):
+        mon("key " + k)
+        mon("c 10000")
+
+    try:
+        mon()
+        for _ in range(30):
+            mon("c 300000")
+            if any(x.strip() == "A>" for x in screen()[0]):
+                break
+        else:
+            raise AssertionError("CP/M prompt missing")
+        for k in [
+            "b",
+            "+shift semicolon -shift",
+            "return",
+            *"sheet",
+            "space",
+            *"budget",
+            "period",
+            *"slk",
+            "return",
+        ]:
+            key(k)
+        lines, attrs = until(23, "Ready")
+        assert (
+            set(attrs[:70]) == {0x20}
+            and set(attrs[80:84]) == {0x20}
+            and set(attrs[84:95]) == {0x70}
+        )
+        for k, addr in [
+            ("right", "B1"),
+            ("down", "B2"),
+            ("left", "A2"),
+            ("up", "A1"),
+            ("right", "B1"),
+            ("down", "B2"),
+        ]:
+            key(k)
+            lines, attrs = until(21, addr + "  ")
+        assert set(attrs[175:186]) == {0x70} and set(attrs[164:175]) == {7}
+        key("return")
+        until(23, "Edit: 45")
+        key("backspace")
+        key("0")
+        key("esc")
+        until(23, "Ready")
+        assert "45" in screen()[0][21]
+        key("return")
+        until(23, "Edit: 45")
+        key("backspace")
+        key("0")
+        key("return")
+        lines, _ = until(23, "Ready")
+        assert "40" in lines[21] and "75" in lines[5], lines
+        key("slash")
+        until(23, "Go to")
+        key("right")
+        key("return")
+        until(23, "Save as:")
+        key("esc")
+        until(23, "Ready")
+        key("home")
+        until(21, "A2  ")
+        key("end")
+        until(21, "F2  ")
+        key("pagedown")
+        until(21, "F22  ")
+        key("pageup")
+        until(21, "F2  ")
+        key("home")
+        until(21, "A2  ")
+        key("+ctrl b -ctrl")
+        until(23, "Range A2:A2")
+        key("right")
+        until(23, "Range A2:B2")
+        key("down")
+        until(23, "Range A2:B3")
+        key("+ctrl c -ctrl")
+        until(22, "Copied")
+        key("down")
+        until(21, "B4  ")
+        key("right")
+        until(21, "C4  ")
+        key("+ctrl v -ctrl")
+        until(22, "Pasted")
+        lines, _ = screen()
+        assert "Food" in lines[4] and "Travel" in lines[5], lines
+        key("+ctrl x -ctrl")
+        until(22, "Cut")
+        assert screen()[0][21].strip() == "C4"
+        key("down")
+        until(21, "C5  ")
+        key("+ctrl v -ctrl")
+        until(21, "C5  Food")
+        key("delete")
+        until(23, "Ready")
+        until(21, "C5", exact=True)
+        key("right")
+        until(21, "D5  20")
+        key("+ctrl h -ctrl")
+        until(23, "Ready")
+        until(21, "D5", exact=True)
+        print("PASS range clipboard, Home/End/PgUp/PgDn, Del and Ctrl-H")
+        print(
+            "PASS PCE header and selection attributes, four arrows, edit/cancel/commit, formula recalculation and command selection"
+        )
+    finally:
+        proc.kill()
+        proc.wait()
+        os.close(m)
+        os.close(s)

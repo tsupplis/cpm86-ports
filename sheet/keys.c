@@ -50,13 +50,13 @@ int read_key(void)
             return K_DELETE;
         }
     }
-    if (c == 26)
+    if (c == K_CTRL_Z)
         return K_END;
-    if (c == 10)
+    if (c == K_LINEFEED)
         return K_PGDN;
-    if (c == 127)
+    if (c == K_DEL_BYTE)
         return K_DELETE;
-    if (c != 27 || !kbhit())
+    if (c != K_ESCAPE || !kbhit())
         return c;
     c = getch();
     if ((c == '[' || c == 'O') && kbhit())
@@ -78,6 +78,6 @@ int read_key(void)
         return K_LEFT;
     default:
         pending = c;
-        return 27;
+        return K_ESCAPE;
     }
 }

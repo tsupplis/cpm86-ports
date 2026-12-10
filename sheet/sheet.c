@@ -38,13 +38,17 @@ static void draw_cell(int r, int c)
     Cell cell;
     cell_get(r, c, &cell);
     if (cell.kind == NUMBER || cell.kind == FORMULA) {
-        if (cell.state == READY)
-            sprintf(field, "%.7g", cell.value);
-        else
+        if (cell.state == READY) {
+            int precision = 7;
+            do {
+                sprintf(field, "%.*g", precision--, cell.value);
+            } while (strlen(field) > 10 && precision);
+        } else
             strcpy(field, cell.state == CIRCLE ? "#CYCLE" : "#ERROR");
     } else
         strcpy(field, cell.text);
-    field[10] = 0;
+    if (cell.kind == LABEL)
+        field[10] = 0;
     sprintf(part, cell.kind == LABEL ? " %-10s" : " %10s", field);
     if (r == row && c == col)
         cputs(SELECTED);
@@ -131,11 +135,100 @@ static int move_cursor(int ch)
     return 0;
 }
 
+static const char ready_hint[] =
+    "Arrows move   Enter edit   Ctrl-B range   Ctrl-V paste   / commands";
+
+static void clear_cell(void)
+{
+    Cell cell;
+    cell_get(row, col, &cell);
+    if (cell.kind != BLANK) {
+        cell.kind = BLANK;
+        cell.text[0] = 0;
+        cell_put(row, col, &cell);
+        recalc();
+        dirty = 1;
+    }
+}
+
+static const char *apply_command(int id, char *arg)
+{
+    const char *error;
+    switch (id) {
+    case CMD_QUIT:
+        return "Save first or use /quit! to discard changes";
+    case CMD_HELP:
+        return ready_hint;
+    case CMD_CLEAR:
+        clear_cell();
+        break;
+    case CMD_RANGE:
+        marking = 1;
+        anchor_r = row;
+        anchor_c = col;
+        break;
+    case CMD_ROW:
+    case CMD_COL:
+        error = insert_axis(id == CMD_COL ? col : row, id == CMD_COL);
+        if (error)
+            return error;
+        dirty = 1;
+        recalc();
+        break;
+    case CMD_GOTO:
+        if (!go(arg))
+            return "Use /goto A1 through Z255";
+        break;
+    case CMD_LEFT:
+        if (col)
+            col--;
+        break;
+    case CMD_RIGHT:
+        if (col < COLS - 1)
+            col++;
+        break;
+    case CMD_UP:
+        if (row)
+            row--;
+        break;
+    case CMD_DOWN:
+        if (row < ROWS - 1)
+            row++;
+        break;
+    case CMD_LOAD:
+        if (dirty)
+            return "Save first, or quit and discard changes";
+        if (!*arg || strlen(arg) >= sizeof(filename))
+            return "Use /load FILE.SLK";
+        error = load_sheet(arg);
+        if (error)
+            return error;
+        strcpy(filename, arg);
+        row = col = 0;
+        return "Loaded";
+    case CMD_SAVE:
+        if (!*arg)
+            arg = filename;
+        if (!*arg || strlen(arg) >= sizeof(filename))
+            return "Use /save FILE.SLK";
+        error = save_sheet(arg);
+        if (error)
+            return error;
+        if (arg != filename)
+            strcpy(filename, arg);
+        dirty = 0;
+        return "Saved";
+    default:
+        return "Unknown command. Press / to choose.";
+    }
+    return "";
+}
+
 int main(int argc, char **argv)
 {
-    char line[128], *arg, *s;
+    char line[128], *s;
     const char *message = "";
-    int ch, redraw = 1, editing;
+    int ch, redraw = 1, editing, id;
     char info[80], original[TEXTLEN + 2];
     Cell cell;
     if (!cells_open()) {
@@ -161,9 +254,7 @@ int main(int argc, char **argv)
         sprintf(info, "%c%d  %s%s", 'A' + col, row + 1, cell.kind == FORMULA ? "=" : "",
                 cell.text);
         footer(21, info);
-        footer(22, message && *message
-                       ? message
-                       : "Arrows move   Enter edit   Ctrl-B range   Ctrl-V paste   / commands");
+        footer(22, message && *message ? message : ready_hint);
         if (marking) {
             sprintf(info, "Range %c%d:%c%d   Ctrl-C copy   Ctrl-X cut   Esc cancel",
                     'A' + anchor_c, anchor_r + 1, 'A' + col, row + 1);
@@ -172,28 +263,29 @@ int main(int argc, char **argv)
             footer(23, "Ready");
         ch = read_key();
         message = "";
-        if (ch == K_IGNORE) continue;
-        if (ch == 2 || (ch == 27 && marking)) {
+        if (ch == K_IGNORE)
+            continue;
+        if (ch == K_CTRL_B || (ch == K_ESCAPE && marking)) {
             marking = !marking;
             anchor_r = row;
             anchor_c = col;
             redraw = 1;
             continue;
         }
-        if (ch == 3 || ch == 24 || ch == 22) {
-            if (ch == 22)
+        if (ch == K_CTRL_C || ch == K_CTRL_X || ch == K_CTRL_V) {
+            if (ch == K_CTRL_V)
                 message = clip_paste(row, col);
             else {
                 int r = marking ? anchor_r : row, c = marking ? anchor_c : col;
                 message = clip_take(r < row ? r : row, c < col ? c : col, r > row ? r : row,
-                                    c > col ? c : col, ch == 24);
+                                    c > col ? c : col, ch == K_CTRL_X);
             }
             if (!message) {
-                if (ch != 3) {
+                if (ch != K_CTRL_C) {
                     dirty = 1;
                     recalc();
                 }
-                message = ch == 3 ? "Copied" : ch == 24 ? "Cut" : "Pasted";
+                message = ch == K_CTRL_C ? "Copied" : ch == K_CTRL_X ? "Cut" : "Pasted";
                 marking = 0;
                 redraw = 1;
             }
@@ -208,26 +300,26 @@ int main(int argc, char **argv)
             marking = 0;
             redraw = 1;
         }
-        if (ch == 8 || ch == K_DELETE) {
-            if (cell.kind != BLANK) {
-                cell.kind = BLANK;
-                cell.text[0] = 0;
-                cell_put(row, col, &cell);
-                recalc();
-                dirty = 1;
+        if (ch == K_BACKSPACE || ch == K_DELETE) {
+            clear_cell();
+            redraw = 1;
+            continue;
+        }
+        editing = (ch == K_ENTER);
+        if (ch == '/') {
+            id = command(line, filename, dirty);
+            if (id == CMD_DISCARD || (id == CMD_QUIT && !dirty))
+                break;
+            if (id != CMD_CANCEL) {
+                message = apply_command(id, line);
                 redraw = 1;
             }
             continue;
-        }
-        editing = (ch == 13);
-        if (ch == '/') {
-            if (!command(line, filename, dirty))
-                continue;
         } else {
             if (editing) {
                 strcpy(line, cell.kind == FORMULA ? "=" : cell.kind == LABEL ? "'" : "");
                 strcat(line, cell.text);
-            } else if (ch >= 32 && ch < 256 && ch != 127) {
+            } else if (ch >= 32 && ch < 256 && ch != K_DEL_BYTE) {
                 line[0] = ch;
                 line[1] = 0;
             } else
@@ -240,79 +332,7 @@ int main(int argc, char **argv)
                 continue;
         }
         memset(&cell, 0, sizeof(cell));
-        if (ch == '/') {
-            redraw = 1;
-            arg = line + 1;
-            while (*arg && *arg != ' ') {
-                *arg = tolower(*arg);
-                arg++;
-            }
-            if (*arg) {
-                *arg++ = 0;
-                while (*arg == ' ')
-                    arg++;
-            }
-            s = line + 1;
-            if (!strcmp(s, "quit!") || (!dirty && !strcmp(s, "quit")))
-                break;
-            if (!strcmp(s, "quit"))
-                message = "Save first or use /quit! to discard changes";
-            else if (!strcmp(s, "range")) {
-                marking = 1; anchor_r = row; anchor_c = col;
-            } else if (!strcmp(s, "insrow") || !strcmp(s, "inscol")) {
-                int columns = !strcmp(s, "inscol");
-                message = insert_axis(columns ? col : row, columns);
-                if (!message) {
-                    dirty = 1;
-                    recalc();
-                }
-            } else if (!strcmp(s, "goto")) {
-                if (!go(arg))
-                    message = "Use /goto A1 through Z255";
-            } else if (!strcmp(s, "left")) {
-                if (col)
-                    col--;
-            } else if (!strcmp(s, "right")) {
-                if (col < COLS - 1)
-                    col++;
-            } else if (!strcmp(s, "up")) {
-                if (row)
-                    row--;
-            } else if (!strcmp(s, "down")) {
-                if (row < ROWS - 1)
-                    row++;
-            } else if (!strcmp(s, "load") || !strcmp(s, "l")) {
-                if (dirty)
-                    message = "Save first, or quit and discard changes";
-                else if (!*arg || strlen(arg) >= sizeof(filename))
-                    message = "Use /load FILE.SLK";
-                else if (!(message = load_sheet(arg))) {
-                    strcpy(filename, arg);
-                    row = col = 0;
-                    message = "Loaded";
-                }
-            } else if (!strcmp(s, "save") || !strcmp(s, "s")) {
-                if (!*arg)
-                    arg = filename;
-                if (!*arg || strlen(arg) >= sizeof(filename))
-                    message = "Use /save FILE.SLK";
-                else if (!(message = save_sheet(arg))) {
-                    if (arg != filename)
-                        strcpy(filename, arg);
-                    dirty = 0;
-                    message = "Saved";
-                }
-            } else if (!strcmp(s, "clear")) {
-                cell.kind = BLANK;
-                cell.text[0] = 0;
-            } else
-                message =
-                    !strcmp(s, "help")
-                        ? "Arrows move   Enter edit   Ctrl-B range   Ctrl-V paste   / commands"
-                        : "Unknown command. Press / to choose.";
-            if (strcmp(s, "clear"))
-                continue;
-        } else {
+        {
             s = line;
             if (!*s)
                 cell.kind = BLANK;

@@ -1,4 +1,5 @@
 #include <string.h>
+#include <ctype.h>
 #include "conio.h"
 #include "keys.h"
 #include "screen.h"
@@ -19,15 +20,15 @@ int edit(char *line, int limit, const char *prompt)
     cputs(line);
     for (;;) {
         c = read_key();
-        if (c == 13 || c == 10)
+        if (c == K_ENTER || c == K_LINEFEED)
             return 1;
-        if (c == 27)
+        if (c == K_ESCAPE)
             return 0;
         if (c == K_LEFT && pos)
             pos--;
         else if (c == K_RIGHT && pos < len)
             pos++;
-        else if (c == 8 || c == 127 || c == K_DELETE) {
+        else if (c == K_BACKSPACE || c == K_DEL_BYTE || c == K_DELETE) {
             if (c != K_DELETE) {
                 if (!pos)
                     continue;
@@ -57,20 +58,55 @@ int edit(char *line, int limit, const char *prompt)
 }
 
 static const struct {
+    int id;
     const char *name, *label, *hint;
-} menu[] = {{"goto", "Go to", "Select a cell by address"},
-            {"save", "Save", "Write a SYLK worksheet"},
-            {"load", "Load", "Open a saved worksheet"},
-            {"clear", "Clear", "Erase the selected cell"},
-            {"quit", "Quit", "Leave the worksheet"},
-            {"insrow", "Row+", "Insert a row above"},
-            {"inscol", "Col+", "Insert a column to the left"},
-            {"range", "Range", "Mark a block of cells"}};
+} menu[] = {{CMD_GOTO, "goto", "Go to", "Select a cell by address"},
+            {CMD_SAVE, "save", "Save", "Write a SYLK worksheet"},
+            {CMD_LOAD, "load", "Load", "Open a saved worksheet"},
+            {CMD_CLEAR, "clear", "Clear", "Erase the selected cell"},
+            {CMD_QUIT, "quit", "Quit", "Leave the worksheet"},
+            {CMD_ROW, "insrow", "Row+", "Insert a row above"},
+            {CMD_COL, "inscol", "Col+", "Insert a column to the left"},
+            {CMD_RANGE, "range", "Range", "Mark a block of cells"}};
 #define MENU_SIZE (sizeof(menu) / sizeof(menu[0]))
 
-int command(char *line, const char *filename, int dirty)
+static int typed_command(char *arg, int first)
+{
+    static const struct {
+        const char *name;
+        int id;
+    } extra[] = {{"s", CMD_SAVE},        {"l", CMD_LOAD},    {"help", CMD_HELP},
+                 {"quit!", CMD_DISCARD}, {"left", CMD_LEFT}, {"right", CMD_RIGHT},
+                 {"up", CMD_UP},         {"down", CMD_DOWN}};
+    char text[76], *p = text;
+    unsigned i;
+    text[0] = first;
+    text[1] = 0;
+    if (!edit(text, 75, "/"))
+        return CMD_CANCEL;
+    while (*p && *p != ' ') {
+        *p = tolower(*p);
+        p++;
+    }
+    if (*p) {
+        *p++ = 0;
+        while (*p == ' ')
+            p++;
+    }
+    strcpy(arg, p);
+    for (i = 0; i < MENU_SIZE; i++)
+        if (!strcmp(text, menu[i].name))
+            return menu[i].id;
+    for (i = 0; i < sizeof(extra) / sizeof(extra[0]); i++)
+        if (!strcmp(text, extra[i].name))
+            return extra[i].id;
+    return CMD_UNKNOWN;
+}
+
+int command(char *arg, const char *filename, int dirty)
 {
     int i, choice = 0, c;
+    arg[0] = 0;
     for (;;) {
         footer(22, "COMMAND   Left/Right choose   Enter select   Esc cancel");
         footer(23, "/ ");
@@ -86,42 +122,34 @@ int command(char *line, const char *filename, int dirty)
         cputs("  ");
         cputs((char *)menu[choice].hint);
         c = read_key();
-        if (c == 27)
+        if (c == K_ESCAPE)
             return 0;
         if (c == K_LEFT)
             choice = (choice + MENU_SIZE - 1) % MENU_SIZE;
         else if (c == K_RIGHT)
             choice = (choice + 1) % MENU_SIZE;
-        else if (c == 13 || c == 10)
+        else if (c == K_ENTER || c == K_LINEFEED)
             break;
-        else if (c >= 32 && c < 127) {
-            line[0] = '/';
-            line[1] = c;
-            line[2] = 0;
-            return edit(line + 1, 75, "/");
+        else if (c >= 32 && c < K_DEL_BYTE) {
+            return typed_command(arg, c);
         }
     }
-    strcpy(line, "/");
-    strcat(line, menu[choice].name);
-    if (choice <= 2) {
-        char *arg = line + strlen(line);
-        *arg++ = ' ';
-        *arg = 0;
-        if (choice == 1)
+    c = menu[choice].id;
+    if (c == CMD_GOTO || c == CMD_SAVE || c == CMD_LOAD) {
+        if (c == CMD_SAVE)
             strcpy(arg, filename);
         footer(22, "COMMAND   Enter accept   Esc cancel");
-        return edit(arg, choice == 0 ? 4 : 15,
-                    choice == 0   ? "Go to: "
-                    : choice == 1 ? "Save as: "
-                                  : "Load: ");
+        if (!edit(arg, c == CMD_GOTO ? 4 : 15,
+                  c == CMD_GOTO   ? "Go to: "
+                  : c == CMD_SAVE ? "Save as: "
+                                  : "Load: "))
+            return CMD_CANCEL;
     }
-    if (choice == 4 && dirty) {
+    if (c == CMD_QUIT && dirty) {
         footer(22, "Unsaved changes");
         footer(23, "Quit and discard edits?  Y/N");
         c = read_key();
-        if (c != 'y' && c != 'Y')
-            return 0;
-        strcpy(line, "/quit!");
+        return c == 'y' || c == 'Y' ? CMD_DISCARD : CMD_CANCEL;
     }
-    return 1;
+    return c;
 }

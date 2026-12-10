@@ -1,34 +1,72 @@
 """Exercise the shipped CMD in a disposable CP/M drive."""
+
 from pathlib import Path
+import re
 import os
 import pty
 import subprocess
+import select
+import time
 import tty
 import tempfile
 
 cmd = Path(__file__).resolve().with_name("sheet.cmd")
 
 
-def run(folder, commands, *args):
+def run(folder, commands, *args, after_load=None):
     script = folder / "keys.txt"
     script.write_bytes(commands.encode())
     # emu2 injects scripted keystrokes through its console keyboard.
     master, slave = pty.openpty()
     try:
         tty.setraw(slave)
-        result = subprocess.run(["emu2", "-s", str(script), str(cmd), *args],
-                                cwd=folder, stdin=slave, capture_output=True,
-                                timeout=20, check=True)
+        # Leave time for the host to simulate the other writer after the
+        # guest actually displays Ready. The assertion catches late delivery.
+        options = ["-i", "1500"] if after_load else []
+        with subprocess.Popen(
+            ["emu2", *options, "-s", str(script), str(cmd), *args],
+            cwd=folder,
+            stdin=slave,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        ) as proc:
+            prefix = bytearray()
+            try:
+                if after_load:
+                    deadline = time.monotonic() + 10
+                    while b"Ready" not in prefix:
+                        wait = max(0, deadline - time.monotonic())
+                        assert select.select([proc.stdout], [], [], wait)[
+                            0
+                        ], "Ready timeout"
+                        chunk = os.read(proc.stdout.fileno(), 8192)
+                        assert chunk, "guest exited before Ready"
+                        prefix.extend(chunk)
+                    assert prefix.endswith(b"Ready"), "guest already processing input"
+                    after_load()
+                out, err = proc.communicate(timeout=20)
+                assert proc.returncode == 0, err
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
     finally:
         os.close(slave)
         os.close(master)
-    return result.stdout
+    return bytes(prefix) + out
 
 
 def check_layout(folder):
-    frames = run(folder, "/goto A20\n/down\n/goto Z255\n/help\n/quit\n").split(b"\x1bE")[1:]
-    expected = [(1, 1, "A"), (1, 20, "A"), (21, 21, "A"),
-                (236, 255, "Z"), (236, 255, "Z")]
+    frames = run(folder, "/goto A20\n/down\n/goto Z255\n/help\n/quit\n").split(
+        b"\x1bE"
+    )[1:]
+    expected = [
+        (1, 1, "A"),
+        (1, 20, "A"),
+        (21, 21, "A"),
+        (236, 255, "Z"),
+        (236, 255, "Z"),
+    ]
     header = b"\x1bb@\x1bcB"
     normal = b"\x1bbG\x1bc@"
     selected = b"\x1bb@\x1bcG"
@@ -41,13 +79,13 @@ def check_layout(folder):
             if offset:
                 prefix = b"\x1bY" + bytes([33 + offset, 32]) + prefix
             assert body.startswith(prefix), (first, offset)
-            body = body[len(prefix):]
+            body = body[len(prefix) :]
             fields, body = body.split(b"\x1bY", 1)
             body = b"\x1bY" + body
             if first + offset == active:
                 index = 5 if col == "Z" else 0
-                assert fields[11*index:].startswith(selected + b" "*11 + normal)
-            assert fields.replace(selected, b"").replace(normal, b"") == b" "*66
+                assert fields[11 * index :].startswith(selected + b" " * 11 + normal)
+            assert fields.replace(selected, b"").replace(normal, b"") == b" " * 66
         assert body.startswith(b"\x1bY5 \x1bK" + f"{col}{active}  ".encode())
         assert b"\x1bY6 \x1bKArrows move" in body
         assert b"\x1bY7 \x1bKReady" in body
@@ -64,44 +102,199 @@ def check_operations(root):
     out = run(root, "/range\n\x02/quit\n")
     assert b"Range A1:A1" in out and out.count(b"Ready") == 2
     # Copy a formula down, then insert through its source range on both axes.
-    out = run(root, "/goto B6\n\x03/down\n\x16/insrow\n/inscol\n"
-                    "/save SHIFT.SLK\n/quit\n", "WEEKLY.SLK")
+    out = run(
+        root,
+        "/goto B6\n\x03/down\n\x16/insrow\n/inscol\n" "/save SHIFT.SLK\n/quit\n",
+        "WEEKLY.SLK",
+    )
     assert b"Copied" in out and b"Pasted" in out
     saved = (root / "shift.slk").read_bytes()
     assert b"C;Y6;X3;EAVERAGE(R2C3:R4C3)" in saved
     assert b"C;Y8;X3;EAVERAGE(R3C3:R5C3)" in saved
     out = run(root, "/quit\n", "SHIFT.SLK")
-    assert b"12.00000" in out and b"14.00000" in out
-    out = run(root, "/goto C1\n=@IF(GT(B2,40),ROUND(12.345,2),1/0)\n"
-                    "/save CALC.SLK\n/quit\n", "BUDGET.SLK")
-    assert b"12.35000" in out
-    assert b"12.35000" in run(root, "/quit\n", "CALC.SLK")
-    out = run(root, "/goto C1\n=LOOKUP(2,A2:A4)\n/goto C2\n=NPV(0,B2:B4)\n"
-                    "/save SERIES.SLK\n/quit\n", "WEEKLY.SLK")
+    assert final_cell(out, 6, 2) == b"12.00000"
+    assert final_cell(out, 8, 2) == b"14.00000"
+    out = run(
+        root,
+        "/goto C1\n=@IF(GT(B2,40),ROUND(12.345,2),1/0)\n" "/save CALC.SLK\n/quit\n",
+        "BUDGET.SLK",
+    )
+    assert final_cell(out, 1, 2) == b"12.35000"
+    assert final_cell(run(root, "/quit\n", "CALC.SLK"), 1, 2) == b"12.35000"
+    out = run(
+        root,
+        "/goto C1\n=LOOKUP(2,A2:A4)\n/goto C2\n=NPV(0,B2:B4)\n"
+        "/save SERIES.SLK\n/quit\n",
+        "WEEKLY.SLK",
+    )
     assert b"#ERROR" not in out
     out = run(root, "/quit\n", "SERIES.SLK")
-    assert b"36.00000" in out
-    assert b"12.00000" in out.split(b"\x1bY! ")[1].split(b"\x1bY")[0]
+    assert final_cell(out, 2, 2) == b"36.00000"
+    assert final_cell(out, 1, 2) == b"12.00000"
     out = run(root, "/goto Z255\n1\n/insrow\n/inscol\n/quit!\n")
     assert out.count(b"Insert would discard an occupied cell") == 2
 
 
-with tempfile.TemporaryDirectory() as folder:
-    root = Path(folder)
-    check_operations(root)
-    check_layout(root)
+def final_cell(output, row, col):
+    """Read a field at a visible position in the final complete grid redraw."""
+    frame = output.rsplit(b"\x1bE", 1)[1]
+    line = frame.split(b"\x1bY" + bytes([32 + row, 32]), 1)[1].split(b"\x1bY", 1)[0]
+    line = re.sub(rb"\x1b[bc].", b"", line)
+    return line[4 + 11 * col : 4 + 11 * (col + 1)].strip()
+
+
+def check_formula_baseline(root):
+    # The inputs occupy F1:F4. F3 contains a label and F4 is blank.
+    # This file uses SYLK addresses. Opening, editing, saving and reopening
+    # exercise both formula translators and the evaluator in the shipped CMD.
+    cases = [
+        ("SUM(R1C6:R4C6)", 8),
+        ("AVERAGE(R1C6:R4C6)", 4),
+        ("MIN(R1C6:R4C6)", 2),
+        ("MAX(R1C6:R4C6)", 6),
+        ("COUNT(R1C6:R4C6)", 2),
+        ("ABS(-4)", 4),
+        ("SQRT(9)", 3),
+        ("SQR(-3)", 9),
+        ("SIN(0)", 0),
+        ("COS(0)", 1),
+        ("ATAN(0)", 0),
+        ("EXP(0)", 1),
+        ("LN(1)", 0),
+        ("LOG(1000)", 3),
+        ("FACT(5)", 120),
+        ("INT(2.9)", 2),
+        ("NOT(0)", 1),
+        ("TAN(0)", 0),
+        ("ASIN(0)", 0),
+        ("ACOS(1)", 0),
+        ("EQ(2,2)", 1),
+        ("GT(4,5)", 0),
+        ("LT(4,5)", 1),
+        ("AND(1,0)", 0),
+        ("OR(0,1)", 1),
+        ("MOD(-7,3)", 2),
+        ("ROUND(123,-1)", 120),
+        ("IF(0,1/0,8)", 8),
+        ("LOOKUP(4,R6C5:R7C5)", 11),
+        ("NPV(1,R1C6:R2C6)", 2.5),
+        ("2+3*4", 14),
+        ("(2+3)*4", 20),
+        ("2^3^2", 512),
+        ("-2^2", -4),
+        ("AVG(1,3)", 2),
+        ("ARCTAN(0)", 0),
+    ]
+    records = [
+        "ID;PSHEET",
+        "C;Y1;X6;K2",
+        "C;Y2;X6;K6",
+        'C;Y3;X6;K"units"',
+        "C;Y6;X5;K3",
+        "C;Y7;X5;K5",
+        "C;Y6;X6;K11",
+        "C;Y7;X6;K17",
+    ]
+    for index, (expr, _) in enumerate(cases):
+        row, col = divmod(index, 4)
+        records.append(f"C;Y{row + 1};X{col + 1};E{expr}")
+    (root / "formulas.slk").write_bytes(("\r\n".join(records + ["E", ""])).encode())
+
+    # F1 changes from 2 to 4, affecting range operations and discounted flows.
+    updated = {
+        "SUM(R1C6:R4C6)": 10,
+        "AVERAGE(R1C6:R4C6)": 5,
+        "MIN(R1C6:R4C6)": 4,
+        "NPV(1,R1C6:R2C6)": 3.5,
+    }
+    for commands, filename, changed in [
+        ("/quit\n", "FORMULAS.SLK", False),
+        ("/goto F1\n4\n/save RESULTS.SLK\n/quit\n", "FORMULAS.SLK", True),
+        ("/quit\n", "RESULTS.SLK", True),
+    ]:
+        out = run(root, commands, filename)
+        for index, (expr, expected) in enumerate(cases):
+            row, col = divmod(index, 4)
+            field = final_cell(out, row + 1, col)
+            if changed:
+                expected = updated.get(expr, expected)
+            assert float(field) == expected, (filename, expr, field, expected)
+
+
+def check_review(root):
+    out = run(
+        root,
+        "=MOD(10,B1)\n/goto B1\n=3\n/goto C1\n=MOD(10,B1)\n"
+        "/goto D1\n=IF(1,7,)\n/goto E1\n=1.234567E30\n/quit!\n",
+    )
+    results = {
+        "dependency order": final_cell(out, 1, 0)
+        == final_cell(out, 1, 2)
+        == b"1.000000",
+        "IF argument syntax": final_cell(out, 1, 3) == b"#ERROR",
+        "numeric field width": final_cell(out, 1, 4).lower().endswith(b"e+30"),
+    }
+    out = run(root, "=1 2\n/save SPACE.SLK\n/quit!\n")
+    results["invalid formula save"] = (
+        b"Cannot save formula in A1" in out and not (root / "space.slk").exists()
+    )
+    square = "+".join(["SQR(2)"] * 10)
+    run(root, f"={square}\n/save SQUARE.SLK\n/quit!\n")
+    results["long SQR round trip"] = (root / "square.slk").exists() and final_cell(
+        run(root, "/quit\n", "SQUARE.SLK"), 1, 0
+    ) == b"40.00000"
+    assert all(results.values()), results
+
+
+def check_conflict(root):
+    path = root / "shared.slk"
+    path.write_bytes(cmd.with_name("budget.slk").read_bytes())
+    changed = path.read_bytes().replace(b"Food", b"Fuel")
+    out = run(
+        root,
+        "/goto B2\n50\n/save\n/save MINE.SLK\n/quit\n",
+        "SHARED.SLK",
+        after_load=lambda: path.write_bytes(changed),
+    )
+    assert b"File changed on disk" in out
+    assert path.read_bytes() == changed
+    saved = run(root, "/save\n/save\n/quit!\n", "MINE.SLK")
+    assert saved.count(b"Saved") == 2 and final_cell(saved, 2, 1) == b"50.00000"
+    assert final_cell(saved, 5, 1) == b"85.00000"
+
+
+def check_files(root):
     output = run(root, "10\n\n5\x1b/\nB2\n/save EDIT.SLK\n/quit\n")
     # Esc cancels the tentative 105. Slash, Enter chooses Go to from the menu.
     assert b"Edit: 10" in output and b"Go to: " in output
     assert b"\x1bY5 \x1bKB2  " in output
     assert b"C;Y1;X1;K10\r\n" in (root / "edit.slk").read_bytes()
     (root / "bad.slk").write_bytes(b"ID;PTEST\r\nC;X1;Y1;K999\r\nBAD\r\n")
-    output = run(root, "10\n/down\n2\n/goto B1\n=A1>A2\n/goto Z255\n'Q;\"A\"\n/save TEST.SLK\n/quit\n")
+    output = run(
+        root,
+        '10\n/down\n2\n/goto B1\n=A1>A2\n/goto Z255\n\'Q;"A"\n/save TEST.SLK\n/quit\n',
+    )
     saved = (root / "test.slk").read_bytes()
     assert b"SUM(R1C1:R2C1)" in saved and b'K"Q;;""A"""' in saved, saved
     output = run(root, "/load BAD.SLK\n/goto B1\n/save COPY.SLK\n/quit\n", "TEST.SLK")
-    assert b"Invalid or unsupported" in output and b"12.00000" in output, output[-2000:]
+    assert (
+        b"Invalid or unsupported" in output and final_cell(output, 1, 1) == b"12.00000"
+    ), output[-2000:]
     assert (root / "copy.slk").read_bytes() == saved
     output = run(root, "=B1\n/goto B1\n=A1\n/quit!\n")
-    assert b"#CYCLE" in output
-print("SHEET: 24-line layout, formula, cycle, last cell, SYLK round trip and failed-load rollback passed")
+    assert final_cell(output, 1, 0) == final_cell(output, 1, 1) == b"#CYCLE"
+
+
+if __name__ == "__main__":
+    checks = [
+        check_review,
+        check_formula_baseline,
+        check_conflict,
+        check_operations,
+        check_layout,
+        check_files,
+    ]
+    for check in checks:
+        with tempfile.TemporaryDirectory() as folder:
+            check(Path(folder))
+        print("PASS", check.__name__, flush=True)

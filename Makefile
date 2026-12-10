@@ -84,3 +84,8 @@ ccpm86test: cpmtest1.img cpmtest2.img cpmtest3.img
 
 .DELETE_ON_ERROR:
 .PHONY: all clean test cpm86test ccpm86test dist $(SUBDIRS)
+
+.PHONY: test-sheet-pce
+test-sheet-pce:
+	$(MAKE) -C sheet
+	python3 tools/test-sheet-pce.py

@@ -44,8 +44,51 @@ Use `IF` with `GT`, `LT` or `EQ` for comparisons, for example `=IF(GT(B2,40),1,0
 
 Sheet reads and writes a single-sheet SYLK subset with numeric values, labels and arithmetic formulas. It translates cell references between A1 and SYLK R1C1 notation. Formatting is omitted. Use CP/M 8.3 filenames. Cells span A1 through Z255 and accept up to 70 characters each. Only occupied cells consume worksheet space.
 
+## Advanced VisiCalc compatibility
+
+The IBM Advanced Version help file (`VAV.HLP`, version `108E/VC2/IBM`) lists
+52 distinct function names. The table counts `PI` once under Math. Sheet
+accepts 24 of those names. Each has a known-answer regression case. Some
+argument forms and result types differ as described below. The reference
+for this comparison is the original help on the [archived IBM disk](https://winworldpc.com/product/visicalc/advanced-ibm).
+
+| Function group | Accepted names in Sheet | Missing IBM spellings |
+| --- | --- | --- |
+| Math | ABS, AVERAGE, COUNT, EXP, INT, LN, MAX, MIN, MOD, ROUND, SQRT, SUM | DOTPROD, ERROR, LOG10, NA, PI |
+| Financial | NPV | FV, IRR, PERIODS, PMT, PV, RATE |
+| Logical | AND, IF, NOT, OR | FALSE, ISERROR, ISNA, TRUE |
+| Trigonometric | ACOS, ASIN, ATAN, COS, SIN, TAN | — |
+| Date and time | — | DAY, HMS, HOUR, MDY, MINUTE, MONTH, SECOND, VMDY, YEAR |
+| Choice and labels | LOOKUP | CHOOSE, LABEL, LCHOOSE, VALUE |
+
+Sheet also has `EQ`, `FACT`, `GT`, `LOG`, `LT` and `SQR`. Its `LOG` takes a
+base-10 logarithm. `AVG` and `ARCTAN` are aliases.
+
+When translating a worksheet from VisiCalc:
+
+- Use `=ROUND(x,0)` for whole-number rounding. Sheet requires the precision.
+  Its `AND` and `OR` each take two arguments. Nest calls for longer lists.
+- Use `=LOOKUP(key,A1:A5)` for the adjacent result column. VisiCalc also
+  accepts an offset to select a different row or column and returns `@NA`
+  for a key below the first entry. Sheet shows `#ERROR` in that case.
+- Use `A1:A5` for a range in a function. VisiCalc uses an ellipsis.
+  In Sheet, `=A1>B1` sums that range. Write `=GT(A1,B1)` for a comparison.
+  VisiCalc accepts all six infix comparisons.
+- Sheet formula results are numeric or errors. A stored text label can be
+  displayed in its own cell. Returning a label from a formula or propagating
+  a distinct missing-value result would require changes to the cell model.
+
+The 80×24 viewport supports navigation and row and column insertion. Advanced
+VisiCalc also offered adjustable column widths, fixed titles, and two windows
+with linked or independent scrolling. Sheet currently uses one fixed-width grid.
+
 ## Building and testing
 
 Run `make` in this directory to build `sheet.cmd` for the CP/M-86 family. The Aztec C build links the repository's `util.lib` and the default math library (`-lm`). The CMD reserves 65,520 bytes of EXTRA memory for cell records. This leaves one paragraph below the 64 KiB segment limit for compatibility with the loader and group-size API.
 
 Run `make test` to exercise the shipped CMD in a disposable emu2 drive. The distribution includes Sheet on `ports5.img`.
+
+
+Sheet checks the file it opened or last saved before replacing it. If that file changed on disk, the current edits stay in memory and can be saved under another name. A formula syntax error or an unsupported file representation identifies the cell that must be corrected before saving.
+
+From the repository root, `make test-sheet-pce` checks the keyboard and VGA display on a disposable CP/M-86 1.1 guest using the repository's boot image and ROMs.

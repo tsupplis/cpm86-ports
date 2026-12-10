@@ -5,14 +5,17 @@
 #include <errno.h>
 #include <unistd.h>
 #include <cpm.h>
+#include "util.h"
 
 /* Use the runtime's 8.3 identity, including its extension truncation. */
-static int fs_same(const char *a, const char *b)
+int fs_same(const char *a, const char *b)
 {
     unsigned char first[36], second[36];
     int user = fcbinit((char *)a, first);
-    return user >= 0 && user == fcbinit((char *)b, second) &&
-           !memcmp(first, second, 12); /* drive, basename, extension */
+    if(user<0 || user!=fcbinit((char *)b,second)) return 0;
+    if(!first[0]) first[0]=1+getcurdrv();
+    if(!second[0]) second[0]=1+getcurdrv();
+    return !memcmp(first,second,12); /* drive, basename, extension */
 }
 
 FILE *fs_create(char *name, size_t namesize, const char *destination)
