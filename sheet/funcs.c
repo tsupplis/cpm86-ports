@@ -2,6 +2,28 @@
 #include "funcs.h"
 
 static const Function functions[] = {
+    {"NA", F_NA, FN_CONSTANT},
+    {"ERROR", F_ERROR, FN_CONSTANT},
+    {"ISNA", F_ISNA, FN_ONE},
+    {"ISERROR", F_ISERROR, FN_ONE},
+    {"MDY", F_MDY, FN_DATE},
+    {"VMDY", F_VMDY, FN_DATE},
+    {"MONTH", F_MONTH, FN_DATE},
+    {"DAY", F_DAY, FN_DATE},
+    {"YEAR", F_YEAR, FN_DATE},
+    {"HMS", F_HMS, FN_DATE},
+    {"HOUR", F_HOUR, FN_DATE},
+    {"MINUTE", F_MINUTE, FN_DATE},
+    {"SECOND", F_SECOND, FN_DATE},
+    {"FV", F_FV, FN_FINANCE},
+    {"PV", F_PV, FN_FINANCE},
+    {"PMT", F_PMT, FN_FINANCE},
+    {"PERIODS", F_PERIODS, FN_FINANCE},
+    {"RATE", F_RATE, FN_FINANCE},
+    {"IRR", F_IRR, FN_SERIES},
+    {"PI", F_PI, FN_CONSTANT},
+    {"TRUE", F_TRUE, FN_CONSTANT},
+    {"FALSE", F_FALSE, FN_CONSTANT},
     {"SUM", F_SUM, FN_LIST},
     {"AVERAGE", F_AVG, FN_LIST},
     {"MIN", F_MIN, FN_LIST},
@@ -25,10 +47,10 @@ static const Function functions[] = {
     {"EQ", F_EQ, FN_TWO},
     {"GT", F_GT, FN_TWO},
     {"LT", F_LT, FN_TWO},
-    {"AND", F_AND, FN_TWO},
-    {"OR", F_OR, FN_TWO},
+    {"AND", F_AND, FN_LIST},
+    {"OR", F_OR, FN_LIST},
     {"MOD", F_MOD, FN_TWO},
-    {"ROUND", F_ROUND, FN_TWO},
+    {"ROUND", F_ROUND, FN_OPTIONAL_TWO},
     {"IF", F_IF, FN_COND},
     {"LOOKUP", F_LOOKUP, FN_SERIES},
     {"NPV", F_NPV, FN_SERIES},
@@ -36,6 +58,8 @@ static const Function functions[] = {
 const Function *function_named(const char *name)
 {
     unsigned i;
+    if (!strcmp(name, "LOG10"))
+        name = "LOG";
     if (!strcmp(name, "AVG"))
         name = "AVERAGE";
     if (!strcmp(name, "ARCTAN"))

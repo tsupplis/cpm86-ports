@@ -1,7 +1,7 @@
 #ifndef FUNCS_H
 #define FUNCS_H
 /* Shared grammar for evaluation and SYLK translation. */
-enum FnForm { FN_ONE, FN_TWO, FN_LIST, FN_COND, FN_SERIES };
+enum FnForm { FN_DATE, FN_FINANCE, FN_CONSTANT, FN_OPTIONAL_TWO, FN_ONE, FN_TWO, FN_LIST, FN_COND, FN_SERIES };
 enum FnId {
     F_SUM,
     F_AVG,
@@ -32,6 +32,10 @@ enum FnId {
     F_ROUND,
     F_IF,
     F_LOOKUP,
+    F_PI, F_TRUE, F_FALSE,
+    F_NA, F_ERROR, F_ISNA, F_ISERROR,
+    F_MDY, F_VMDY, F_MONTH, F_DAY, F_YEAR, F_HMS, F_HOUR, F_MINUTE, F_SECOND,
+    F_FV, F_PV, F_PMT, F_PERIODS, F_RATE, F_IRR,
     F_NPV
 };
 typedef struct {
@@ -39,4 +43,8 @@ typedef struct {
     int id, form;
 } Function;
 const Function *function_named(const char *name);
+/* Calendar and time functions return zero for an out-of-domain argument. */
+int date_value(int id, const double *args, double *value);
+int finance_value(int id, const double *args, double *value);
+int flow_rate(double initial, const double *flows, int count, double *value);
 #endif

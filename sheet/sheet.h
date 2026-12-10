@@ -14,6 +14,7 @@
 #define PENDING 1
 #define INVALID 2
 #define CIRCLE 3
+#define UNAVAILABLE 4
 
 typedef struct {
     int col, kind, state;

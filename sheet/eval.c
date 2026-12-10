@@ -61,19 +61,26 @@ static double reference(Parser *p, int row, int col)
 
 static double expression(Parser *p);
 
+static int range_separator(Parser *p)
+{
+    spaces(p);
+    return formula_range(&p->p);
+}
+
 /* A bare range argument streams occupied numeric cells; expressions
  * contribute a single value. Labels and blanks do not affect averages. */
-static double aggregate(Parser *p, const char *fn)
+static double aggregate(Parser *p, int id)
 {
     const char *start;
     Cell cell;
     unsigned cursor;
     int r, c, r2, c2, count = 0;
+    int nonzero = 0;
     double sum = 0, lo = 0, hi = 0, v;
     do {
         spaces(p);
         start = p->p;
-        if (address(p, &r, &c) && take(p, ':') && address(p, &r2, &c2) && r <= r2 &&
+        if (address(p, &r, &c) && range_separator(p) && address(p, &r2, &c2) && r <= r2 &&
             c <= c2) {
             for (; r <= r2; r++) {
                 cursor = 0;
@@ -87,6 +94,8 @@ static double aggregate(Parser *p, const char *fn)
                         lo = v;
                     if (!count || v > hi)
                         hi = v;
+                    if (v != 0)
+                        ++nonzero;
                     count++;
                     sum += v;
                 }
@@ -98,7 +107,7 @@ static double aggregate(Parser *p, const char *fn)
                 spaces(p);
                 if (*p->p == ',' || *p->p == ')') {
                     cell_get(r, c, &cell);
-                    if (cell.kind == BLANK || cell.kind == LABEL)
+                    if ((cell.kind == BLANK || cell.kind == LABEL) && id != F_AND && id != F_OR)
                         continue;
                 }
             }
@@ -108,19 +117,25 @@ static double aggregate(Parser *p, const char *fn)
                 lo = v;
             if (!count || v > hi)
                 hi = v;
+            if (v != 0)
+                ++nonzero;
             count++;
             sum += v;
         }
     } while (take(p, ','));
     if (!take(p, ')'))
         p->syntax_error = 1;
-    if (!strcmp(fn, "COUNT"))
+    if (id == F_AND)
+        return nonzero == count;
+    if (id == F_OR)
+        return nonzero != 0;
+    if (id == F_COUNT)
         return count;
-    if (!strcmp(fn, "MIN"))
+    if (id == F_MIN)
         return lo;
-    if (!strcmp(fn, "MAX"))
+    if (id == F_MAX)
         return hi;
-    if (!strcmp(fn, "SUM"))
+    if (id == F_SUM)
         return sum;
     if (count)
         return sum / count;
@@ -130,22 +145,39 @@ static double aggregate(Parser *p, const char *fn)
 
 /* VisiCalc LOOKUP scans a sorted row or column and returns the adjacent
  * result for the last key <= target. NPV discounts the first flow once. */
-static double series(Parser *p, double arg, int lookup)
+static double series(Parser *p, double arg, int id)
 {
     Cell cell;
     int r, c, r2, c2, vertical, match_row = -1, match_col = 0;
-    double factor = 1, sum = 0;
-    if (!address(p, &r, &c) || !take(p, ':') || !address(p, &r2, &c2) || !take(p, ')') ||
+    double factor = 1, sum = 0, offset = 1, *flows = NULL;
+    int lookup = id == F_LOOKUP, count = 0;
+    if (!address(p, &r, &c) || !range_separator(p) || !address(p, &r2, &c2) ||
         r > r2 || c > c2 || (r != r2 && c != c2)) {
+        p->syntax_error = 1;
+        return 0;
+    }
+    if (lookup && take(p, ','))
+        offset = expression(p);
+    if (!take(p, ')')) {
         p->syntax_error = 1;
         return 0;
     }
     vertical = (c == c2);
     if (p->status != READY)
         return 0;
-    if ((!lookup && arg <= -1) || (lookup && (vertical ? c + 1 >= COLS : r + 1 >= ROWS))) {
+    if ((id == F_NPV && arg <= -1) ||
+        (lookup && (offset != floor(offset) ||
+                    (vertical ? c + offset < 0 || c + offset >= COLS :
+                                r + offset < 0 || r + offset >= ROWS)))) {
         p->status = INVALID;
         return 0;
+    }
+    if (id == F_IRR) {
+        flows = malloc(sizeof(double) * (vertical ? r2 - r + 1 : c2 - c + 1));
+        if (!flows) {
+            p->status = INVALID;
+            return 0;
+        }
     }
     while (r <= r2 && c <= c2) {
         cell_get(r, c, &cell);
@@ -155,9 +187,11 @@ static double series(Parser *p, double arg, int lookup)
             if (cell.kind != BLANK && cell.kind != LABEL) {
                 if (cell.value > arg)
                     break;
-                match_row = r + !vertical;
-                match_col = c + vertical;
+                match_row = vertical ? r : r + (int)offset;
+                match_col = vertical ? c + (int)offset : c;
             }
+        } else if (flows) {
+            flows[count++] = cell.kind == LABEL ? 0 : cell.value;
         } else {
             factor /= 1 + arg;
             if (cell.kind != LABEL)
@@ -168,11 +202,16 @@ static double series(Parser *p, double arg, int lookup)
         else
             c++;
     }
+    if (flows) {
+        if (p->status == READY && !flow_rate(arg, flows, count, &sum))
+            p->status = INVALID;
+        free(flows);
+    }
     if (lookup) {
         if (match_row >= 0)
             return reference(p, match_row, match_col);
         if (p->status == READY)
-            p->status = INVALID;
+            p->status = UNAVAILABLE;
     }
     return sum;
 }
@@ -221,10 +260,6 @@ static double scalar(Parser *p, int id, double x, double y)
         return x < y;
     if (id == F_EQ)
         return x == y;
-    if (id == F_AND)
-        return x && y;
-    if (id == F_OR)
-        return x || y;
     if (id == F_MOD && y != 0)
         return x - y * floor(x / y);
     if (id == F_ROUND && fabs(y) <= 15 && y == floor(y)) {
@@ -235,22 +270,99 @@ static double scalar(Parser *p, int id, double x, double y)
     return 0;
 }
 
+/* Calendar calls take one to three numeric arguments. The seconds field of
+ * HMS defaults to zero. A pending dependency is resolved on the next pass. */
+static double calendar_call(Parser *p, int id)
+{
+    double args[3], value = 0;
+    int count = 0;
+    do {
+        if (count == 3) {
+            p->syntax_error = 1;
+            return 0;
+        }
+        args[count++] = expression(p);
+    } while (take(p, ','));
+    if (id == F_HMS && count == 2)
+        args[count++] = 0;
+    if (!take(p, ')') || count != (id == F_HMS || id == F_MDY || id == F_VMDY ? 3 : 1))
+        p->syntax_error = 1;
+    else if (p->status == READY && !date_value(id, args, &value))
+        p->status = INVALID;
+    return value;
+}
+
+/* IBM finance calls accept @NA for an omitted cash-flow argument.
+ * Preserve the status of required inputs and of surrounding expressions. */
+static double financial_call(Parser *p, int id)
+{
+    int count = 0, supplied = 0, state = p->status;
+    int required = id == F_RATE || id == F_PERIODS ? 1 : 2;
+    double args[4], value = 0;
+    do {
+        if (count == 4) {
+            p->syntax_error = 1;
+            return 0;
+        }
+        p->status = READY;
+        args[count] = expression(p);
+        if (p->status == UNAVAILABLE && count >= required)
+            args[count] = 0;
+        else {
+            ++supplied;
+            if (state == READY)
+                state = p->status;
+        }
+        ++count;
+    } while (take(p, ','));
+    p->status = state;
+    if (!take(p, ')') || count < 3)
+        p->syntax_error = 1;
+    else if (p->status == READY) {
+        if (count == 3)
+            args[3] = 0;
+        if (supplied < 3 || !finance_value(id, args, &value))
+            p->status = INVALID;
+    }
+    return value;
+}
+
 /* Syntax is checked in every branch. Only the chosen IF branch contributes
  * pending dependencies or arithmetic errors to the result. */
 static double call_function(Parser *p, const Function *fn)
 {
     double x, y = 0, z;
     int condition, yes, no;
+    if (fn->form == FN_FINANCE)
+        return financial_call(p, fn->id);
+    if (fn->form == FN_DATE)
+        return calendar_call(p, fn->id);
+    if (fn->id == F_ISNA || fn->id == F_ISERROR) {
+        int prior = p->status;
+        p->status = READY;
+        expression(p);
+        if (!take(p, ')'))
+            p->syntax_error = 1;
+        condition = p->status;
+        if (condition != PENDING && condition != CIRCLE)
+            p->status = prior;
+        else if (prior != READY)
+            p->status = prior;
+        return condition == (fn->id == F_ISNA ? UNAVAILABLE : INVALID);
+    }
     if (fn->form == FN_LIST)
-        return aggregate(p, fn->name);
+        return aggregate(p, fn->id);
     x = expression(p);
-    if (fn->form != FN_ONE) {
+    if (fn->form == FN_OPTIONAL_TWO) {
+        if (take(p, ','))
+            y = expression(p);
+    } else if (fn->form != FN_ONE) {
         if (!take(p, ',')) {
             p->syntax_error = 1;
             return 0;
         }
         if (fn->form == FN_SERIES)
-            return series(p, x, fn->id == F_LOOKUP);
+            return series(p, x, fn->id);
         if (fn->form == FN_COND) {
             condition = p->status;
             p->status = READY;
@@ -293,7 +405,7 @@ static double atom(Parser *p)
     if (formula_decimal(&p->p, &x))
         return x;
     if (address(p, &row, &col)) {
-        if (!take(p, '>') && !take(p, ':'))
+        if (!take(p, '~') && !range_separator(p))
             return reference(p, row, col);
         if (address(p, &lastrow, &lastcol) && lastrow >= row && lastcol >= col) {
             sum = 0;
@@ -304,10 +416,19 @@ static double atom(Parser *p)
         }
     } else if (isalpha(*p->p) || take(p, '@')) {
         n = 0;
-        while (isalpha(*p->p) && n < 8)
+        while (isalnum(*p->p) && n < 8)
             fn[n++] = toupper(*p->p++);
         fn[n] = 0;
         function = function_named(fn);
+        if (function && function->form == FN_CONSTANT) {
+            if (take(p, '(') && !take(p, ')'))
+                p->syntax_error = 1;
+            if (function->id == F_ERROR)
+                p->status = INVALID;
+            if (function->id == F_NA && p->status == READY)
+                p->status = UNAVAILABLE;
+            return function->id == F_PI ? 3.141592653589793 : function->id == F_TRUE;
+        }
         if (function && take(p, '('))
             return call_function(p, function);
     }
@@ -354,7 +475,7 @@ static double product(Parser *p)
     }
 }
 
-static double expression(Parser *p)
+static double addition(Parser *p)
 {
     double x = product(p);
     for (;;) {
@@ -365,6 +486,30 @@ static double expression(Parser *p)
         else
             return x;
     }
+}
+
+/* Comparisons bind below arithmetic. A second comparison requires parentheses. */
+static double expression(Parser *p)
+{
+    double left = addition(p), right;
+    int op, equal, unequal;
+    spaces(p);
+    op = *p->p;
+    if (op != '<' && op != '>' && op != '=')
+        return left;
+    ++p->p;
+    equal = op != '=' && *p->p == '=';
+    unequal = op == '<' && *p->p == '>';
+    if (equal || unequal)
+        ++p->p;
+    right = addition(p);
+    if (unequal)
+        return left != right;
+    if (op == '=')
+        return left == right;
+    if (op == '<')
+        return equal ? left <= right : left < right;
+    return equal ? left >= right : left > right;
 }
 
 int calc_expr(const char *text, double *value)

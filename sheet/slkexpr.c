@@ -4,6 +4,7 @@
 #include <string.h>
 #include "sheet.h"
 #include "funcs.h"
+#include "formula.h"
 
 static int append(char **out, unsigned *room, const char *text)
 {
@@ -157,23 +158,40 @@ int convert_expr(const char *s, char *out, unsigned room, int exporting, int row
                 s = p;
                 while (exporting && *s == ' ')
                     ++s;
-                if (exporting &&
-                    (*s == '>' || (*s == ':' && (!depth || endings[depth - 1] != RANGE_ARGUMENTS)))) {
-                    ++s;
+                p = s;
+                if (exporting && (*s == '~' || formula_range(&p))) {
+                    int scalar = *s == '~' || !depth || endings[depth - 1] != RANGE_ARGUMENTS;
+                    s = *s == '~' ? s + 1 : p;
                     while (*s == ' ')
                         ++s;
                     if (!ref(&s, last, 1, row, col))
                         return 0;
-                    sprintf(token, "SUM(%s:%s)", first, last);
+                    sprintf(token, scalar ? "SUM(%s:%s)" : "%s:%s", first, last);
                 } else
                     strcpy(token, first);
             } else {
                 n = 0;
-                while (isalpha(*s) && n < 10)
+                while (isalnum(*s) && n < 10)
                     word[n++] = toupper(*s++);
                 word[n] = 0;
                 while (*s == ' ')
                     ++s;
+                function = function_named(word);
+                if (!function)
+                    return 0;
+                if (function->form == FN_CONSTANT) {
+                    if (*s == '(') {
+                        ++s;
+                        while (*s == ' ')
+                            ++s;
+                        if (*s++ != ')')
+                            return 0;
+                    }
+                    if (!append(&out, &room, function->name) ||
+                        (exporting && !append(&out, &room, "()")))
+                        return 0;
+                    continue;
+                }
                 if (*s != '(' || depth >= TEXTLEN)
                     return 0;
                 ++s;
@@ -182,16 +200,16 @@ int convert_expr(const char *s, char *out, unsigned room, int exporting, int row
                     p = s;
                     if (ref(&p, first, 0, row, col) && *p++ == ':' &&
                         ref(&p, last, 0, row, col) && *p == ')') {
-                        sprintf(token, "%s>%s", first, last);
+                        /* Inside a list the sum is one scalar argument.
+                         * Keep the compact spelling for 70-byte legacy formulas. */
+                        sprintf(token, "%s%c%s", first,
+                                depth && endings[depth - 1] == RANGE_ARGUMENTS ? '~' : ':', last);
                         if (!append(&out, &room, token))
                             return 0;
                         s = p + 1;
                         continue;
                     }
                 }
-                function = function_named(word);
-                if (!function)
-                    return 0;
                 square = exporting && function->id == F_SQR;
                 if (square)
                     strcpy(token, "((");
@@ -206,7 +224,7 @@ int convert_expr(const char *s, char *out, unsigned room, int exporting, int row
                     endings[depth++] = PLAIN_GROUP;
             }
         } else {
-            if (!strchr("()+-*/^:,", *s))
+            if (!strchr("()+-*/^:,<>=", *s))
                 return 0;
             token[0] = *s++;
             token[1] = 0;

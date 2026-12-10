@@ -44,7 +44,7 @@ static void draw_cell(int r, int c)
                 sprintf(field, "%.*g", precision--, cell.value);
             } while (strlen(field) > 10 && precision);
         } else
-            strcpy(field, cell.state == CIRCLE ? "#CYCLE" : "#ERROR");
+            strcpy(field, cell.state == CIRCLE ? "#CYCLE" : cell.state == UNAVAILABLE ? "#N/A" : "#ERROR");
     } else
         strcpy(field, cell.text);
     if (cell.kind == LABEL)

@@ -184,6 +184,20 @@ def check_formula_baseline(root):
         ("-2^2", -4),
         ("AVG(1,3)", 2),
         ("ARCTAN(0)", 0),
+        ("2+3>4", 1), ("1>=2", 0), ("2<3", 1), ("2<=2", 1),
+        ("2<>3", 1), ("2=3", 0), ("AND(TRUE(),1,1)", 1),
+        ("OR(FALSE(),0,1)", 1), ("LOG10(100)", 2), ("ROUND(PI())", 3),
+        ("ISNA(NA())", 1), ("ISERROR(ERROR())", 1), ("ISERROR(1/0)", 1),
+        ("LOOKUP(4,R6C5:R7C5,0)", 3), ("ISNA(LOOKUP(2,R6C5:R7C5))", 1),
+        ("ROUND(FV(.1,2,-10,-100),1)", 142), ("PV(0,2,-10,-100)", 120),
+        ("PMT(0,2,100,NA())", -50), ("PERIODS(0,-10,100,0)", 10),
+        ("ROUND(RATE(2,0,-100,121),2)", .1), ("ROUND(IRR(-10,R6C6:R6C6),2)", .1),
+        ("MDY(1,1,1979)", 0), ("YEAR(-1)", 1978), ("MONTH(VMDY(2,29,2000))", 2),
+        ("DAY(MDY(2,29,1900))", 1), ("ISERROR(VMDY(2,29,1900))", 1),
+        ("HMS(11,60)", .5), ("HOUR(-.25)", 18), ("MINUTE(HMS(11,5,19))", 5),
+        ("SECOND(HMS(11,5,19))", 19),
+        ("COUNT(SUM(R1C6:R2C6))", 1),
+
     ]
     records = [
         "ID;PSHEET",
@@ -219,6 +233,18 @@ def check_formula_baseline(root):
             if changed:
                 expected = updated.get(expr, expected)
             assert float(field) == expected, (filename, expr, field, expected)
+
+
+def check_comparisons(root):
+    (root / "legacy.slk").write_bytes(
+        b"ID;PSHEET\r\nC;Y1;X1;K5\r\nC;Y1;X2;K2\r\nC;Y1;X3;ESUM(R1C1:R1C2)\r\nE\r\n"
+    )
+    out = run(root, "/goto D1\n=A1>B1\n/goto E1\n=SUM(A1...B1)\n"
+              "/goto D2\n=@LOG10(100)+A1\n\x03/down\n\x16/save NEW.SLK\n/quit\n", "LEGACY.SLK")
+    for frame in [out, run(root, "/quit\n", "NEW.SLK")]:
+        assert [float(final_cell(frame, 1, c)) for c in (2, 3, 4)] == [7, 1, 7]
+        assert float(final_cell(frame, 2, 3)) == 7
+        assert float(final_cell(frame, 3, 3)) == 2
 
 
 def check_review(root):
@@ -272,7 +298,7 @@ def check_files(root):
     (root / "bad.slk").write_bytes(b"ID;PTEST\r\nC;X1;Y1;K999\r\nBAD\r\n")
     output = run(
         root,
-        '10\n/down\n2\n/goto B1\n=A1>A2\n/goto Z255\n\'Q;"A"\n/save TEST.SLK\n/quit\n',
+        '10\n/down\n2\n/goto B1\n=A1:A2\n/goto Z255\n\'Q;"A"\n/save TEST.SLK\n/quit\n',
     )
     saved = (root / "test.slk").read_bytes()
     assert b"SUM(R1C1:R2C1)" in saved and b'K"Q;;""A"""' in saved, saved
@@ -288,6 +314,7 @@ def check_files(root):
 if __name__ == "__main__":
     checks = [
         check_review,
+        check_comparisons,
         check_formula_baseline,
         check_conflict,
         check_operations,

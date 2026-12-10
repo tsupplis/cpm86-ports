@@ -36,6 +36,17 @@ int formula_decimal(const char **at, double *value)
     return !isinf(*value) && !isnan(*value);
 }
 
+int formula_range(const char **at)
+{
+    if (**at == ':')
+        ++*at;
+    else if (!strncmp(*at, "...", 3))
+        *at += 3;
+    else
+        return 0;
+    return 1;
+}
+
 int formula_address(const char **at, int *row, int *col)
 {
     int r = 0;
@@ -103,6 +114,10 @@ int relocate(const char *text, char *out, int dr, int dc, int fromrow, int fromc
             memcpy(out + used, addr + 1, n - 1);
             used += n - 1;
             continue;
+        } else if (isalpha(*scan)) {
+            /* Digits in function names such as LOG10 are part of the name. */
+            while (isalnum(*scan))
+                scan++;
         } else
             scan++;
         n = scan - start;
