@@ -1,16 +1,13 @@
 """Run SWEEP.CMD in a disposable PCE guest. Inspect copied bytes outside the guest."""
 
 import argparse
-import os
 from pathlib import Path
-import pty
 import re
-import select
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
+from pceguest import Guest
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = {
@@ -20,71 +17,6 @@ PROFILES = {
     "cdos41": ("cdos41.cfg", "cdos-4.1.img"),
     "cdos62": ("cdos62.cfg", "cdos-6.2.img"),
 }
-KEYS = {"?": "+shift slash -shift", " ": "space", ":": "+shift semicolon -shift", ".": "period", "\n": "return"}
-
-
-class Guest:
-    """Advance the monitor in bounded chunks and gate input on guest screen text."""
-
-    def __init__(self, work):
-        self.work = work
-        self.master, self.slave = pty.openpty()
-        self.process = subprocess.Popen(
-            ["pce-ibmpc", "-c", "test.cfg", "-t", "null", "-g", "vga"],
-            cwd=work,
-            stdin=self.slave,
-            stdout=self.slave,
-            stderr=self.slave,
-        )
-
-    def close(self):
-        if self.process.poll() is None:
-            self.process.kill()
-        self.process.wait()
-        os.close(self.master)
-        os.close(self.slave)
-
-    def monitor(self, command=None):
-        # CPU status output also contains lines of dashes. A short PTY
-        # read ending on the first dash can look exactly like the prompt.
-        # Queue a read-only monitor query after each command and wait for
-        # its result. PCE executes both in order, even during startup.
-        request = (command + "\n" if command else "") + "m disk.id\n"
-        os.write(self.master, request.encode())
-        data = bytearray()
-        deadline = time.monotonic() + 15
-        while not re.search(rb"current disk id is [0-9]+\r?\n-\Z", data):
-            wait = deadline - time.monotonic()
-            if wait <= 0 or not select.select([self.master], [], [], wait)[0]:
-                raise RuntimeError(command, data[-300:])
-            data.extend(os.read(self.master, 65536))
-        return bytes(data)
-
-    def eject(self, drive):
-        # PCE holds the writable floppy in memory. Confirm that the monitor
-        # handled this ejection before terminating it and inspecting the image.
-        reply = self.monitor(f"m disk.eject {drive}")
-        if f"ejecting disk {drive}".encode() not in reply or b"***" in reply:
-            raise RuntimeError(f"Failed to eject drive {drive}", reply)
-
-    def screen(self):
-        self.monitor("save screen.bin bin b800:0 fa0")
-        chars = (self.work / "screen.bin").read_bytes()[::2].decode("cp437")
-        return "\n".join(chars[i : i + 80].rstrip() for i in range(0, len(chars), 80))
-
-    def until(self, pattern):
-        for _ in range(90):
-            self.monitor("c 500000")
-            screen = self.screen()
-            if re.search(pattern, screen, re.MULTILINE):
-                return screen
-        raise AssertionError((pattern, screen))
-
-    def type(self, keys):
-        for char in keys:
-            self.monitor("key " + KEYS.get(char, char))
-            self.monitor("c 20000")
-
 
 def run(*args):
     subprocess.run(args, cwd=ROOT, check=True, timeout=30, stdout=subprocess.DEVNULL)

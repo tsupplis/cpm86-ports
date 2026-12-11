@@ -51,7 +51,8 @@ void board_frame(int rows, int cols, int level, int packets)
     gfx_text(13, 24, "On", 15);
     gfx_text(20, 24, "M", 15);
     gfx_text(29, 24, "P", 15);
-    gfx_text(39, 24, "?", 15);
+    /* BIOS teletype scrolls when the bottom-right cell is written. */
+    gfx_text(38, 24, "?", 15);
     old_saved = old_moves = old_pushes = -1;
 }
 

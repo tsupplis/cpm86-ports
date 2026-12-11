@@ -2,7 +2,10 @@
  * Stamp silhouettes survive the reduction to four CGA colors. */
 #include <stdio.h>
 #include "gfx.h"
+#include "util.h"
 #include "fdvideo.h"
+
+extern int fdadapt(int bios);
 
 #define WELL_X 40
 #define WELL_Y 40
@@ -43,10 +46,16 @@ void video_cell(int x, int y, int value)
 int video_open(int cga)
 {
     int x, y;
-    if (!cga && gfx_mode(MODE_VGA_320X200) != 0)
-        cga = 1;
+    int version = osver();
+    int bios = version == 0x22 || version >= 0x60 ||
+               (version == 0x41 && !(ostype() & OSTYPE_MULTIUSER));
+    int adapter = fdadapt(bios);
+
+    if (!cga)
+        cga = (bios && adapter != MODE_VGA_320X200) ||
+              gfx_mode(MODE_VGA_320X200) != 0;
     if (cga) {
-        if (gfx_mode(MODE_CGA_320X200) != 0)
+        if (!adapter || gfx_mode(MODE_CGA_320X200) != 0)
             return 0;
         gfx_palette(0x10);
         gfx_palette(CGA_PALETTE_CMW);

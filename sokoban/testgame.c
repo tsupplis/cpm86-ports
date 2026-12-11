@@ -29,6 +29,27 @@ int main(int argc, char **argv)
     sk_resource resource;
 
     need(argc >= 2, "test mode");
+    if (!stricmp(argv[1], "edges")) {
+        /* Poison the unused tail of the short row with apparent floor. */
+        memset(map, ' ', sizeof(map));
+        strcpy(map[0], " @$.");
+        strcpy(map[1], " ");
+        rows = 2; cols = 4;
+        ppos.x = 1; ppos.y = 0;
+        need(!testmove('j'), "bottom edge blocks movement");
+        ppos.x = 0; ppos.y = 2;
+        need(!testmove('j'), "floor beyond a short row is inaccessible");
+        ppos.y = 1;
+        packets = 1; savepack = 0;
+        need(!testmove('k') && !testmove('j'), "top and short row block movement");
+        keys = "hhujq";  /* walk to column zero, block, undo, try short row */
+        need(play() == E_ENDGAME && ppos.y == 1 && moves == 0, "edge walk and undo");
+        strcpy(map[0], "@$");
+        ppos.y = 0;
+        need(!testmove('l'), "box cannot leave a short row");
+        puts("EDGES PASS");
+        return 0;
+    }
     if (!stricmp(argv[1], "missing")) {
         need(!sk_resource_open(&resource, SK_LEVELS), "invalid group rejected");
         need(!sk_resource_open(&resource, SK_HELP), "invalid help rejected");

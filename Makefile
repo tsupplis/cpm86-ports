@@ -17,7 +17,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du sheet sweep sprolog,$(SUBDIRS))
+TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog,$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
@@ -94,3 +94,10 @@ test-sheet-pce:
 test-sweep-pce:
 	$(MAKE) -C sweep
 	python3 tools/test-sweep-pce.py all
+
+.PHONY: test-games-pce
+test-games-pce:
+	$(MAKE) -C sokoban
+	$(MAKE) -C foundry
+	$(MAKE) -C blackjak blackjak.cmd
+	python3 tools/test-games-pce.py

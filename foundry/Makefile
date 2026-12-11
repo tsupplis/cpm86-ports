@@ -7,13 +7,13 @@ CFLAGS = -target=cpm86 -squeeze
 
 all: foundry.cmd
 
-foundry.cmd: fdplay.o fdvideo.o foundry.o fdtick.o util.lib
+foundry.cmd: fdplay.o fdvideo.o fdadapt.o foundry.o fdtick.o util.lib
 	$(CC) -target=cpm86 -o $@ $^
 
 fdplay.o: fdplay.c foundry.h fdvideo.h conio.h
 	$(CC) $(CFLAGS) -I. -c -o $@ $<
 
-fdvideo.o: fdvideo.c fdvideo.h foundry.h gfx.h
+fdvideo.o: fdvideo.c fdvideo.h foundry.h gfx.h util.h
 	$(CC) $(CFLAGS) -I. -c -o $@ $<
 
 foundry.o: foundry.h
@@ -36,7 +36,7 @@ test: foundry.cmd
 	python3 fdtest.py "$(EMU2)"
 
 clean:
-	rm -f foundry.cmd fdplay.o fdvideo.o foundry.o fdtick.o tetris.cmd tetris.h86 tetris.lst tetris.sym
+	rm -f foundry.cmd fdplay.o fdvideo.o fdadapt.o foundry.o fdtick.o tetris.cmd tetris.h86 tetris.lst tetris.sym
 
 .DELETE_ON_ERROR:
 .PHONY: all test clean

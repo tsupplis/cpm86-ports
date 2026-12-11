@@ -531,9 +531,10 @@ int play()
                     last_p1.x = tpos1.x;
                     last_p1.y = tpos1.y;
                     ltp1c = map[tpos1.x][tpos1.y];
-                    last_p2.x = tpos2.x;
-                    last_p2.y = tpos2.y;
-                    ltp2c = map[tpos2.x][tpos2.y];
+                    if (action != MOVE && action != STOREMOVE) {
+                        last_p2 = tpos2;
+                        ltp2c = map[tpos2.x][tpos2.y];
+                    }
                     domove(lastaction);
                     undolock = 0;
                 }
@@ -552,6 +553,16 @@ int play()
         }
     }
     return (ret);
+}
+
+/* Short rows end at their terminator; bytes beyond it may be left over
+ * from a previous level. Treat every position outside the row as a wall. */
+static char cell_at(pos_t *pos)
+{
+    if (pos->x < 0 || pos->x >= rows || pos->y < 0 ||
+        pos->y >= (int)strlen(map[pos->x]))
+        return wall.obj_intern;
+    return map[pos->x][pos->y];
 }
 
 int testmove(int action)
@@ -575,14 +586,15 @@ int testmove(int action)
         tpos2.y = (action == 'h') ? ppos.y - 2 : ppos.y + 2;
         tpos1.x = tpos2.x = ppos.x;
     }
-    tc = map[tpos1.x][tpos1.y];
+    tc = cell_at(&tpos1);
     if ((tc == packet.obj_intern) || (tc == save.obj_intern))
     {
         if (!stop_at_object)
         {
-            if (map[tpos2.x][tpos2.y] == ground.obj_intern)
+            char dest = cell_at(&tpos2);
+            if (dest == ground.obj_intern)
                 ret = (tc == save.obj_intern) ? UNSAVE : PUSH;
-            else if (map[tpos2.x][tpos2.y] == store.obj_intern)
+            else if (dest == store.obj_intern)
                 ret = (tc == save.obj_intern) ? STOREPUSH : SAVE;
             else
                 ret = 0;
@@ -651,7 +663,8 @@ void domove(int moveaction)
     update_counts();
     mapchar(map[ppos.x][ppos.y], ppos.x, ppos.y);
     mapchar(map[tpos1.x][tpos1.y], tpos1.x, tpos1.y);
-    mapchar(map[tpos2.x][tpos2.y], tpos2.x, tpos2.y);
+    if (moveaction != MOVE && moveaction != STOREMOVE)
+        mapchar(map[tpos2.x][tpos2.y], tpos2.x, tpos2.y);
     if (!graphics) gotoxy(0, MAX_ROWS + 1);
     refresh();
     ppos.x = tpos1.x;
@@ -663,7 +676,8 @@ void undomove()
 
     map[lastppos.x][lastppos.y] = lppc;
     map[last_p1.x][last_p1.y] = ltp1c;
-    map[last_p2.x][last_p2.y] = ltp2c;
+    if (lastaction != MOVE && lastaction != STOREMOVE)
+        map[last_p2.x][last_p2.y] = ltp2c;
     ppos.x = lastppos.x;
     ppos.y = lastppos.y;
     switch (lastaction)
@@ -696,7 +710,8 @@ void undomove()
     update_counts();
     mapchar(map[ppos.x][ppos.y], ppos.x, ppos.y);
     mapchar(map[last_p1.x][last_p1.y], last_p1.x, last_p1.y);
-    mapchar(map[last_p2.x][last_p2.y], last_p2.x, last_p2.y);
+    if (lastaction != MOVE && lastaction != STOREMOVE)
+        mapchar(map[last_p2.x][last_p2.y], last_p2.x, last_p2.y);
     if (!graphics) gotoxy(0, MAX_ROWS + 1);
     refresh();
 }

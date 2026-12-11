@@ -90,6 +90,7 @@ with tempfile.TemporaryDirectory(prefix='sokoban-resources-') as folder:
                          *player, digest(chunk)))))
     assert re.findall(r'LEVEL (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)', output) == expected
 
+    assert 'EDGES PASS' in run(['emu2', str(build/'tgame.cmd'), 'edges'], wd)
     for mode in ('help', 'undo', 'quit', 'escape'):
         output = run(['emu2', str(build/'tgame.cmd'), mode], wd)
         assert 'GAME PASS' in output and 'Movement:' in output, output
