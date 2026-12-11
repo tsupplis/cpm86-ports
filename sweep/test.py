@@ -1,14 +1,22 @@
 """Exercise the shipped Sweep CMD against disposable emu2 drives."""
 
+import fcntl
 import os
 from pathlib import Path
 import pty
 import subprocess
 import tempfile
+import termios
 import tty
 import time
 
 CMD = Path(__file__).with_name("sweep.cmd").resolve()
+
+
+def attach_console():
+    # emu2 opens /dev/tty for keyboard input.
+    os.setsid()
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
 
 def session(root, commands, pattern="*.DAT", during_copy=None):
@@ -24,11 +32,16 @@ def session(root, commands, pattern="*.DAT", during_copy=None):
     master, slave = pty.openpty()
     try:
         tty.setraw(slave)
+        # A CP/M keyboard poll must return immediately on an idle terminal.
+        attrs = termios.tcgetattr(slave)
+        attrs[6][termios.VMIN] = 0
+        termios.tcsetattr(slave, termios.TCSANOW, attrs)
         with subprocess.Popen(
             ["emu2", "-s", str(keys), str(CMD), pattern],
             cwd=root / "a",
             env=env,
             stdin=slave,
+            preexec_fn=attach_console,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         ) as proc:
