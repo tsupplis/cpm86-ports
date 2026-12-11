@@ -1,8 +1,8 @@
-#include <string.h>
-#include <ctype.h>
 /*
  * diff - driver and subroutines (CP/M-86 port)
  */
+#include <string.h>
+#include <ctype.h>
 #include "diff.h"
 
 /* --- global variable definitions (declared extern in diff.h) --- */

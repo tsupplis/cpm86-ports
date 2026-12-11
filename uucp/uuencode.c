@@ -1,5 +1,3 @@
-#include <string.h>
-#include <ctype.h>
 /*
  * uuencode [infile] remotefile
  *
@@ -12,6 +10,8 @@
  *   - added -o outfile (freopen stdout) for use without pipes
  *   - added -p (BDOS pause) like grep/sed
  */
+#include <string.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -99,7 +99,6 @@ int argc;
 char **argv;
 {
 	char *output_name = NULL;
-	int operand;
 	FILE *in;
 	int optc;
 
@@ -127,9 +126,11 @@ char **argv;
 		}
 	}
 
+	if (argc != 1 && argc != 2)
+		usage();
 	if (output_name) {
-		for (operand = 0; operand < argc - 1; ++operand)
-			check_output(output_name, argv[operand]);
+		if (argc == 2)
+			check_output(output_name, argv[0]);
 		if (!freopen(output_name, "w", stdout)) {
 			fprintf(stderr, "uuencode: cannot open output file: %s\n", output_name);
 			exit(2);
@@ -145,9 +146,6 @@ char **argv;
 	} else
 		in = stdin;
 
-	if (argc != 1) {
-		usage();
-	}
 
 	/* mode hardcoded: no stat() on CP/M-86 */
 	printf("begin 644 %s\n", argv[0]);

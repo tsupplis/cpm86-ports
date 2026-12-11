@@ -629,7 +629,6 @@ union reptr	*ipc;
 			if(aptr > abuf)
 				arout();
 			if((execp = gline(linebuf, finp)) == badp) {
-				/* End of the complete input stream. */
 				delflag = 1;
 				break;
 			}
@@ -641,7 +640,6 @@ union reptr	*ipc;
 				arout();
 			*spend++ = '\n';
 			if((execp = gline(spend, finp)) == badp) {
-				/* End of the complete input stream. */
 				delflag = 1;
 				break;
 			}

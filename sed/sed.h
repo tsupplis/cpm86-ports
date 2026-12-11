@@ -143,7 +143,6 @@ extern	char	**eargv;
 extern	char	bittab[];
 extern	union reptr	**cmpend[DEPTH];
 extern	int	depth;
-extern	union reptr	*pending;
 extern	char	*badp;
 extern	char	bad;
 extern	char	compfl;

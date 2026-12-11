@@ -33,6 +33,11 @@ def check_tool(tool):
                                   capture_output=True, timeout=10)
             if suffix == '2.com':
                 assert proc.returncode == status, (tool, suffix, args, proc.returncode, proc.stdout, proc.stderr)
+            if expected is None:
+                # Invalid options must leave the requested destination untouched.
+                assert not (wd/'OUT.TXT').exists()
+                checks += 1
+                return
             raw = (wd/'OUT.TXT').read_bytes()
             if suffix == '.cmd':
                 payload, marker, padding = raw.partition(b'\x1a')
@@ -79,7 +84,17 @@ def check_tool(tool):
                 run(suffix,['-f','SCRIPT.TXT','-o','OUT.TXT','IN.TXT'],{'SCRIPT.TXT':script,'IN.TXT':b'a\r\na'},b'b\r\nb\r\n')
             run(suffix,['-n','-o','OUT.TXT','$P','IN.TXT'],{'IN.TXT':b'a\r\nb'},b'b\r\n')
             run(suffix,['-o','OUT.TXT','P','IN.TXT','NEW.TXT'],{'IN.TXT':b'a\x1aignored\n','NEW.TXT':b'b\n'},b'a\r\na\r\nb\r\nb\r\n')
+        if tool == 'uniq':
+            run(suffix, ['-c', '-o', 'OUT.TXT', 'IN.TXT'],
+                {'IN.TXT': b'a\n' * 32768}, b'32768 a\r\n')
+            run(suffix, ['-u', '-o', 'OUT.TXT', 'IN.TXT'],
+                {'IN.TXT': b'a\n' * 65537}, b'')
+        if tool == 'sed':
+            run(suffix, ['-n', '-o', 'OUT.TXT', '$P', 'IN.TXT', 'EMPTY.TXT'],
+                {'IN.TXT': b'first\nlast\n', 'EMPTY.TXT': b''}, b'last\r\n')
         if tool == 'grep':
+            run(suffix, ['-c', '-o', 'OUT.TXT', '^', 'IN.TXT'],
+                {'IN.TXT': b'x' * 1023 + b'\n'}, b'1\r\n')
             run(suffix,['-h','-o','OUT.TXT','.','IN.TXT','NEW.TXT'],{'IN.TXT':b'a\x1aignored\n','NEW.TXT':b'b'},b'a\r\nb\r\n')
 
     if tool == 'diff':
@@ -93,7 +108,7 @@ def check_tool(tool):
                 run(suffix,[*flags,'-o','OUT.TXT','IN.TXT','NEW.TXT'],
                     {'IN.TXT':b'a\r\nx','NEW.TXT':b'a\ny'},
                     b'a\r\n#ifndef NAME\r\nx\r\n#else NAME\r\ny\r\n#endif NAME\r\n',1)
-            run(suffix,['-o','OUT.TXT','-D'],{},b'',2)
+            run(suffix,['-o','OUT.TXT','-D'],{},None,2)
 
     if tool == 'sed':
         for suffix in ('.cmd', '.com', '2.com'):
@@ -102,7 +117,7 @@ def check_tool(tool):
             run(suffix,['-f','SCRIPT.TXT','-o','OUT.TXT','IN.TXT'],
                 {'SCRIPT.TXT':b'r EXTRA.TXT\r\n','IN.TXT':b'a\r\n','EXTRA.TXT':b'b\r\nc\x1aignored'},b'a\r\nb\r\nc')
             for flag in ('-f','-e'):
-                run(suffix,['-o','OUT.TXT',flag],{},b'',2)
+                run(suffix,['-o','OUT.TXT',flag],{},None,2)
 
     # Read until the prompt, then stop the emulator: no synthetic key is assumed.
     # This checks physical newline counts, including less common output modes.

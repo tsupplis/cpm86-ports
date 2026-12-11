@@ -1,11 +1,11 @@
-#include <string.h>
-#include <ctype.h>
 /*% cc -O -K -dos % -o crc.exe
 */
 
 /*
  *  Crc - 32 BIT ANSI X3.66 CRC checksum files
  */
+#include <string.h>
+#include <ctype.h>
 #include <stdio.h>
 #define OK 0
 #define ERROR (-1)

@@ -54,32 +54,28 @@ Updates VarNames, Nvars.
 /* A null list is either clean EOF before a clause or a parser failure. */
 node_ptr_t read_list_status(int status, int *at_eof)
 {
-void ini_parse();
-node_ptr_t nodeptr, get_node(), parse();
+	void ini_parse();
+	node_ptr_t nodeptr, get_node(), parse();
 
-ini_parse();
-Last_token = scan();
-*at_eof = Last_token == EOF;
-if(*at_eof)
-   return NULL;
-nodeptr = get_node(status);
-if(parse(TRUE, status, nodeptr) == NULL)
-   return NULL;
-
-if(NODEPTR_TYPE(nodeptr) != PAIR)
-   {
-   errmsg(NONLISTARG);
-   return(NULL);
-   }
-
-
-return(nodeptr);
+	ini_parse();
+	Last_token = scan();
+	*at_eof = Last_token == EOF;
+	if (*at_eof)
+		return NULL;
+	nodeptr = get_node(status);
+	if (parse(TRUE, status, nodeptr) == NULL)
+		return NULL;
+	if (NODEPTR_TYPE(nodeptr) != PAIR) {
+		errmsg(NONLISTARG);
+		return NULL;
+	}
+	return nodeptr;
 }
 
 node_ptr_t read_list(int status)
 {
-int at_eof;
-return read_list_status(status, &at_eof);
+	int at_eof;
+	return read_list_status(status, &at_eof);
 }
 
 /****************************************************************************

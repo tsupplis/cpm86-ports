@@ -67,6 +67,20 @@ else
 	blame "uudecode.cmd creates file named in begin line" "testfile missing or wrong"
 fi
 
+for binary in uudecode.cmd uudecode.com; do
+	for body in 'M' '#86)C'; do
+		# The first transfer lacks encoded bytes. The second lacks its end line.
+		printf 'begin 644 out.bin\n%s\n' "$body" > enc.txt
+		cp in.bin out.bin
+		timeout $TIMEOUT emu2 "$binary" enc.txt > out.tmp 2>&1 < /dev/null
+		if grep -q 'uudecode:' out.tmp && cmp -s in.bin out.bin; then
+			pass "$binary preserves the destination on malformed input ($body)"
+		else
+			blame "$binary rejects malformed input ($body)" "missing error or destination changed"
+		fi
+	done
+done
+
 echo
 if [ $fail -eq 0 ]; then
 	echo "all tests passed"

@@ -1,0 +1,11 @@
+Hello World
+hello world
+HELLO WORLD
+100% sure
+foo%bar
+alpha beta
+AAA-bbb
+AAA_BBB1C
+AAA_BBB1c
+AA;bb
+UPPERONLY

@@ -108,3 +108,18 @@ with tempfile.TemporaryDirectory() as work:
     assert result.stdout.count(b"Cannot reverse step just here") == retries
     assert b"TRACE RESUMED" in result.stdout
     print("PASS tracer help, rejected reverse steps and resumed execution")
+
+# A failed consult must leave the existing predicate intact. Its valid
+# prefix must never become visible, even after returning to the query loop.
+with tempfile.TemporaryDirectory() as work:
+    folder = Path(work)
+    (folder / "sprolog.ini").write_bytes((ROOT / "sprolog.ini").read_bytes())
+    (folder / "bad.spr").write_text("(trial staged)\n(unfinished item\n")
+    (folder / "query.ini").write_text(
+        '((assertz (trial original))(not (consult "bad.spr"))'
+        '(trial original)(not (trial staged))(writes "left/*middle*/right")(quit))\n'
+    )
+    result = subprocess.run(["emu2", str(ROOT / "sprolog.cmd")], cwd=folder,
+                            input=b"(quit)\n", capture_output=True, timeout=10, check=True)
+    assert b"Parse error" in result.stdout and b"left/*middle*/right" in result.stdout, result.stdout
+    print("PASS failed consult preserves clauses and quoted comment delimiters")

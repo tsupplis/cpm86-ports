@@ -27,8 +27,8 @@ HB_MASS_DONE:
 ; set-up fcb's and buffer area and check for correct keyboard inputs.
 ; provides automatic 'crc' file copy verification.
 MCOPY:	XOR	AL,AL			;zero flag to..
-	MOV Byte Ptr CPSTAGED,0
-        MOV	Byte Ptr MFLAG,AL	;..mass copy.
+	MOV	Byte Ptr CPSTAGED,0
+	MOV	Byte Ptr MFLAG,AL	;..mass copy.
 COPY:	MOV	BX,0			;initialize storage for..
 	MOV	Word Ptr CRCVAL,BX	;..'crc' working value.
 	CALL	RINGFCB			;move from 'ring' to 's$fcb'
@@ -42,7 +42,7 @@ COPY:	MOV	BX,0			;initialize storage for..
 	CALL	MOVE			;..copy across.
 	MOV	DX,(Offset S@FCB)	;open file..
 	MOV	CL,OPEN			;..for reading.
-	CALL CPOPEN
+	CALL	CPOPEN
 	INC	AL			; 0ffh --> 00h if bad open
 	JNZ	COPY2			;if okay, skip error message.
 	CALL	ILPRT
@@ -81,9 +81,9 @@ COPY3M:	MOV	AL,Byte Ptr .FCB	;put requested drive into..
 	INT	224
 	INC	AL			;if not found, 0ffh --> 00h.  then..
 	JZ	COPY5			;go to 'make' function for new file.
-	CMP Byte Ptr MFLAG,0
-	JZ COPY4M
-	CALL ILPRT
+	CMP	Byte Ptr MFLAG,0
+	JZ	COPY4M
+	CALL	ILPRT
 	DB	CR,LF
 	DB	' ---> Copy exists, erase? (y/n):'
 	DB	' '
@@ -95,9 +95,9 @@ COPY3M:	MOV	AL,Byte Ptr .FCB	;put requested drive into..
 	CALL	SET@USR			;..current user area.
 	JMP	FORWARD			;if re-copy not wanted, to next position.
 COPY4M:
-        CALL CPSTAGE
-        JNZ COPY5
-        JMP CPBUSY
+	CALL	CPSTAGE
+	JNZ	COPY5
+	JMP	CPBUSY
 COPY5:	MOV	DX,(Offset D@FCB)	;create new file and open for writing
 	MOV	CL,MAKE			;make function
 	INT	224
@@ -146,7 +146,7 @@ COPY7:	MOV	BX,Word Ptr BUF@PT	;set dma address to buffer pointer
 	JZ	COPY8			;yes, end-of-file, set 'eof' flag.
 	CALL	ILPRT
 	DB	CR,LF,'Source Read Error',BELL,0
-	JMP CPABORT
+	JMP	CPABORT
 S@RD@OK:MOV	BX,Word Ptr BUF@PT
 	MOV	CH,128
 COPY7A:	MOV	AL,M			;get character and..
@@ -215,10 +215,10 @@ L_39:
 	MOV	CL,CLOSE
 	INT	224
 	INC	AL			;if no-close-error then..
-	JZ CPCLOSEERR
-        CALL CPSETLEN
-        JNZ CRC@CMP
-        JMP CPLENERR
+	JZ	CPCLOSEERR
+	CALL	CPSETLEN
+	JNZ	CRC@CMP
+	JMP	CPLENERR
 CPCLOSEERR:
 	CALL	ILPRT
 	DB	CR,LF,'Copy Close Error',BELL,0
@@ -251,7 +251,7 @@ CRCWF1:	MOV	DX,(Offset D@FCB)
 	JZ	FINCRC			;yes, finish up and make 'crc' comparison.
 	CALL	ILPRT
 	DB	CR,LF,'Copy Read Error',BELL,0
-	JMP CPABORT
+	JMP	CPABORT
 D@RD@OK:MOV	BX,TBUF
 	MOV	CH,128
 CRCWF2:	MOV	AL,M			;get character to..
@@ -283,23 +283,23 @@ UPDCRC:	PUSH	CX			;update 'crc'..
 	RET
 ; verfiy read source and destination file
 FINCRC:
-        MOV	BX,Word Ptr CRCVAL	;put written-file 'crc' into..
+	MOV	BX,Word Ptr CRCVAL	;put written-file 'crc' into..
 	XCHG	BX,DX			;..de-pair.
 	MOV	BX,Word Ptr CRCVAL2	;put read-file 'crc' and..
 	CALL	CMPDEHL			;..compare 'de/hl' for equality.
 	JNZ	BADCRC			;if not zero, show copy-error message.
-	MOV DX,Offset D@FCB
-        MOV CL,16
-        INT 224
-        CMP AL,0FFH
-        JE CPVERIFYERR
-        CALL CPINSTALL
-        JNC CPCOMMITTED
-        JMP CPABORT
+	MOV	DX,Offset D@FCB
+	MOV	CL,16
+	INT	224
+	CMP	AL,0FFH
+	JE	CPVERIFYERR
+	CALL	CPINSTALL
+	JNC	CPCOMMITTED
+	JMP	CPABORT
 CPCOMMITTED:
-        MOV AL,Byte Ptr C@U@A
-        CALL SET@USR
-        CALL	ILPRT			;if zero, show 'verified' message.
+	MOV	AL,Byte Ptr C@U@A
+	CALL	SET@USR
+	CALL	ILPRT			;if zero, show 'verified' message.
 	DB	CR,' ---> File copy certified       ',0
 	MOV	AL,Byte Ptr MFLAG	;if not mass-copy mode, return..
 	OR	AL,AL			;..to next 'ring' position.
@@ -313,7 +313,7 @@ L_41:
 CPVERIFYERR:
 BADCRC:	CALL	ILPRT
 	DB	CR,LF,'++ FILE CRC ERROR ++',BELL,0
-	JMP CPABORT			;move to next 'ring' position
+	JMP	CPABORT			;move to next 'ring' position
 ; initialize tables for fast crc calculations
 INITCRC:MOV	BX,(Offset CRCTBL)
 	MOV	CL,0			;table index
@@ -346,170 +346,175 @@ LSKIP:	DEC	CH
 	INC	CL			;next index
 	JNZ	GLOOP
 	RET
-
-
+;
 ; A replacement is copied under a reserved scratch name. Never erase an
 ; existing scratch file: it may be a previous interrupted transaction.
 CPSTAGE:
-        MOV AL,Byte Ptr D@FCB
-        MOV Byte Ptr CPRFCB,AL
-        MOV BX,Offset CPBACK
-        CALL CPLOOK
-        JNZ CPINUSE
-        MOV BX,Offset CPTEMP
-        CALL CPLOOK
-        JNZ CPINUSE
-        MOV BX,Offset CPTEMP
-        MOV DX,Offset D@FCB+1
-        MOV CH,11
-        CALL MOVE
-        MOV Byte Ptr CPSTAGED,1
-        OR AL,1
-        RET
+	MOV	AL,Byte Ptr D@FCB
+	MOV	Byte Ptr CPRFCB,AL
+	MOV	BX,Offset CPBACK
+	CALL	CPLOOK
+	JNZ	CPINUSE
+	MOV	BX,Offset CPTEMP
+	CALL	CPLOOK
+	JNZ	CPINUSE
+	MOV	BX,Offset CPTEMP
+	MOV	DX,Offset D@FCB+1
+	MOV	CH,11
+	CALL	MOVE
+	MOV	Byte Ptr CPSTAGED,1
+	OR	AL,1
+	RET
 CPINUSE:
-        XOR AL,AL
-        RET
+	XOR	AL,AL
+	RET
+;
 CPLOOK:
-        MOV DX,Offset CPRFCB+1
-        MOV CH,11
-        CALL MOVE
-        MOV Byte Ptr CPRFCB+12,0
-        MOV DX,Offset CPRFCB
-        MOV CL,17
-        INT 224
-        INC AL
-        RET
+	MOV	DX,Offset CPRFCB+1
+	MOV	CH,11
+	CALL	MOVE
+	MOV	Byte Ptr CPRFCB+12,0
+	MOV	DX,Offset CPRFCB
+	MOV	CL,17
+	INT	224
+	INC	AL
+	RET
 CPBUSY:
-        CALL ILPRT
-        DB 'Copy temporary or backup name in use',0
-        JMP CPRETURN
+	CALL	ILPRT
+	DB	'Copy temporary or backup name in use',0
+	JMP	CPRETURN
+;
 ; Rename BX to SI on the destination drive in the selected user area.
 CPREN:
-        PUSH SI
-        MOV DX,Offset CPRFCB+1
-        MOV CH,11
-        CALL MOVE
-        POP BX
-        MOV DX,Offset CPRFCB+17
-        MOV CH,11
-        CALL MOVE
-        MOV AL,Byte Ptr D@FCB
-        MOV Byte Ptr CPRFCB,AL
-        MOV Byte Ptr CPRFCB+16,AL
-        MOV DX,Offset CPRFCB
-        MOV CL,23
-        INT 224
-        INC AL
-        RET
+	PUSH	SI
+	MOV	DX,Offset CPRFCB+1
+	MOV	CH,11
+	CALL	MOVE
+	POP	BX
+	MOV	DX,Offset CPRFCB+17
+	MOV	CH,11
+	CALL	MOVE
+	MOV	AL,Byte Ptr D@FCB
+	MOV	Byte Ptr CPRFCB,AL
+	MOV	Byte Ptr CPRFCB+16,AL
+	MOV	DX,Offset CPRFCB
+	MOV	CL,23
+	INT	224
+	INC	AL
+	RET
+;
 CPINSTALL:
-        CMP Byte Ptr CPSTAGED,0
-        JNE CPREPLACE
-        CLC
-        RET
+	CMP	Byte Ptr CPSTAGED,0
+	JNE	CPREPLACE
+	CLC
+	RET
 CPREPLACE:
-        MOV BX,Offset S@FCB+1
-        MOV SI,Offset CPBACK
-        CALL CPREN
-        JNZ CPOLDOK
-        JMP CPFAIL
+	MOV	BX,Offset S@FCB+1
+	MOV	SI,Offset CPBACK
+	CALL	CPREN
+	JNZ	CPOLDOK
+	JMP	CPFAIL
 CPOLDOK:
-        MOV BX,Offset CPTEMP
-        MOV SI,Offset S@FCB+1
-        CALL CPREN
-        JNZ CPINSTALLED
-        MOV BX,Offset CPBACK
-        MOV SI,Offset S@FCB+1
-        CALL CPREN
-        JNZ CPFAIL
-        CALL ILPRT
-        DB 'Original retained as CPYOLD.BAK',0
-        JMP CPFAIL
+	MOV	BX,Offset CPTEMP
+	MOV	SI,Offset S@FCB+1
+	CALL	CPREN
+	JNZ	CPINSTALLED
+	MOV	BX,Offset CPBACK
+	MOV	SI,Offset S@FCB+1
+	CALL	CPREN
+	JNZ	CPFAIL
+	CALL	ILPRT
+	DB	'Original retained as CPYOLD.BAK',0
+	JMP	CPFAIL
 CPINSTALLED:
-        MOV BX,Offset CPBACK
-        MOV DX,Offset CPRFCB+1
-        MOV CH,11
-        CALL MOVE
-        MOV DX,Offset CPRFCB
-        MOV CL,19
-        INT 224
-        INC AL
-        JNZ CPDONE
-        CALL ILPRT
-        DB 'Copy installed; original retained as CPYOLD.BAK',0
+	MOV	BX,Offset CPBACK
+	MOV	DX,Offset CPRFCB+1
+	MOV	CH,11
+	CALL	MOVE
+	MOV	DX,Offset CPRFCB
+	MOV	CL,19
+	INT	224
+	INC	AL
+	JNZ	CPDONE
+	CALL	ILPRT
+	DB	'Copy installed; original retained as CPYOLD.BAK',0
 CPDONE:
-        CLC
-        RET
+	CLC
+	RET
 CPFAIL:
-        CALL ILPRT
-        DB 'Cannot install replacement',0
-        STC
-        RET
+	CALL	ILPRT
+	DB	'Cannot install replacement',0
+	STC
+	RET
 CPLENERR:
-        CALL ILPRT
-        DB 'Cannot set final record length',0
+	CALL	ILPRT
+	DB	'Cannot set final record length',0
 CPABORT:
-        MOV AL,Byte Ptr R@U@A
-        CALL SET@USR
-        MOV DX,Offset D@FCB
-        MOV CL,19
-        INT 224
+	MOV	AL,Byte Ptr R@U@A
+	CALL	SET@USR
+	MOV	DX,Offset D@FCB
+	MOV	CL,19
+	INT	224
 CPRETURN:
-        MOV AL,Byte Ptr C@U@A
-        CALL SET@USR
-        JMP NEUTRAL
-CPTEMP  DB 'CPYCOPY TMP'
-CPBACK  DB 'CPYOLD  BAK'
-CPRFCB  RS 36
-CPSTAGED DB 0
+	MOV	AL,Byte Ptr C@U@A
+	CALL	SET@USR
+	JMP	NEUTRAL
+;
+CPTEMP	DB	'CPYCOPY TMP'
+CPBACK	DB	'CPYOLD  BAK'
+CPRFCB	RS	36
+CPSTAGED	DB	0
+;
 ; On supporting BDOS families, FF in CR requests byte count on open.
 CPOPEN:
-        MOV Byte Ptr CPCOUNT,0
-        MOV CL,12
-        INT 224
-        CMP AH,0
-        JNE CPFAMILY
-        CMP AL,30H
-        JMP CPLEVEL
+	MOV	Byte Ptr CPCOUNT,0
+	MOV	CL,12
+	INT	224
+	CMP	AH,0
+	JNE	CPFAMILY
+	CMP	AL,30H
+	JMP	CPLEVEL
 CPFAMILY:
-        CMP AH,10H
-        JNE CPCONC
-        CMP AL,41H
-        JNE CPNORMAL
-        JMP CPEXACT
+	CMP	AH,10H
+	JNE	CPCONC
+	CMP	AL,41H
+	JNE	CPNORMAL
+	JMP	CPEXACT
 CPCONC:
-        CMP AH,14H
-        JE CPCC
-        CMP AH,16H
-        JNE CPNORMAL
-CPCC:   CMP AL,31H
+	CMP	AH,14H
+	JE	CPCC
+	CMP	AH,16H
+	JNE	CPNORMAL
+CPCC:	CMP	AL,31H
 CPLEVEL:
-        JB CPNORMAL
+	JB	CPNORMAL
 CPEXACT:
-        MOV Byte Ptr S@FCB+32,0FFH
+	MOV	Byte Ptr S@FCB+32,0FFH
 CPNORMAL:
-        MOV DX,Offset S@FCB
-        MOV CL,15
-        INT 224
-        MOV AH,Byte Ptr S@FCB+32
-        AND AH,7FH
-        MOV Byte Ptr CPCOUNT,AH
-        MOV Byte Ptr S@FCB+32,0
-        RET
+	MOV	DX,Offset S@FCB
+	MOV	CL,15
+	INT	224
+	MOV	AH,Byte Ptr S@FCB+32
+	AND	AH,7FH
+	MOV	Byte Ptr CPCOUNT,AH
+	MOV	Byte Ptr S@FCB+32,0
+	RET
+;
 CPSETLEN:
-        MOV AL,Byte Ptr CPCOUNT
-        OR AL,AL
-        JZ CPFULL
-        MOV Byte Ptr D@FCB+32,AL
-        OR Byte Ptr D@FCB+6,80H
-        MOV DX,Offset D@FCB
-        MOV CL,30
-        INT 224
-        AND Byte Ptr D@FCB+6,7FH
-        MOV Byte Ptr D@FCB+32,0
-        INC AL
-        RET
-CPFULL: MOV AL,1
-        OR AL,AL
-        RET
-CPCOUNT DB 0
+	MOV	AL,Byte Ptr CPCOUNT
+	OR	AL,AL
+	JZ	CPFULL
+	MOV	Byte Ptr D@FCB+32,AL
+	OR	Byte Ptr D@FCB+6,80H
+	MOV	DX,Offset D@FCB
+	MOV	CL,30
+	INT	224
+	AND	Byte Ptr D@FCB+6,7FH
+	MOV	Byte Ptr D@FCB+32,0
+	INC	AL
+	RET
+CPFULL:	MOV	AL,1
+	OR	AL,AL
+	RET
+CPCOUNT	DB	0
 

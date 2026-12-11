@@ -148,7 +148,7 @@ get_nc_char()
 The only routine you should use for reading a char.
 *******************************************************************/
 
-/* too crude */
+/* Quoted text bypasses comment recognition but retains logging and line counts. */
 static CHAR next_char(int literal)
 {
 	extern unsigned int Inp_linecount;

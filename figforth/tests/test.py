@@ -77,6 +77,14 @@ def suite(version):
             ['6 OK', '5040 OK', '0 1 1 2 3 5 8 13 21 34 55 OK',
              '2 3 5 7 11 13 17 19 23 29 OK', '*\n**\n***\n****\n*****'],
             version)
+        blockfile.write_bytes(b'Z' * (9 * 128))
+        run(w, ['65 0 BLOCK C! UPDATE', 'BYE'], version=version)
+        saved = blockfile.read_bytes()
+        assert saved == b'A' + b'Z' * (9 * 128 - 1)
+        for word in ('BLOCK', 'BUFFER'):
+            run(w, ['8 BLOCK DROP', f'65 32776 {word} C! UPDATE', 'BYE'],
+                ['FORTH.BLK I/O error'], version)
+            assert blockfile.read_bytes() == saved, word
         run(w, ['8192 BLOCK DROP'], ['FORTH.BLK I/O error'], version)
     print('PASS: CP/M version', version,
           '- arithmetic, stacks, definitions, loops, branches, variables,',

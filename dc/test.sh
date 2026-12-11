@@ -71,6 +71,9 @@ echo "== exponentiation =="
 check 'integer power'   '8'   '2 3 ^ p'
 check 'power of 10'     '100' '10 2 ^ p'
 
+check 'fractional base, negative power' '4'   '0 k .5 _2 ^ p'
+check 'reciprocal below unit precision' '100' '0 k .1 _2 ^ p'
+
 echo "== stack ops =="
 check 'duplicate'       '5
 5'  '5 d p p'

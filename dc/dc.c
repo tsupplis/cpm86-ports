@@ -268,7 +268,6 @@ commnds(void)
 			pushp(p);
 			continue;
 		case '/':
-		casediv:
 			if(dscale() != 0)
 				continue;
 			binop('/');

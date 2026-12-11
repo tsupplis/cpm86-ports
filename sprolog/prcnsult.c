@@ -34,27 +34,19 @@ atom_ptr_t *predptr;
 	clause_ptr_t clauseptr, get_clause();
 	ENTER("make_clause");
 
+	if (NODEPTR_TYPE(clhead) != PAIR ||
+	    NODEPTR_TYPE(NODEPTR_HEAD(clhead)) != ATOM) {
+		errmsg(HEADNOTATOM);
+		return NULL;
+	}
+
 	clauseptr = get_clause(status);
 	CLAUSEPTR_GOALS(clauseptr) = clgoals;
 	CLAUSEPTR_HEAD(clauseptr) = clhead;
 	CLAUSEPTR_NVARS(clauseptr) = Nvars * sizeof(struct subst);
 	CLAUSEPTR_NEXT(clauseptr) = NULL;
-		if(NODEPTR_TYPE(clhead) != PAIR) {
-			errmsg(HEADNOTATOM);
-			return NULL;
-		}
-		else
-		{
-
-			clhead = NODEPTR_HEAD(clhead);
-			if(NODEPTR_TYPE(clhead) != ATOM)
-			  {
-			  errmsg(HEADNOTATOM);
-			  return(NULL);/* could also indicate which one !! */
-			  }
-			*predptr = NODEPTR_ATOM(clhead);
-		}
-	return(clauseptr);
+	*predptr = NODEPTR_ATOM(NODEPTR_HEAD(clhead));
+	return clauseptr;
 }
 
 /******************************************************************
@@ -84,8 +76,7 @@ int status;
 		errmsg(Print_buffer);
 		return(0);
 	}
-	else
-		save_cif = Curr_infile;
+	save_cif = Curr_infile;
 	strcpy(Filename, infilename);
 	Curr_infile = ifp;
 	save_cof = Curr_outfile;
@@ -100,28 +91,28 @@ int status;
 		}
 		else
 			clauseptr = make_clause(the_head, NODEPTR_TAIL(the_list), status, &the_pred);
-		if(!clauseptr)
-			{
+		if (!clauseptr)
 			break;
-			}
 		if(Trace_flag > 0){
 			pr_string("adding \n");
 			pr_clause(clauseptr);
 			pr_string("\n");
 		}
 		/* Publish only after every clause has parsed. */
-		if(last)
+		if (last)
 			CLAUSEPTR_NEXT(last) = clauseptr;
 		else
 			pending = clauseptr;
 		last = clauseptr;
 	}
-	if(ferror(Curr_infile)) at_eof = 0;
+	if (ferror(Curr_infile))
+		at_eof = 0;
 	fclose(Curr_infile);
 	Curr_infile = save_cif;
 	Curr_outfile = save_cof;
-	if(!at_eof) return 0;
-	while(pending) {
+	if (!at_eof)
+		return 0;
+	while (pending) {
 		next = CLAUSEPTR_NEXT(pending);
 		CLAUSEPTR_NEXT(pending) = NULL;
 		the_head = CLAUSEPTR_HEAD(pending);

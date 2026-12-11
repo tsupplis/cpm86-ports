@@ -1,4 +1,3 @@
-#include <string.h>
 /*
  * grep -- print lines matching (or not matching) a pattern
  *
@@ -7,6 +6,7 @@
  *      1 - ok, but no matches
  *      2 - some error
  */
+#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -133,9 +133,9 @@ main(argc, argv)
 int argc;
 char **argv;
 {
-char *output_name = NULL;
+    char *output_name = NULL;
     int operand;
-        int c;
+    int c;
 
     while (--argc > 0 && (++argv)[0][0]=='-') {
         /* the CP/M-86 CCP folds the command tail, so accept either case */
@@ -238,7 +238,7 @@ out:
         *argv = ybuf;
     }
     compile(*argv);
-if (output_name) {
+    if (output_name) {
         for (operand = 0; operand < argc - 1; ++operand)
             check_output(output_name, argv[operand + 1]);
         if (!freopen(output_name, "w", stdout)) {
@@ -246,7 +246,7 @@ if (output_name) {
             exit(2);
         }
     }
-        nfile = --argc;
+    nfile = --argc;
     if (argc<=0) {
         if (lflag)
             exit(1);

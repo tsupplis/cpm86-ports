@@ -17,7 +17,7 @@
 /* single character decode */
 #define DEC(c)	(((c) - ' ') & 077)
 
-static int decode(FILE *in, FILE *out);
+static int decode(FILE *in, FILE *out, long *length);
 static void outdec(char *p, FILE *f, int n);
 static void usage(void);
 
@@ -28,6 +28,7 @@ char **argv;
 {
 	FILE *in, *out, *staged;
 	int mode, c, ok;
+	long length = 0;
 	char dest[128];
 	char buf[80];
 	char *outfile = 0;
@@ -90,7 +91,7 @@ char **argv;
 		fprintf(stderr, "uudecode: cannot create temporary file\n");
 		return 4;
 	}
-	ok = decode(in, staged);
+	ok = decode(in, staged, &length);
 	if (ok && (!fgets(buf, sizeof buf, in) ||
 	    strcspn(buf, "\r\n") != 3 || strncmp(buf, "end", 3))) {
 		fprintf(stderr, "uudecode: no end line\n");
@@ -108,9 +109,10 @@ char **argv;
 		fclose(staged);
 		return 4;
 	}
-	while ((c = getc(staged)) != EOF && putc(c, out) != EOF)
-		;
-	ok = !ferror(staged) && !ferror(out);
+	/* A CP/M temporary file can end with padding to a 128-byte record. */
+	while (length > 0 && (c = getc(staged)) != EOF && putc(c, out) != EOF)
+		--length;
+	ok = length == 0 && !ferror(staged) && !ferror(out);
 	if (fclose(out))
 		ok = 0;
 	fclose(staged);
@@ -120,7 +122,7 @@ char **argv;
 }
 
 static int
-decode(FILE *in, FILE *out)
+decode(FILE *in, FILE *out, long *length)
 {
 	char buf[80], *bp;
 	int n, width, i;
@@ -139,6 +141,7 @@ decode(FILE *in, FILE *out)
 			break;
 		if (!n)
 			return 1;
+		*length += n;
 		for (bp = buf + 1; n > 0; bp += 4, n -= 3)
 			outdec(bp, out, n);
 		if (ferror(out)) {
