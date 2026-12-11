@@ -16,7 +16,7 @@ for mode in range(6):
         env = dict(os.environ, EMU2_DRIVE_B=str(drive))
         p = subprocess.run(['emu2', str(root / 'tests/testsave.cmd'), str(mode)],
                            cwd=wd, env=env, stdin=subprocess.DEVNULL,
-                           capture_output=True, start_new_session=True, timeout=10)
+                           capture_output=True, start_new_session='CPM86_TEST_CONSOLE' not in os.environ, timeout=10)
         text = (p.stdout+p.stderr).decode('latin1')
         assert 'SAVE PASS' in text and 'FAIL:' not in text, text
         assert (wd / 'BASE.DAT').read_bytes() == b'DEFAULT DRIVE'

@@ -18,7 +18,7 @@ DATA = [ (ROOT/name).read_bytes() for name in NAMES ]
 
 def run(command, wd):
     result = subprocess.run(command, cwd=wd, stdin=subprocess.DEVNULL,
-                            capture_output=True, start_new_session=True, timeout=30)
+                            capture_output=True, start_new_session='CPM86_TEST_CONSOLE' not in os.environ, timeout=30)
     output = (result.stdout+result.stderr).decode('latin1')
     assert result.returncode == 0 and 'FAIL:' not in output, (command, output)
     return output

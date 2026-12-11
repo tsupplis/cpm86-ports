@@ -36,8 +36,8 @@ blame() {
 echo "== ratfor preprocessing =="
 
 # Step 1: preprocess fib.r -> fib.f77 using ratfor.cmd
-timeout $TIMEOUT emu2 ratfor.cmd -u -o fib.f77 fib.r > out.tmp 2>&1 < /dev/null
-if [ ! -s fib.f77 ]; then
+if ! timeout --foreground $TIMEOUT emu2 ratfor.cmd -u -o fib.f77 fib.r > out.tmp 2>&1 < /dev/null ||
+   [ ! -s fib.f77 ]; then
 	echo "FAIL  ratfor.cmd produced no output"
 	cat out.tmp
 	exit 1
@@ -47,8 +47,8 @@ pass "ratfor.cmd preprocesses fib.r to fib.f77"
 echo "== fortran compilation =="
 
 # Step 2: compile fib.f77 -> fib.obj
-timeout $TIMEOUT drfcpm_fc fib.f77 > out.tmp 2>&1
-if [ ! -f fib.obj ]; then
+if ! timeout --foreground $TIMEOUT drfcpm_fc fib.f77 > out.tmp 2>&1 ||
+   [ ! -f fib.obj ]; then
 	echo "FAIL  drfcpm_fc produced no fib.obj"
 	cat out.tmp
 	exit 1
@@ -56,8 +56,8 @@ fi
 pass "drfcpm_fc compiles fib.f77"
 
 # Step 3: link fib.obj -> fib.cmd
-timeout $TIMEOUT drfcpm_link 'fib.cmd=fib' > out.tmp 2>&1
-if [ ! -f fib.cmd ]; then
+if ! timeout --foreground $TIMEOUT drfcpm_link 'fib.cmd=fib' > out.tmp 2>&1 ||
+   [ ! -f fib.cmd ]; then
 	echo "FAIL  drfcpm_link produced no fib.cmd"
 	cat out.tmp
 	exit 1
@@ -67,7 +67,7 @@ pass "drfcpm_link links fib.cmd"
 echo "== execution =="
 
 # Step 4: run and check output
-timeout $TIMEOUT emu2 fib.cmd > out.tmp 2>/dev/null < /dev/null
+timeout --foreground $TIMEOUT emu2 fib.cmd > out.tmp 2>/dev/null < /dev/null
 got=$(tr -d '\r' < out.tmp)
 
 expected="

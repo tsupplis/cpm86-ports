@@ -9,7 +9,7 @@ checks=0
 
 def run(wd, binary, *args):
     p=subprocess.run(['emu2',str(root/(binary+'.cmd')),*args],cwd=wd,
-                     stdin=subprocess.DEVNULL,capture_output=True,start_new_session=True,timeout=5)
+                     stdin=subprocess.DEVNULL,capture_output=True,start_new_session='CPM86_TEST_CONSOLE' not in os.environ,timeout=5)
     return (p.stdout+p.stderr).decode('latin1')
 
 def file(wd,name):
@@ -77,7 +77,7 @@ for mode in (0,1,2):
         (drive/'FS0000.TMP').write_bytes(b'OCCUPIED')
         p=subprocess.run(['emu2',str(root/'tests/testlu.cmd'),str(mode),'rn16','B:TEST'],
                          cwd=wd,env=dict(os.environ,EMU2_DRIVE_B=str(drive)),
-                         stdin=subprocess.DEVNULL,capture_output=True,start_new_session=True,timeout=10)
+                         stdin=subprocess.DEVNULL,capture_output=True,start_new_session='CPM86_TEST_CONSOLE' not in os.environ,timeout=10)
         text=(p.stdout+p.stderr).decode('latin1')
         assert file(wd,'TEST.LBR').read_bytes()==original
         assert (drive/'FS0000.TMP').read_bytes()==b'OCCUPIED'

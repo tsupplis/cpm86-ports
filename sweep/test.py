@@ -4,6 +4,7 @@ import fcntl
 import os
 from pathlib import Path
 import pty
+import select
 import subprocess
 import tempfile
 import termios
@@ -20,9 +21,7 @@ def attach_console():
 
 
 def session(root, commands, pattern="*.DAT", during_copy=None):
-    """Drive BDOS raw-console input through a pty and emu2's key script."""
-    keys = root / "keys.txt"
-    keys.write_bytes(commands.encode("ascii"))
+    """Send commands once Sweep has listed the drive and displayed its prompt."""
     env = dict(
         os.environ,
         EMU2_DEFAULT_DRIVE="A:",
@@ -37,7 +36,7 @@ def session(root, commands, pattern="*.DAT", during_copy=None):
         attrs[6][termios.VMIN] = 0
         termios.tcsetattr(slave, termios.TCSANOW, attrs)
         with subprocess.Popen(
-            ["emu2", "-s", str(keys), str(CMD), pattern],
+            ["emu2", str(CMD), pattern],
             cwd=root / "a",
             env=env,
             stdin=slave,
@@ -46,6 +45,15 @@ def session(root, commands, pattern="*.DAT", during_copy=None):
             stderr=subprocess.PIPE,
         ) as proc:
             try:
+                prefix = bytearray()
+                deadline = time.monotonic() + 8
+                while not prefix.endswith(b" >"):
+                    wait = max(0, deadline - time.monotonic())
+                    assert select.select([proc.stdout], [], [], wait)[0], ("Sweep prompt", prefix[-160:])
+                    chunk = os.read(proc.stdout.fileno(), 8192)
+                    assert chunk, ("Sweep exited before its prompt", prefix[-160:])
+                    prefix.extend(chunk)
+                os.write(master, commands.replace("\n", "\r").encode("ascii"))
                 if during_copy:
                     # A temporary on B means Sweep has already measured and
                     # opened A. Never let a late callback count as a pass.
@@ -65,7 +73,7 @@ def session(root, commands, pattern="*.DAT", during_copy=None):
     finally:
         os.close(master)
         os.close(slave)
-    return output.decode("latin1")
+    return (prefix + output).decode("latin1")
 
 
 def contents(directory):

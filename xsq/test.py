@@ -1,5 +1,6 @@
 """Small squeeze/unsqueeze binary integrity and checksum regression suite."""
 from pathlib import Path
+import os
 import subprocess
 import struct
 import tempfile
@@ -9,7 +10,7 @@ checks=0
 
 def run(wd,binary,*args):
     p=subprocess.run(['emu2',str(root/(binary+'.cmd')),*args],cwd=wd,
-                     stdin=subprocess.DEVNULL,capture_output=True,start_new_session=True,timeout=5)
+                     stdin=subprocess.DEVNULL,capture_output=True,start_new_session='CPM86_TEST_CONSOLE' not in os.environ,timeout=5)
     return (p.stdout+p.stderr).decode('latin1')
 
 def file(wd,name):

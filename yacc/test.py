@@ -15,7 +15,7 @@ MAKE = shlex.split(os.environ.get('YACC_TEST_MAKE', 'make'))
 
 def run(command, wd):
     p = subprocess.run(command, cwd=wd, stdin=subprocess.DEVNULL,
-                       capture_output=True, start_new_session=True, timeout=30)
+                       capture_output=True, start_new_session='CPM86_TEST_CONSOLE' not in os.environ, timeout=30)
     output = (p.stdout+p.stderr).decode('latin1')
     assert p.returncode == 0, (command, output)
     return output
@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory() as folder:
         (wd/'CALC.Y').write_bytes((ROOT/'testcalc.y').read_bytes())
         p = subprocess.run(['emu2', 'YACC.CMD', 'CALC.Y'], cwd=wd,
                            stdin=subprocess.DEVNULL, capture_output=True,
-                           start_new_session=True, timeout=10)
+                           start_new_session='CPM86_TEST_CONSOLE' not in os.environ, timeout=10)
         output = (p.stdout+p.stderr).decode('latin1')
         # CP/M exit status is not portable; require the diagnostic and no output.
         assert 'missing or invalid embedded parser template' in output, output

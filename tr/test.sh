@@ -1,6 +1,7 @@
 #!/bin/sh
 cd "$(dirname "$0")" || exit 1
 python3 - <<'PYTEST'
+import os
 import pathlib, subprocess, tempfile, random
 root = pathlib.Path.cwd()
 count = 0
@@ -12,7 +13,7 @@ def check(args, data, expected=None, output=False, diagnostic=None, extra=None):
             (wd/'IN.TXT').write_text(data)
             for name, contents in (extra or {}).items(): (wd/name).write_text(contents)
             p = subprocess.run(['emu2', str(root/(root.name+suffix)), *args],
-                               cwd=wd, stdin=subprocess.DEVNULL, start_new_session=True, capture_output=True, timeout=20)
+                               cwd=wd, stdin=subprocess.DEVNULL, start_new_session='CPM86_TEST_CONSOLE' not in os.environ, capture_output=True, timeout=20)
             text = p.stdout.decode('latin1').replace('\r', '')
             if diagnostic:
                 assert diagnostic in text + p.stderr.decode('latin1'), (suffix,args,text,p.stderr)
@@ -51,7 +52,7 @@ for suffix in ('.cmd', '.com', '2.com'):
             (wd/'IN.TXT').write_bytes(data)
             args = EOL_ARGS
             p = subprocess.run(['emu2', str(root/(root.name+suffix)), *args],
-                               cwd=wd, stdin=subprocess.DEVNULL, start_new_session=True, capture_output=True, timeout=20)
+                               cwd=wd, stdin=subprocess.DEVNULL, start_new_session='CPM86_TEST_CONSOLE' not in os.environ, capture_output=True, timeout=20)
             raw = (wd/'OUT.TXT').read_bytes()
             assert p.returncode == 0, (suffix, p.stderr)
             if suffix == '.cmd':

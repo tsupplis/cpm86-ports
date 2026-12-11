@@ -1,6 +1,7 @@
 #!/bin/sh
 cd "$(dirname "$0")" || exit 1
 python3 - <<'PYTEST'
+import os
 import pathlib, subprocess, tempfile, random
 root = pathlib.Path.cwd()
 count = 0
@@ -12,7 +13,7 @@ def check(args, data, expected=None, output=False, diagnostic=None, extra=None):
             (wd/'IN.TXT').write_text(data)
             for name, contents in (extra or {}).items(): (wd/name).write_text(contents)
             p = subprocess.run(['emu2', str(root/(root.name+suffix)), *args],
-                               cwd=wd, stdin=subprocess.DEVNULL, start_new_session=True, capture_output=True, timeout=20)
+                               cwd=wd, stdin=subprocess.DEVNULL, start_new_session='CPM86_TEST_CONSOLE' not in os.environ, capture_output=True, timeout=20)
             text = p.stdout.decode('latin1').replace('\r', '')
             if diagnostic:
                 assert diagnostic in text + p.stderr.decode('latin1'), (suffix,args,text,p.stderr)
@@ -80,7 +81,7 @@ for suffix in ('.cmd', '.com', '2.com'):
                 wd=pathlib.Path(folder)
                 (wd/'IN.TXT').write_bytes(data)
                 args=(['-M'] if merge else [])+['-O','OUT.TXT','IN.TXT']
-                p=subprocess.run(['emu2',str(root/('sort'+suffix)),*args],cwd=wd,stdin=subprocess.DEVNULL,start_new_session=True,capture_output=True,timeout=20)
+                p=subprocess.run(['emu2',str(root/('sort'+suffix)),*args],cwd=wd,stdin=subprocess.DEVNULL,start_new_session='CPM86_TEST_CONSOLE' not in os.environ,capture_output=True,timeout=20)
                 assert p.returncode == 0, (suffix,args,p.stderr)
                 raw=(wd/'OUT.TXT').read_bytes()
                 if suffix == '.cmd':
@@ -98,7 +99,7 @@ for suffix in ('.cmd', '.com', '2.com'):
             original=b'a\r\nb\r\n'
             (wd/'IN.TXT').write_bytes(original)
             (wd/'OUT.TXT').write_bytes(b'keep me')
-            p=subprocess.run(['emu2',str(root/('sort'+suffix)),'-C','-O',output,'IN.TXT'],cwd=wd,stdin=subprocess.DEVNULL,start_new_session=True,capture_output=True,timeout=20)
+            p=subprocess.run(['emu2',str(root/('sort'+suffix)),'-C','-O',output,'IN.TXT'],cwd=wd,stdin=subprocess.DEVNULL,start_new_session='CPM86_TEST_CONSOLE' not in os.environ,capture_output=True,timeout=20)
             assert p.returncode == 0, (suffix,output,p.stderr)
             assert (wd/'IN.TXT').read_bytes() == original
             assert (wd/'OUT.TXT').read_bytes() == b'keep me'

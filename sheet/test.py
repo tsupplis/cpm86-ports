@@ -34,36 +34,35 @@ def attach_keyboard():
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
 
-def run(folder, commands, *args, after_load=None, until_saved=False):
-    script = folder / "keys.txt"
-    script.write_bytes(commands.encode())
-    # emu2 injects scripted keystrokes through its console keyboard.
+READY = b"Ready\x1b[em]"
+
+
+def run(folder, commands, *args, after_load=None, until_saved=False, steps=()):
     master, slave = pty.openpty()
     try:
         tty.setraw(slave)
-        # Leave time for the host to simulate the other writer after the
-        # guest actually displays Ready. The assertion catches late delivery.
-        options = ["-i", "1500"] if after_load else []
+        # Match the guest console's no-key poll even before emu2 sets raw mode.
+        attrs = termios.tcgetattr(slave)
+        attrs[6][termios.VMIN] = 0
+        termios.tcsetattr(slave, termios.TCSANOW, attrs)
         with subprocess.Popen(
-            ["emu2", *options, "-s", str(script), str(cmd), *args],
-            cwd=folder,
-            stdin=slave,
-            preexec_fn=attach_keyboard,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            ["emu2", str(cmd), *args], cwd=folder, stdin=slave,
+            preexec_fn=attach_keyboard, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         ) as proc:
-            prefix = b""
             try:
+                output = read_until(proc, READY)
                 if after_load:
-                    prefix = read_until(proc, b"Ready\x1b[em]")
-                    assert re.search(b"Ready\x1b[em]$", prefix), "guest already processing input"
                     after_load()
+                # Wait for the specified screen transition between distinct keypresses.
+                for keys, marker in steps:
+                    os.write(master, keys.replace("\n", "\r").encode())
+                    output += read_until(proc, marker)
+                os.write(master, commands.replace("\n", "\r").encode())
                 if until_saved:
-                    # Cold-reopen test: stop only after the guest acknowledged the
-                    # installed file and returned to the grid. The next guest reads it.
-                    return read_until(proc, b"\x1bY6 \x1bKSaved\x1bY7 \x1bKReady\x1b[em]")
-                out, err = proc.communicate(timeout=20)
+                    return output + read_until(proc, b"\x1bY6 \x1bKSaved\x1bY7 \x1bK" + READY)
+                tail, err = proc.communicate(timeout=20)
                 assert proc.returncode == 0, err
+                return output + tail
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -71,7 +70,6 @@ def run(folder, commands, *args, after_load=None, until_saved=False):
     finally:
         os.close(slave)
         os.close(master)
-    return bytes(prefix) + out
 
 
 def check_layout(folder):
@@ -534,7 +532,10 @@ def check_conflict(root):
 
 
 def check_files(root):
-    output = run(root, "10\n\n5\x1b/\nB2\n/save EDIT.SLK\n/quit\n")
+    # A terminal interprets Escape followed immediately by a character as Alt.
+    # Wait for Sheet to acknowledge cancellation before opening the menu.
+    output = run(root, "/\nB2\n/save EDIT.SLK\n/quit\n",
+                 steps=[("10\n", READY), ("\n5\x1b", READY)])
     # Esc cancels the tentative 105. Slash, Enter chooses Go to from the menu.
     assert b"Edit: 10" in output and b"Go to: " in output
     assert b"\x1bY5 \x1bKB2  " in output

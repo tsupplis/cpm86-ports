@@ -1,43 +1,17 @@
 """Check the CP/M executable, failure-injection build and persisted bytes."""
-import fcntl
 import os
 from pathlib import Path
-import pty
-import subprocess
 import tempfile
-import termios
-import tty
+
+from drive import capture
 
 ROOT = Path(__file__).resolve().parent
 
 
-def attach_console():
-    # emu2 opens /dev/tty for keyboard input.
-    os.setsid()
-    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-
-
 def run(program, args, folder, version="3.1", keys=None):
     env = dict(os.environ, EMU2_DRIVE_B=str(folder), EMU2_CPM_VER=version)
-    command = ["emu2"]
-    master, slave = pty.openpty()
-    try:
-        tty.setraw(slave)
-        # A CP/M keyboard poll must return immediately on an idle terminal.
-        attrs = termios.tcgetattr(slave)
-        attrs[6][termios.VMIN] = 0
-        termios.tcsetattr(slave, termios.TCSANOW, attrs)
-        if keys is not None:
-            script = folder / "keys"
-            script.write_bytes(keys)
-            command += ["-s", str(script)]
-        result = subprocess.run(command + [str(ROOT / program), *args],
-                                cwd=folder, env=env, stdin=slave, capture_output=True,
-                                preexec_fn=attach_console, timeout=12, check=True)
-        return result.stdout + result.stderr
-    finally:
-        os.close(slave)
-        os.close(master)
+    output, _, _ = capture(ROOT / program, args, folder, env, keys)
+    return output
 
 
 def diagnostics():

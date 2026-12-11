@@ -37,7 +37,7 @@ blame() {
 run() {
 	binary=$1; script=$2
 	printf '%s\nq\n' "$script" > SCRIPT.DC
-	timeout $TIMEOUT emu2 "$binary" SCRIPT.DC > out.tmp 2>/dev/null < /dev/null
+	timeout --foreground $TIMEOUT emu2 "$binary" SCRIPT.DC > out.tmp 2>/dev/null < /dev/null
 	out=$(tr -d '\r' < out.tmp)
 }
 

@@ -48,7 +48,7 @@ has_status() {
 
 run() {
 	binary=$1; shift
-	timeout $TIMEOUT emu2 "$binary" "$@" > out.tmp 2> err.tmp < /dev/null
+	timeout --foreground $TIMEOUT emu2 "$binary" "$@" > out.tmp 2> err.tmp < /dev/null
 	rc=$?
 	out=$(tr -d '\r' < out.tmp)
 	diag=$(cat err.tmp out.tmp | tr -d '\r')

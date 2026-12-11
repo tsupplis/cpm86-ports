@@ -1,5 +1,6 @@
 """Small acceptance suite for the XLISP 1.1 port."""
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 
@@ -44,7 +45,7 @@ for eol in ('\n','\r\n'):
     with tempfile.TemporaryDirectory() as folder:
         wd=Path(folder);(wd/'CHECK.LSP').write_bytes(script.replace('\n',eol).encode())
         p=subprocess.run(['emu2',str(root/'xlisp.cmd'),'CHECK.LSP'],cwd=wd,
-                         stdin=subprocess.DEVNULL,capture_output=True,start_new_session=True,timeout=10)
+                         stdin=subprocess.DEVNULL,capture_output=True,start_new_session='CPM86_TEST_CONSOLE' not in os.environ,timeout=10)
         text=(p.stdout+p.stderr).decode('latin1')
         assert 'STRING:CP/M' in text,text
         assert 'error:' not in text.lower() and 'FAIL:' not in text,text

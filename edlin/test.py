@@ -1,5 +1,6 @@
 """Exercise EDLIN's real allocation limit without PCE or a host terminal."""
 from pathlib import Path
+import os
 import struct
 import subprocess
 import tempfile
@@ -17,7 +18,7 @@ def run(folder, limit, commands):
     return subprocess.run(
         ['emu2', str(folder / 'EDITOR.CMD'), 'EDIT.TXT'],
         input=commands, cwd=folder, capture_output=True,
-        start_new_session=True, timeout=10)
+        start_new_session='CPM86_TEST_CONSOLE' not in os.environ, timeout=10)
 
 
 def limited_image(limit):

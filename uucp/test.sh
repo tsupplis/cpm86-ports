@@ -33,7 +33,7 @@ python3 -c "import sys; sys.stdout.buffer.write(bytes(range(256)))" > in.bin
 
 echo "== uuencode.com | uudecode.cmd =="
 emu2 uuencode.com in.bin testfile > enc.txt 2>/dev/null
-timeout $TIMEOUT emu2 uudecode.cmd -o out.bin enc.txt > out.tmp 2>/dev/null < /dev/null
+timeout --foreground $TIMEOUT emu2 uudecode.cmd -o out.bin enc.txt > out.tmp 2>/dev/null < /dev/null
 if cmp -s in.bin out.bin; then
 	pass "uudecode.cmd decodes uuencode.com output correctly"
 else
@@ -41,7 +41,7 @@ else
 fi
 
 echo "== uuencode.cmd | uudecode.com =="
-timeout $TIMEOUT emu2 uuencode.cmd in.bin testfile > enc.txt 2>/dev/null < /dev/null
+timeout --foreground $TIMEOUT emu2 uuencode.cmd in.bin testfile > enc.txt 2>/dev/null < /dev/null
 emu2 uudecode.com -o out.bin enc.txt 2>/dev/null
 if cmp -s in.bin out.bin; then
 	pass "uuencode.cmd output decoded correctly by uudecode.com"
@@ -50,8 +50,8 @@ else
 fi
 
 echo "== uuencode.cmd | uudecode.cmd =="
-timeout $TIMEOUT emu2 uuencode.cmd in.bin testfile > enc.txt 2>/dev/null < /dev/null
-timeout $TIMEOUT emu2 uudecode.cmd -o out.bin enc.txt > out.tmp 2>/dev/null < /dev/null
+timeout --foreground $TIMEOUT emu2 uuencode.cmd in.bin testfile > enc.txt 2>/dev/null < /dev/null
+timeout --foreground $TIMEOUT emu2 uudecode.cmd -o out.bin enc.txt > out.tmp 2>/dev/null < /dev/null
 if cmp -s in.bin out.bin; then
 	pass "full CP/M-86 round-trip"
 else
@@ -59,8 +59,8 @@ else
 fi
 
 echo "== begin line filename =="
-timeout $TIMEOUT emu2 uuencode.cmd in.bin testfile > enc.txt 2>/dev/null < /dev/null
-timeout $TIMEOUT emu2 uudecode.cmd enc.txt > out.tmp 2>/dev/null < /dev/null
+timeout --foreground $TIMEOUT emu2 uuencode.cmd in.bin testfile > enc.txt 2>/dev/null < /dev/null
+timeout --foreground $TIMEOUT emu2 uudecode.cmd enc.txt > out.tmp 2>/dev/null < /dev/null
 if cmp -s in.bin testfile 2>/dev/null; then
 	pass "uudecode.cmd creates file named in begin line"
 else
@@ -72,7 +72,7 @@ for binary in uudecode.cmd uudecode.com; do
 		# The first transfer lacks encoded bytes. The second lacks its end line.
 		printf 'begin 644 out.bin\n%s\n' "$body" > enc.txt
 		cp in.bin out.bin
-		timeout $TIMEOUT emu2 "$binary" enc.txt > out.tmp 2>&1 < /dev/null
+		timeout --foreground $TIMEOUT emu2 "$binary" enc.txt > out.tmp 2>&1 < /dev/null
 		if grep -q 'uudecode:' out.tmp && cmp -s in.bin out.bin; then
 			pass "$binary preserves the destination on malformed input ($body)"
 		else

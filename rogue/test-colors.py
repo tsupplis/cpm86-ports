@@ -14,7 +14,7 @@ MAKE = shlex.split(os.environ.get('ROGUE_TEST_MAKE', 'make'))
 
 def run(command, wd):
     p = subprocess.run(command, cwd=wd, stdin=subprocess.DEVNULL,
-                       capture_output=True, start_new_session=True, timeout=30)
+                       capture_output=True, start_new_session='CPM86_TEST_CONSOLE' not in os.environ, timeout=30)
     assert p.returncode == 0, (command, (p.stdout+p.stderr).decode('latin1'))
     return p.stdout
 

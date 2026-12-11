@@ -29,7 +29,7 @@ def check_tool(tool):
             for name, data in files.items():
                 (wd/name).write_bytes(data)
             proc = subprocess.run(['emu2', str(root/(tool+suffix)), *args],
-                                  cwd=wd, stdin=subprocess.DEVNULL, start_new_session=True,
+                                  cwd=wd, stdin=subprocess.DEVNULL, start_new_session='CPM86_TEST_CONSOLE' not in os.environ,
                                   capture_output=True, timeout=10)
             if suffix == '2.com':
                 assert proc.returncode == status, (tool, suffix, args, proc.returncode, proc.stdout, proc.stderr)

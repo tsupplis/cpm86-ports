@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as folder:
     def run(binary, *args):
         p = subprocess.run(['emu2', str(root / (binary+'.cmd')), *args],
                            cwd=wd, env=env, stdin=subprocess.DEVNULL,
-                           capture_output=True, start_new_session=True, timeout=20)
+                           capture_output=True, start_new_session='CPM86_TEST_CONSOLE' not in os.environ, timeout=20)
         return (p.stdout+p.stderr).decode('latin1')
 
     def find(directory, name):

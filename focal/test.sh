@@ -35,7 +35,7 @@ run_input() {
 	binary=$1
 	input=$2
 	shift 2
-	printf '%s\nq\n' "$input" | timeout $TIMEOUT emu2 "$binary" "$@" > out.tmp 2> err.tmp
+	printf '%s\nq\n' "$input" | timeout --foreground $TIMEOUT emu2 "$binary" "$@" > out.tmp 2> err.tmp
 	out=$(tr -d '\r' < out.tmp)
 }
 
