@@ -146,6 +146,7 @@ The root Makefile builds the subprojects in order:
 ```sh
 make
 make test        # available automated suites and build checks; no PCE
+make test-games-pce  # check game displays in disposable CP/M and Concurrent CP/M guests
 make dist        # build ports.zip and disks.zip
 make cpm86test   # manual PCE session with the first three images
 make clean

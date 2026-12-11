@@ -60,6 +60,13 @@ def play(guest, game, mode):
             until(guest, "Sokoban status line",
                   lambda: any(region(guest, mode, 0, 192, 16, 8))
                   and any(region(guest, mode, 304, 192, 16, 8)))
+            until(guest, "initial push counter",
+                  lambda: any(region(guest, mode, 240, 192, 8, 8)))
+            original = region(guest, mode, 80, 32, 160, 128)
+            guest.type("k")
+            until(guest, "Sokoban move", lambda: region(guest, mode, 80, 32, 160, 128) != original)
+            guest.type("u")
+            until(guest, "Sokoban undo", lambda: region(guest, mode, 80, 32, 160, 128) == original)
             guest.type("q")
         elif game == "foundry":
             until(guest, "Foundry score label", lambda: any(region(guest, mode, 136, 96, 40, 8)))
@@ -83,19 +90,24 @@ def main():
             "--boot", "ref/bootsect.bin", "--loader", "ref/loader.bin")
         run("cpmcp", "-f", "cpm86-320", logical, *(ROOT/g/(g+".cmd") for g in GAMES), "0:")
         run(sys.executable, "tools/pack_floppy_order.py", "twist", logical, work/"games.img")
-        for adapter, mode in (("vga", 19), ("cga", 4), ("mda", 7), ("ega", 13)):
-            config = (ROOT / "cpm86.cfg").read_text().split("disk {")[0]
+        displays = (("vga", 19), ("cga", 4), ("mda", 7), ("ega", 13))
+        for system, boot, adapters in (
+            ("cpm86", "cpm86-1.1.img", displays),
+            ("ccpm86", "ccpm86-3.1.img", (("vga", 19), ("ega", 13))),
+        ):
+            config = (ROOT / (system + ".cfg")).read_text().split("disk {")[0]
             (work / "test.cfg").write_text(config.replace("sdl:lowpass=5000", "null") +
                 'disk { drive=0 type="auto" file="boot.img" }\n'
                 'disk { drive=1 type="auto" file="games.img" }\n')
-            shutil.copyfile(ROOT / "ref/cpm86-1.1.img", work/"boot.img")
-            guest = Guest(work, adapter)
-            try:
-                for game in (("blackjak",) if adapter == "ega" else GAMES):
-                    play(guest, game, mode)
-                    print("PASS", game, adapter, flush=True)
-            finally:
-                guest.close()
+            for adapter, mode in adapters:
+                shutil.copyfile(ROOT / "ref" / boot, work/"boot.img")
+                guest = Guest(work, adapter)
+                try:
+                    for game in (("blackjak",) if adapter == "ega" else GAMES):
+                        play(guest, game, mode)
+                        print("PASS", system, game, adapter, flush=True)
+                finally:
+                    guest.close()
 
 
 if __name__ == "__main__":
