@@ -149,7 +149,7 @@ The only routine you should use for reading a char.
 *******************************************************************/
 
 /* too crude */
-CHAR getachar()
+static CHAR next_char(int literal)
 {
 	extern unsigned int Inp_linecount;
 #if STRING_READ_CAPABILITY
@@ -164,7 +164,7 @@ CHAR getachar()
 	}
 	else
 #endif
-		Ch = get_nc_char();
+		Ch = literal ? getc(Curr_infile) : get_nc_char();
 
 	if(Ch == '\n')
 		Inp_linecount ++;
@@ -177,6 +177,11 @@ CHAR getachar()
 	Unget_flag = 0;
 #endif
 	return(Ch);
+}
+
+CHAR getachar()
+{
+	return next_char(0);
 }
 
 /******************************************************************
@@ -357,11 +362,11 @@ static void scan_string()
 
 	i = 0;
 	do{
-		c = getachar();
+		c = next_char(1);
 		if(c == EOF)break;
 		if(c == STRING_QUOTE)
 		{
-			c = getachar();
+			c = next_char(1);
 			if(c != '"')/* it really is the end of the string */
 			{
 				ungetachar();

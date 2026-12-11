@@ -342,34 +342,39 @@ commnds(void)
 				c = 0;
 			else if(sfeof(arg1) == 0)
 				c = sgetc(arg1)*100 + c;
+			if(savk && c > (32760-k)/savk) {
+				release(p);
+				release(arg1);
+				error("scale too big\n");
+			}
 			d = c*savk;
 			release(arg1);
-		/*	if(neg == 0) {		removed to fix -exp bug*/
-				if(k>=savk)
-					n = k;
-				else
-					n = savk;
-				if(n<d) {
-					q = removc(p,d-n);
-					sputc(q,n);
-					pushp(q);
-				} else {
-					sputc(p,d);
-					pushp(p);
+			if(neg) {
+				/* Divide 10^(k+d) by the unrounded integer power.
+				 * d can exceed the scale byte carried by a stack value. */
+				if(length(p) == 0) {
+					release(p);
+					error("divide by 0\n");
 				}
-		/*	} else { this is disaster for exp <-127 */
-		/*		sputc(p,d);		*/
-		/*		pushp(p);		*/
-		/*	}				*/
-			if(neg == 0)
-				continue;
-			p = pop();
-			q = salloc(2);
-			sputc(q,1);
-			sputc(q,0);
-			pushp(q);
-			pushp(p);
-			goto casediv;
+				q = salloc(1);
+				sputc(q,1);
+				q = add0(q,k+d);
+				t = dcdiv(q,p);
+				release(q);
+				release(p);
+				release(rem);
+				sputc(t,k);
+				pushp(t);
+			} else {
+				n = k >= savk ? k : savk;
+				if(n < d)
+					p = removc(p,d-n);
+				else
+					n = d;
+				sputc(p,n);
+				pushp(p);
+			}
+			continue;
 		case 'z':
 			p = salloc(2);
 			n = stkptr - stkbeg;

@@ -92,35 +92,42 @@ char	*trans[040]  = {
 };
 char	rub[] = {"\177"};
 
-void
-execute(file)
-char *file;
+/* Keep one character of lookahead across the input list. An empty
+ * trailing file contributes no lines and cannot move the $ address. */
+static void next_input(void)
 {
-	register char *p1, *p2;
-	register union reptr	*ipc;
-	int	c;
-	char	*execp;
-	if (file) {
-		if ((finp = fopen(file, "r")) == NULL) {
-			fprintf(stderr, "Can't open %s\n", file);
+	while (lookchar == EOF && eargc > 0) {
+		if (finp != stdin)
+			fclose(finp);
+		finp = fopen(*eargv, "r");
+		if (!finp) {
+			fprintf(stderr, "Cannot open %s\n", *eargv);
 			exit(2);
 		}
-	} else
-		finp = stdin;
+		++eargv;
+		--eargc;
+		lookchar = agetc(finp);
+	}
+}
+
+void
+execute(void)
+{
+	register char *p1, *p2;
+	register union reptr *ipc;
+	int c;
+	char *execp;
+
+	finp = stdin;
+	lookchar = eargc ? EOF : agetc(stdin);
+	next_input();
 
 	ebp = ibuf;
 	cbp = ibuf;
-    lookchar = agetc(finp);
-
-	if(pending) {
-		ipc = pending;
-		pending = 0;
-		goto yes;
-	}
 
 	for(;;) {
 		if((execp = gline(linebuf, finp)) == badp) {
-			if (file) fclose(finp);
+			if (finp != stdin) fclose(finp);
 			return;
 		}
 		spend = execp;
@@ -622,7 +629,7 @@ union reptr	*ipc;
 			if(aptr > abuf)
 				arout();
 			if((execp = gline(linebuf, finp)) == badp) {
-				pending = ipc;
+				/* End of the complete input stream. */
 				delflag = 1;
 				break;
 			}
@@ -634,7 +641,7 @@ union reptr	*ipc;
 				arout();
 			*spend++ = '\n';
 			if((execp = gline(spend, finp)) == badp) {
-				pending = ipc;
+				/* End of the complete input stream. */
 				delflag = 1;
 				break;
 			}
@@ -742,7 +749,8 @@ FILE *fin;
         if (c == '\n') break;
         if (c && p < lbend) *p++ = c;
     }
-    dolflag = lookchar == EOF && eargc == 0;
+    next_input();
+    dolflag = lookchar == EOF;
     lnum++;
     *p = 0;
     return(p);

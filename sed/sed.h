@@ -148,4 +148,4 @@ extern	char	*badp;
 extern	char	bad;
 extern	char	compfl;
 
-void	execute(char *);
+void	execute(void);

@@ -34,7 +34,7 @@ pageline()
 void usage();
 int fields;
 int letters;
-int linec;
+long linec;
 char    mode;
 int uniq;
 
@@ -145,7 +145,7 @@ register char buf[];
         return;
 
     case 'c':
-        printf("%4d ", linec);
+        printf("%4ld ", linec);
     }
     uniq = 0;
     fputs(buf, stdout);
@@ -166,7 +166,7 @@ register char b1[], b2[];
         if(c != *b2++) return(0);
     if(*b2 != 0)
         return(0);
-    uniq++;
+    uniq = 1;
     return(1);
 }
 

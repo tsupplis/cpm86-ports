@@ -51,17 +51,20 @@ Reads a list and complains if not a list (and returns NULL).
 Returns node_ptr_t to list parsed.
 Updates VarNames, Nvars.
  **************************************************************************/
-node_ptr_t read_list(status)
-int status;
+/* A null list is either clean EOF before a clause or a parser failure. */
+node_ptr_t read_list_status(int status, int *at_eof)
 {
 void ini_parse();
 node_ptr_t nodeptr, get_node(), parse();
 
 ini_parse();
+Last_token = scan();
+*at_eof = Last_token == EOF;
+if(*at_eof)
+   return NULL;
 nodeptr = get_node(status);
-
-if(parse(FALSE, status, nodeptr) == NULL)
-   return(NULL);
+if(parse(TRUE, status, nodeptr) == NULL)
+   return NULL;
 
 if(NODEPTR_TYPE(nodeptr) != PAIR)
    {
@@ -71,6 +74,12 @@ if(NODEPTR_TYPE(nodeptr) != PAIR)
 
 
 return(nodeptr);
+}
+
+node_ptr_t read_list(int status)
+{
+int at_eof;
+return read_list_status(status, &at_eof);
 }
 
 /****************************************************************************

@@ -1,3 +1,5 @@
+#include <string.h>
+#include <ctype.h>
 /*% cc -O -K -dos % -o crc.exe
 */
 
@@ -142,10 +144,63 @@ void pageline()
 		exit(0);
 }
 
+
+/* Match the drive, user area and 8.3 spelling used by the FCB runtime. */
+static void file_key(const char *name, unsigned char key[13])
+{
+	const char *p = name;
+	unsigned user = 0;
+	int pos = 2;
+
+	memset(key, ' ', 13);
+	while (*p >= '0' && *p <= '9')
+		user = user * 10 + (*p++ - '0');
+	if (p != name && *p == '/') {
+		key[0] = user;
+		name = p + 1;
+	} else {
+		key[0] = 255;
+	}
+	if (name[0] && name[1] == ':') {
+		key[1] = toupper((unsigned char)name[0]);
+		name += 2;
+	} else {
+		key[1] = 'A' + (bdos(25, 0, 0) & 255);
+	}
+	while (*name && *name != '.') {
+		if (pos < 10)
+			key[pos++] = toupper((unsigned char)*name);
+		++name;
+	}
+	if (*name == '.') {
+		++name;
+		for (pos = 10; pos < 13 && *name; ++pos)
+			key[pos] = toupper((unsigned char)*name++);
+	}
+}
+
+static void check_output(const char *out, const char *input)
+{
+	unsigned char destination[13], source[13];
+
+	file_key(out, destination);
+	file_key(input, source);
+	if (source[0] != destination[0]) {
+		if (source[0] == 255) source[0] = bdos(32, 255, 0);
+		if (destination[0] == 255) destination[0] = bdos(32, 255, 0);
+	}
+	if (!memcmp(destination, source, sizeof source)) {
+		fprintf(stderr, "crc: output is also an input: %s\n", out);
+		exit(2);
+	}
+}
+
 main(argc, argp)
 int argc;
 char **argp;
 {
+	char *output_name = NULL;
+	int operand;
 	register int errors = 0;
 	int c;
 
@@ -168,10 +223,7 @@ char **argp;
 				fprintf(stderr, "crc: -o requires a filename\n");
 				exit(1);
 			}
-			if (freopen(*argp, "w", stdout) == NULL) {
-				fprintf(stderr, "crc: cannot open output file: %s\n", *argp);
-				exit(1);
-			}
+			output_name = *argp;
 			pflag = 0; /* -o and -p are incompatible; -o wins */
 			oflag = 1;
 			continue;
@@ -186,6 +238,14 @@ char **argp;
 		exit(1);
 	}
 
+	if (output_name) {
+		for (operand = 0; operand < argc; ++operand)
+			check_output(output_name, argp[operand]);
+		if (!freopen(output_name, "w", stdout)) {
+			fprintf(stderr, "crc: cannot open output file: %s\n", output_name);
+			exit(2);
+		}
+	}
 	total_crc32 = 0xFFFFFFFF;
 	total_charcnt = 0;
 	files_processed = 0;

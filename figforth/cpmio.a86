@@ -99,7 +99,7 @@ OSOPEN9:
 ; AX = 128-byte record, DX = buffer, CL = 33 read / 34 write.
 ; File holds up to 8192 records, or 1024 screens of 1024 bytes.
 OSBLOCK:
- CMP AX,8192
+ CMP AX,MAXBLK
  JB OSBLK0
  JMP OSFAIL
 OSBLK0:

@@ -17,7 +17,7 @@
 /* single character decode */
 #define DEC(c)	(((c) - ' ') & 077)
 
-static void decode(FILE *in, FILE *out);
+static int decode(FILE *in, FILE *out);
 static void outdec(char *p, FILE *f, int n);
 static void usage(void);
 
@@ -26,8 +26,8 @@ main(argc, argv)
 int argc;
 char **argv;
 {
-	FILE *in, *out;
-	int mode;
+	FILE *in, *out, *staged;
+	int mode, c, ok;
 	char dest[128];
 	char buf[80];
 	char *outfile = 0;
@@ -76,54 +76,78 @@ char **argv;
 		if (strncmp(buf, "begin ", 6) == 0)
 			break;
 	}
-	sscanf(buf, "begin %o %127s", &mode, dest);
-
-	/* open output: -o overrides the name from the begin line */
-	if (outfile != 0)
-		strcpy(dest, outfile);
-
-	out = fopen(dest, "w");
-	if (out == 0) {
-		fprintf(stderr, "uudecode: cannot create %s\n", dest);
-		exit(4);
+	if (sscanf(buf, "begin %o %79s", &mode, dest) != 2) {
+		fprintf(stderr, "uudecode: invalid begin line\n");
+		return 3;
 	}
+	if (!outfile)
+		outfile = dest;
 
-	decode(in, out);
-
-	if (fgets(buf, sizeof buf, in) == 0 ||
-	    strncmp(buf, "end", 3) != 0) {
+	/* The input may be a console stream. Validate it in one pass and
+	 * keep the destination intact until the complete transfer is ready. */
+	staged = tmpfile();
+	if (!staged) {
+		fprintf(stderr, "uudecode: cannot create temporary file\n");
+		return 4;
+	}
+	ok = decode(in, staged);
+	if (ok && (!fgets(buf, sizeof buf, in) ||
+	    strcspn(buf, "\r\n") != 3 || strncmp(buf, "end", 3))) {
 		fprintf(stderr, "uudecode: no end line\n");
-		exit(5);
+		ok = 0;
 	}
-	fclose(out);
-	if (in != stdin) fclose(in);
-	exit(0);
+	if (in != stdin)
+		fclose(in);
+	if (!ok || fflush(staged) || fseek(staged, 0L, 0)) {
+		fclose(staged);
+		return 5;
+	}
+	out = fopen(outfile, "w");
+	if (!out) {
+		fprintf(stderr, "uudecode: cannot create %s\n", outfile);
+		fclose(staged);
+		return 4;
+	}
+	while ((c = getc(staged)) != EOF && putc(c, out) != EOF)
+		;
+	ok = !ferror(staged) && !ferror(out);
+	if (fclose(out))
+		ok = 0;
+	fclose(staged);
+	if (!ok)
+		fprintf(stderr, "uudecode: copy failed\n");
+	return ok ? 0 : 4;
 }
 
-static void
-decode(in, out)
-FILE *in;
-FILE *out;
+static int
+decode(FILE *in, FILE *out)
 {
-	char buf[80];
-	char *bp;
-	int n;
+	char buf[80], *bp;
+	int n, width, i;
 
-	for (;;) {
-		if (fgets(buf, sizeof buf, in) == 0) {
-			fprintf(stderr, "uudecode: short file\n");
-			exit(10);
-		}
-		n = DEC(buf[0]);
-		if (n <= 0)
+	while (fgets(buf, sizeof buf, in)) {
+		width = strcspn(buf, "\r\n");
+		if (!width || buf[0] < ' ' || buf[0] > '`')
 			break;
-		bp = &buf[1];
-		while (n > 0) {
+		n = DEC(buf[0]);
+		if (n > 45 || width != 1 + 4 * ((n + 2) / 3))
+			break;
+		for (i = 1; i < width; ++i)
+			if (buf[i] < ' ' || buf[i] > '`')
+				break;
+		if (i != width)
+			break;
+		if (!n)
+			return 1;
+		for (bp = buf + 1; n > 0; bp += 4, n -= 3)
 			outdec(bp, out, n);
-			bp += 4;
-			n -= 3;
+		if (ferror(out)) {
+			fprintf(stderr, "uudecode: temporary write failed\n");
+			return 0;
 		}
 	}
+	fprintf(stderr, "uudecode: short or invalid data line\n");
+	return 0;
 }
 
 static void

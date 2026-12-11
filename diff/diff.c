@@ -1,3 +1,5 @@
+#include <string.h>
+#include <ctype.h>
 /*
  * diff - driver and subroutines (CP/M-86 port)
  */
@@ -120,11 +122,64 @@ usage()
 
 void	noroom();
 
+
+/* Match the drive, user area and 8.3 spelling used by the FCB runtime. */
+static void file_key(const char *name, unsigned char key[13])
+{
+	const char *p = name;
+	unsigned user = 0;
+	int pos = 2;
+
+	memset(key, ' ', 13);
+	while (*p >= '0' && *p <= '9')
+		user = user * 10 + (*p++ - '0');
+	if (p != name && *p == '/') {
+		key[0] = user;
+		name = p + 1;
+	} else {
+		key[0] = 255;
+	}
+	if (name[0] && name[1] == ':') {
+		key[1] = toupper((unsigned char)name[0]);
+		name += 2;
+	} else {
+		key[1] = 'A' + (bdos(25, 0, 0) & 255);
+	}
+	while (*name && *name != '.') {
+		if (pos < 10)
+			key[pos++] = toupper((unsigned char)*name);
+		++name;
+	}
+	if (*name == '.') {
+		++name;
+		for (pos = 10; pos < 13 && *name; ++pos)
+			key[pos] = toupper((unsigned char)*name++);
+	}
+}
+
+static void check_output(const char *out, const char *input)
+{
+	unsigned char destination[13], source[13];
+
+	file_key(out, destination);
+	file_key(input, source);
+	if (source[0] != destination[0]) {
+		if (source[0] == 255) source[0] = bdos(32, 255, 0);
+		if (destination[0] == 255) destination[0] = bdos(32, 255, 0);
+	}
+	if (!memcmp(destination, source, sizeof source)) {
+		fprintf(stderr, "diff: output is also an input: %s\n", out);
+		exit(2);
+	}
+}
+
 int
 main(argc, argv)
 	int argc;
 	char **argv;
 {
+	char *output_name = NULL;
+	int operand;
 	register char *argp;
 	int optc;
 
@@ -199,10 +254,7 @@ main(argc, argv)
 					fprintf(stderr, "diff: -o requires a filename\n");
 					done(0);
 				}
-				if (freopen(*argv, "w", stdout) == NULL) {
-					fprintf(stderr, "diff: cannot open output file: %s\n", *argv);
-					done(0);
-				}
+				output_name = *argv;
 				argv++;
 				pflag = 0;	/* -o and -p incompatible; -o wins */
 				oflag++;
@@ -222,6 +274,14 @@ main(argc, argv)
 	if (argc != 2) {
 		fprintf(stderr, "diff: two filename arguments required\n");
 		done(0);
+	}
+	if (output_name) {
+		for (operand = 0; operand < argc; ++operand)
+			check_output(output_name, argv[operand]);
+		if (!freopen(output_name, "w", stdout)) {
+			fprintf(stderr, "diff: cannot open output file: %s\n", output_name);
+			exit(2);
+		}
 	}
 	file1 = argv[0];
 	file2 = argv[1];
