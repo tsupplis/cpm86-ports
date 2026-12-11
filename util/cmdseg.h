@@ -21,10 +21,10 @@
 #define CMDSEG_LARGE    (-7)
 
 /* Caller-owned handle. Fields are private; use the functions below. */
-typedef struct cmdseg {
+typedef struct cmdseg_t {
     unsigned int _segment, _mode;
     unsigned long _start, _size, _pos;
-} cmdseg;
+} cmdseg_t;
 
 #ifndef __STDC__
 int cmdseg_open();
@@ -37,16 +37,16 @@ long cmdseg_write();
 int cmdseg_getc();
 void cmdseg_close();
 #else
-int cmdseg_open(cmdseg *h, unsigned int group, unsigned int mode);
-int cmdseg_slice(cmdseg *h, const cmdseg *parent,
+int cmdseg_open(cmdseg_t *h, unsigned int group, unsigned int mode);
+int cmdseg_slice(cmdseg_t *h, const cmdseg_t *parent,
                  unsigned long offset, unsigned long length);
-unsigned long cmdseg_size(const cmdseg *h);
-unsigned long cmdseg_tell(const cmdseg *h);
-int cmdseg_seek(cmdseg *h, unsigned long offset);
-long cmdseg_read(cmdseg *h, void *buffer, unsigned int count);
-long cmdseg_write(cmdseg *h, const void *buffer, unsigned int count);
-int cmdseg_getc(cmdseg *h);
-void cmdseg_close(cmdseg *h);
+unsigned long cmdseg_size(const cmdseg_t *h);
+unsigned long cmdseg_tell(const cmdseg_t *h);
+int cmdseg_seek(cmdseg_t *h, unsigned long offset);
+long cmdseg_read(cmdseg_t *h, void *buffer, unsigned int count);
+long cmdseg_write(cmdseg_t *h, const void *buffer, unsigned int count);
+int cmdseg_getc(cmdseg_t *h);
+void cmdseg_close(cmdseg_t *h);
 #endif
 
 #endif

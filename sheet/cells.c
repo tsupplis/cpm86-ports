@@ -12,7 +12,7 @@
 
 enum { REC_COLUMN, REC_KIND, REC_LENGTH, REC_STATE, REC_HEADER_SIZE };
 
-static cmdseg group;
+static cmdseg_t group;
 /* Row r occupies [start[r], start[r+1]). Equal offsets denote an empty
  * row. The sentinel start[ROWS] is also the number of used EXTRA bytes. */
 static unsigned long start[ROWS + 1];

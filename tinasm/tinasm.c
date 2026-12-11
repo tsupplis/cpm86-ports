@@ -96,7 +96,7 @@ char undef_name[MAX_SIZE];      /* Last undefined label seen while matching. */
  */
 #define INSTR_ENTRY 64      /* Max bytes of one entry, keep in sync with mkinstr.py */
 
-cmdseg instr_seg;
+cmdseg_t instr_seg;
 unsigned instr_count;
 
 const char *reg1[16] = {
