@@ -29,7 +29,11 @@ for binary in $TARGETS; do
 	fi
 done
 
-trap 'rm -f MIXED.TXT OTHER.TXT out.tmp err.tmp' EXIT INT TERM
+# Keep generated inputs and captured output outside the checkout.
+root=$PWD
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+cd "$work" || exit 1
 
 cat > MIXED.TXT <<'EOF'
 Hello World
@@ -61,7 +65,7 @@ has_status() {
 run() {
 	binary=$1
 	shift
-	timeout $TIMEOUT emu2 $binary "$@" > out.tmp 2> err.tmp < /dev/null
+	timeout $TIMEOUT emu2 "$root/$binary" "$@" > out.tmp 2> err.tmp < /dev/null
 	rc=$?
 	out=$(tr -d '\r' < out.tmp)
 	diag=$(cat err.tmp out.tmp | tr -d '\r')
