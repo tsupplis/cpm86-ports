@@ -163,7 +163,12 @@ STUB_END RS 0
             test_image[128+read_at:128+read_at+4]=(
                 b'\xe8'+struct.pack('<H',(mock-read_at-3)&0xffff)+b'\x90')
         (source/'CHECK.CMD').write_bytes(test_image)
+        existing = read_error == (3, 2)
+        if existing:
+            (destination/'F0000000.TST').write_bytes(b'previous copy')
         commands=(b'CBX' if wash else b'CB:\nX') if copy else b'X'
+        if existing:
+            commands = b'CBYX'
         env=dict(os.environ,EMU2_DEFAULT_DRIVE='A:',
                  EMU2_DRIVE_A=str(source),EMU2_DRIVE_B=str(destination))
         result=subprocess.run(['emu2',str(source/'CHECK.CMD'),'*.TST'],cwd=source,
@@ -180,7 +185,10 @@ STUB_END RS 0
         if read_error is not None:
             assert 'Source Read Error - Copy Aborted' in text,text
             assert 'Cannot Be Deleted' not in text and 'Close Error' not in text,text
-            assert not list(destination.iterdir()),text
+            if existing:
+                assert [p.read_bytes() for p in destination.iterdir()] == [b'previous copy'],text
+            else:
+                assert not list(destination.iterdir()),text
         assert all(p.read_bytes()==payload for p in source.glob('*.TST'))
         print('%s: allocation=%d files=%d %s passed'%
               (program,limit,count,'read error '+str(read_error) if read_error else
@@ -215,3 +223,20 @@ with tempfile.TemporaryDirectory(prefix=program+'-normal-') as name:
     assert 'Directory too large' not in text and 'error' not in text.lower(),text
     assert ('MICRO RESOURCES' if wash else 'DISK 7.7') in text,text
     print(program+': unmodified CMD startup, menu and single-file copy passed')
+
+# Exact-length profiles must retain the final byte count across a replacement.
+for version in ('3.1', '4.1'):
+    with tempfile.TemporaryDirectory() as name:
+        work = Path(name)
+        dest = work/'dest'
+        dest.mkdir()
+        (work/'SMALL.TST').write_bytes(b'short')
+        (dest/'SMALL.TST').write_bytes(b'old')
+        env = dict(os.environ, EMU2_DEFAULT_DRIVE='A:', EMU2_DRIVE_A=str(work),
+                   EMU2_DRIVE_B=str(dest), EMU2_CPM_VER=version)
+        keys = b'CBYX' if wash else b'CB:\nYX'
+        result = subprocess.run(['emu2', str(folder/(program+'.cmd')), '*.TST'],
+                                cwd=work, env=env, input=keys, capture_output=True,
+                                timeout=15, check=True)
+        assert [p.read_bytes() for p in dest.iterdir()] == [b'short'], result.stdout
+        print(program, version, 'exact-length overwrite passed')

@@ -4031,10 +4031,10 @@ save_record:
 
 save_record2:
 ;
-	mov	byte ptr fwrit,1	; flag record written
 	call	write_record		; write record
 	jnz	save_record4		; write error - jump
 
+	mov	byte ptr fwrit,1	; BDOS accepted the record
 	mov	dx,offset msg_sav	; 'record saved'
 	jmp	print_status		; print status message and return
 

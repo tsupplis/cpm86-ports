@@ -198,7 +198,11 @@ skipit:
 ;
 		CALL	READ_SECTOR	; Get another sector
 		OR	AL,AL		; Eof?
-		JNZ	FINALE		; Yes, leave
+		JZ	NEXT_DIR_RECORD
+		MOV	SI,OFFSET EOFMSG
+		CALL	PSTRING
+		JMP	FINIS
+NEXT_DIR_RECORD:
 		MOV	BX,OFFSET BUFF	; no, reset buffer pointer
 		MOV	CX,4		; and entries per buffer
 		JMP	MAIN		; and process this sector

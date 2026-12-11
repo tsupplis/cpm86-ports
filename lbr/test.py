@@ -54,6 +54,18 @@ with tempfile.TemporaryDirectory() as folder:
     checks+=1
 print('LBR: %d binary round-trip, update/delete/reorganize, and short-directory checks passed'%checks)
 
+# Three deleted slots force LBRDIR to read the advertised second record.
+with tempfile.TemporaryDirectory() as folder:
+    wd = Path(folder)
+    header = bytearray(128)
+    header[1:12] = b' ' * 11
+    header[14] = 2
+    for slot in (1, 2, 3):
+        header[32 * slot] = 0xfe
+    (wd/'SHORT.LBR').write_bytes(header)
+    text = run(wd, 'lbrdir', 'SHORT.LBR')
+    assert 'Premature End of File' in text and 'Free Slots' not in text, text
+
 for mode in (0,1,2):
     with tempfile.TemporaryDirectory() as folder:
         wd=Path(folder)

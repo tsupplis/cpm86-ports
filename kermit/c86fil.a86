@@ -338,7 +338,7 @@ gtchr:	mov	ch, squote	;Keep quote char in c.
 	jz	gtchr0		;Yup, proceed.
 	mov	cl, 0		;No chars yet.
 	call	inbuf
-	 jmp	gtceof		;No more chars, go return EOF.
+	 jmp	gtstatus	;No more chars, go return EOF.
 gtchr0:	mov	al, spsiz	;Get the maximum packet size.
 	sub	al, 5		;Subtract the overhead.
 	mov	ah, 0
@@ -357,7 +357,7 @@ gtchr2:	mov	ax, chrcnt
 	mov	chrcnt, ax
 	jmp	gtchr4
 gtchr3:	call	inbuf		;Get another buffer full.
-	jmp	gtceof
+	jmp	gtstatus
 	cmp	chrcnt, 0
 	jne	gtchr4
 	sub	cl, 2		;Don't count controllified Z.
@@ -407,7 +407,9 @@ gtchr5:	or	ah, dl		;Turn on the parity bit.
 	cmp	ah, ('Z'-100O)	;Is it a ^Z?
 	jne	gtchr7		;If not just proceed.
 	cmp	binflg, 0	;ASCII file?			;[16] begin
-	je	gtceof		;If so, terminate
+	jne     gttext
+        jmp     gtceof
+gttext:
 	cmp	eoflag, 0	;EOF flag set?			;[16] end
 	jz	gtchr6		;If not just go on.
 	mov	bx, bufpnt
@@ -458,6 +460,14 @@ gtch81:	mov	bx, cbfptr	;Position in character buffer.
 	inc	cl		;Increment the char count.
 	jmp	gtchr1		;Go around again.
 
+gtstatus: cmp eoflag, 0
+        jne gtceof
+        mov dx,offset screrr
+        call poscur
+        mov dx,offset rdmsg
+        call tmsg
+        xor ah,ah               ; non-EOF failure selects protocol abort
+        ret
 gtceof:	cmp	cl, 0		;Had we gotten any data?
 	je	gteof0		;Nope.
 	mov	filflg,0FFh	;[23] fix ASCII extra buffers at eof
@@ -482,9 +492,12 @@ inbuf0:	push	bx
 	call	sinr
 	cmp	al, 0		;End of file?
 	je	inbuf1		;Still have data left.
-	mov	eoflag, 0FFH	;Set End-of-file.
+	cmp     al,1
+        jne     inberr
+        mov     eoflag, 0FFH    ; only sequential-read status 1 is EOF
 	mov	filflg, 0	;Buffer not empty.
 	mov	chrcnt, 0	;Say no characters.
+inberr:
 	pop	cx
 	pop	bx
 	ret
@@ -503,6 +516,7 @@ inbf21:	mov	ah, 0		;Zero the flag (buffer not empty).
 
 	DSEG $
 
+rdmsg db 'Source file read error$'
 temp1	dw	0
 temp2	dw	0
 dma	rb	80H
