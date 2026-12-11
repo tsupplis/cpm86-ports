@@ -8,6 +8,10 @@
 #include "bjtable.h"
 
 extern int bjvideo(int bios);
+extern void bjfill(unsigned segment, unsigned offset, int bytes, int rows,
+                   int stride, int pattern);
+extern void bjblit(unsigned offset, const unsigned char *pixels);
+static int direct_vga, cga_table;
 static int felt, paper, red, dark, gold;
 static char last[41];
 #define FELT_LEFT 16
@@ -34,6 +38,27 @@ static void line(int row, char *message)
     gfx_text(0, row, field, paper);
 }
 
+/* Felt rectangles start and end on byte boundaries and span an even
+ * number of bytes. CGA packs four pixels per byte and interleaves rows
+ * between two 8K banks, including on the Concurrent direct CGA renderer. */
+static void fill_felt(int left, int top, int right, int bottom)
+{
+    int width = right - left + 1, height = bottom - top + 1;
+    if (cga_table) {
+        int bank, y, rows;
+        for (bank = 0; bank < 2; ++bank) {
+            y = top + ((top ^ bank) & 1);
+            rows = (bottom - y + 2)/2;
+            if (rows > 0)
+                bjfill(0xb800, bank*8192 + (y/2)*80 + left/4,
+                       width/4, rows, 80, felt*0x55);
+        }
+    } else if (direct_vga)
+        bjfill(0xa000, 320U*top + left, width, height, 320, felt);
+    else
+        gfx_fill_rect(left, top, right, bottom, felt);
+}
+
 int table_open(int cga)
 {
     int version = osver();
@@ -47,6 +72,8 @@ int table_open(int cga)
         gfx_palette(0x10);
         gfx_palette(CGA_PALETTE_GRY);
     }
+    cga_table = cga;
+    direct_vga = bios && !cga;
     felt = cga ? 1 : 2;
     paper = cga ? 3 : 15;
     red = cga ? 2 : 4;
@@ -54,7 +81,7 @@ int table_open(int cga)
     gold = cga ? 3 : 14;
     gfx_text(3, 0, "BLACKJACK", gold);
     gfx_text(14, 0, "Pays 3:2   Hits soft 17", paper);
-    gfx_fill_rect(FELT_LEFT, FELT_TOP, FELT_RIGHT, FELT_BOTTOM, felt);
+    fill_felt(FELT_LEFT, FELT_TOP, FELT_RIGHT, FELT_BOTTOM);
     return 1;
 }
 
@@ -86,7 +113,7 @@ void table_split(void)
 {
     split = 1;
     hand_count[1] = 0;
-    gfx_fill_rect(FELT_LEFT, 84, FELT_RIGHT, 115, felt);
+    fill_felt(FELT_LEFT, 84, FELT_RIGHT, 115);
     line(16, "");
     caption(1, 0);
     caption(2, 0);
@@ -95,9 +122,10 @@ void table_split(void)
 void table_round(int wager)
 {
     char label[22];
+    if (hand_count[0]) fill_felt(FELT_LEFT, 33, FELT_RIGHT, 64);
+    if (hand_count[1]) fill_felt(FELT_LEFT, 84, FELT_RIGHT, 115);
     split = 0;
     memset(hand_count, 0, sizeof(hand_count));
-    gfx_fill_rect(FELT_LEFT, FELT_TOP, FELT_RIGHT, FELT_BOTTOM, felt);
     line(2, "");
     line(16, "");
     caption(0, 0);
@@ -157,7 +185,12 @@ static void draw_card(int lane, int left, int card)
                         col = ink;
                     tile.pixels[y][x] = col;
                 }
-            gfx_tile_draw(left + 8*tx, (lane ? 84 : 33) + 8*ty, &tile, GFX_COPY);
+            x = left + 8*tx;
+            y = (lane ? 84 : 33) + 8*ty;
+            if (direct_vga)
+                bjblit(320U*y + x, &tile.pixels[0][0]);
+            else
+                gfx_tile_draw(x, y, &tile, GFX_COPY);
         }
 }
 
