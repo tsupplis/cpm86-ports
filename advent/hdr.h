@@ -148,7 +148,7 @@ void drop (int, int);
 int vocab (char *, int, int);
 void poof (void);
 int confirm (char *);
-void save (char *, unsigned);
+int save (char *, unsigned);
 void ciao (void);
 int restore (char *);
 int restdat (int, unsigned);

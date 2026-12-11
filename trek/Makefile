@@ -15,7 +15,7 @@ trek.com: trek.o
 trek.cmd: trekcp.o
 	$(LD) -o $@ trekcp.o $(CPM86_LDFLAGS) 
 
-test: binaries
+test: binaries testtrek.cmd testtrek.com
 	sh test.sh
 
 trekcp.o: trek.c
@@ -26,3 +26,9 @@ trek.o: trek.c
 
 clean:
 	rm -rf *.o *.cmd *.com
+
+testtrek.cmd: testtrek.c trek.c
+	$(CC) -target=cpm86 $(CFLAGS) -o $@ $< -lm
+
+testtrek.com: testtrek.c trek.c
+	$(CC) -target=dos1 $(CFLAGS) -o $@ $< -lm

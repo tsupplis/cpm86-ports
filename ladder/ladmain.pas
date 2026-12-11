@@ -41,7 +41,10 @@ newLevel:
 
 restartLevel:
 
-  m.RemainingBonusTime := m.InitialBonusTime - 2 * (levelCycle - 1);
+  IF levelCycle - 1 > m.InitialBonusTime DIV 4 THEN
+    m.RemainingBonusTime := (m.InitialBonusTime + 1) DIV 2
+  ELSE
+    m.RemainingBonusTime := m.InitialBonusTime - 2 * (levelCycle - 1);
   InitActor(lad, ALAD, ladXY);
   DisperseRocks;
 

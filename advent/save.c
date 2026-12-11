@@ -8,12 +8,13 @@
 
 struct game game;
 
-void
+int
 save(savfile, offset)                   /* save game state to file      */
 char *savfile;
 unsigned offset;
 {
 	int fd, i;
+        long length;
         struct travlist *entry;
 
         if (offset == 0)
@@ -22,12 +23,14 @@ unsigned offset;
                 fd = open(savfile, O_WRONLY);
 	if (fd < 0) {
 	        printf("Cannot write to %s\n", savfile);
-		exit(0);
+		return 0;
 	}
         if (offset != 0) {               /* use offset                   */
-                lseek (fd, (long) offset, SEEK_SET);
+                if (lseek(fd, (long) offset, SEEK_SET) != (long) offset)
+                        goto failed;
         }
-        write(fd, &game, sizeof game);  /* write all game data          */
+        if (write(fd, &game, sizeof game) != sizeof game)
+                goto failed;
 
         for (i=0; i<LOCSIZ; i++) {      /* save travel lists            */
                 entry = travel[i];
@@ -36,13 +39,22 @@ unsigned offset;
                 while (entry != 0) {
                         /*printf("entry %d: next=%p conditions=%d tloc=%d tverb=%d\n",
                                 i, entry->next, entry->conditions, entry->tloc, entry->tverb);*/
-                        write(fd, entry, sizeof(*entry));
+                        if (write(fd, entry, sizeof(*entry)) != sizeof(*entry))
+                                goto failed;
                         entry = entry->next;
                 }
         }
-        printf("Saved %u bytes to %s\n",
-                (unsigned) lseek(fd, (long) 0, SEEK_CUR), savfile);
-	close(fd);
+        length = lseek(fd, (long) 0, SEEK_CUR);
+        if (close(fd) < 0)
+                goto discard;
+        printf("Saved %lu bytes to %s\n", (unsigned long) length, savfile);
+        return 1;
+failed:
+        close(fd);
+discard:
+        unlink(savfile);
+        printf("Cannot write to %s\n", savfile);
+        return 0;
 }
 
 int

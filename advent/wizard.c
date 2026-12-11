@@ -76,6 +76,7 @@ ciao()
 {
 	char fname[80];
         register char *c;
+        int oldday = saved, oldtime = savet;
 
 	for (;;) {
 	        printf("What would you like to call the saved version?\n");
@@ -93,7 +94,12 @@ ciao()
 		printf("I can't use that one.\n");
 		return;
 	}
-	save(fname, 0);
+	datime(&saved, &savet);
+	if (!save(fname, 0)) {
+		saved = oldday;
+		savet = oldtime;
+		return;
+	}
 	printf("                    ^\n");
 	printf("That should do it.  Gis revido.\n");
 	exit(0);

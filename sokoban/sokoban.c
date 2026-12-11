@@ -281,6 +281,7 @@ typedef struct _pos_t
 #define E_TOMUCHROWS 5
 #define E_TOMUCHCOLS 6
 #define E_ENDGAME 7
+#define E_NOLEVEL 8
 #define E_NOUSER 9
 #define E_FOPENSAVE 10
 #define E_WRITESAVE 11
@@ -809,6 +810,8 @@ int readscreen()
             }
         }
         sk_resource_close(&screen);
+        if (ret == 0 && c == EOF && rows == 0 && j == 0 && level > 1)
+            ret = E_NOLEVEL;
         if ((ret == 0) && (ppos.x == -1))
             ret = E_PLAYPOS2;
     }
@@ -988,6 +991,8 @@ int gameloop()
     /* initscr(); cbreak(); noecho(); */
     if (!optrestore)
         ret = readscreen();
+    if (ret == E_NOLEVEL)
+        ret = E_LEVELTOOHIGH;
     while (ret == 0)
     {
         if ((ret = play()) == 0)
@@ -999,7 +1004,11 @@ int gameloop()
     }
     clrscr();
     refresh();
-    /* nocbreak(); echo(); endwin(); */
+    if (ret == E_NOLEVEL)
+    {
+        puts("Congratulations! You solved every level.");
+        return 0;
+    }
     return (ret);
 }
 
@@ -1032,7 +1041,7 @@ char *message[] = {
 
 void errmess(int ret)
 {
-    if (ret != E_ENDGAME)
+    if (ret && ret != E_ENDGAME)
     {
         fprintf(stderr, "%s: ", prgname);
         switch (ret)

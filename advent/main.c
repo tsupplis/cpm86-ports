@@ -28,8 +28,7 @@ char **argv;
                 rdata(DATFILE, "advent.dat");
                 linkdata();
                 poof();
-                save("advent.dat", DATSIZE);
-                exit(0);
+                exit(save("advent.dat", DATSIZE) ? 0 : 1);
 	}
         /* try local file first */
         datfd = open("advent.dat", O_RDONLY);
@@ -330,7 +329,6 @@ char **argv;
 			printf("you will have to wait at least");
 			printf(" %d minutes before continuing.",latncy);
 			if (!yes(200,54,54)) goto l2012;
-			datime(&saved, &savet);
                         ciao();
 			continue;
 		    case 31:                    /* hours=8310           */

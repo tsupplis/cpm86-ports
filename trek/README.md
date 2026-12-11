@@ -35,7 +35,8 @@ Course is a number **1–8.9** mapping to compass headings:
         5 \ 4
 ```
 
-Warp factor **0–12**. Warp > 0.2 requires undamaged warp engines.  
+Warp factor **0.125–12**. Warp > 0.2 requires undamaged warp engines.
+
 Energy cost = `warp × 8 × 2` units per move.
 
 ## Sector map

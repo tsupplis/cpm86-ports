@@ -96,6 +96,19 @@ with tempfile.TemporaryDirectory(prefix='sokoban-resources-') as folder:
         assert ('TEMPORARY CHECKPOINTS' in output) == (mode in ('help', 'undo'))
         assert '(PAGE BREAK)' not in output and '(END)' not in output
 
+    # A one-push final puzzle exercises the normal victory path.
+    final = base/'final.cmd'
+    shutil.copyfile(build/'tgame.cmd', final)
+    run(CMDMOD+['-d', final.name, '2'], base)
+    puzzle = b'#####\n#@$.#\n#####\n\f\n'
+    group_data = struct.pack('<4sHHHH', b'SKR1', 12, len(puzzle),
+                             12+len(puzzle), len(DATA[1])) + puzzle + DATA[1]
+    fixture = base/'final.bin'
+    fixture.write_bytes(group_data)
+    embed(final, fixture, base)
+    output = run(['emu2', str(final), 'finish'], wd)
+    assert 'You solved every level.' in output, output
+
     image = (build/'tres.cmd').read_bytes()
     offset, size = group(image)
     padded = bytearray(image)

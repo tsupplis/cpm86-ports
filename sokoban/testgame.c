@@ -50,8 +50,14 @@ int main(int argc, char **argv)
             printf("LEVEL %d %d %d %d %d %d %d %u\n", level, rows, cols,
                    packets, savepack, ppos.x, ppos.y, hash);
         }
-        need(readscreen() == E_PLAYPOS2, "stop past last level");
+        need(readscreen() == E_NOLEVEL, "stop past last level");
         puts("LEVELS PASS");
+        return 0;
+    }
+    if (!stricmp(argv[1], "finish")) {
+        level = 1;
+        keys = "l";
+        need(gameloop() == 0 && keypos == 1, "solve the final puzzle");
         return 0;
     }
     level = 1;

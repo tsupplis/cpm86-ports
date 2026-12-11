@@ -12,6 +12,8 @@ OBJS=life.o
 
 binaries: life.cmd life.com
 
+life.o: lifedly.asm
+
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
@@ -24,3 +26,13 @@ life.cmd: $(OBJS)
 
 clean:
 	$(RM) *.o *.cmd *.com
+
+test: binaries testlife.cmd testlife.com
+	timeout 10 emu2 testlife.cmd | grep -a 'Life checks passed' >/dev/null
+	timeout 10 emu2 testlife.com | grep -a 'Life checks passed' >/dev/null
+
+testlife.cmd: testlife.c life.c lifedly.asm
+	$(CC) -target=cpm86 $(CFLAGS) -o $@ $<
+
+testlife.com: testlife.c life.c lifedly.asm
+	$(CC) -target=dos1 $(CFLAGS) -o $@ $<

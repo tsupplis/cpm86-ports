@@ -173,7 +173,7 @@ void life_clear_display()
   fflush(stdout);
   }
 
-/* Calculate which cells live and which die.  Returns number of changed cells. */
+/* After drawing, lastgrid holds the complete previous generation. */
 int life_evolve()
   {
   char *_grid     = (char *)grid;
@@ -190,21 +190,21 @@ int life_evolve()
       if (i > 0)
         {
         row_above = i - 1;
-        if (j > 0        && grid[row_above][j - 1]) c++;
-        if (                grid[row_above][j])      c++;
-        if (j < COLS - 1 && grid[row_above][j + 1]) c++;
+        if (j > 0        && lastgrid[row_above][j - 1]) c++;
+        if (                lastgrid[row_above][j])      c++;
+        if (j < COLS - 1 && lastgrid[row_above][j + 1]) c++;
         }
-      if (j > 0        && _grid[offset - 1]) c++;
-      if (j < COLS - 1 && _grid[offset + 1]) c++;
+      if (j > 0        && _lastgrid[offset - 1]) c++;
+      if (j < COLS - 1 && _lastgrid[offset + 1]) c++;
       if (i < ROWS - 1)
         {
         row_below = i + 1;
-        if (j > 0        && grid[row_below][j - 1]) c++;
-        if (                grid[row_below][j])      c++;
-        if (j < COLS - 1 && grid[row_below][j + 1]) c++;
+        if (j > 0        && lastgrid[row_below][j - 1]) c++;
+        if (                lastgrid[row_below][j])      c++;
+        if (j < COLS - 1 && lastgrid[row_below][j + 1]) c++;
         }
 
-      if (_grid[offset])
+      if (_lastgrid[offset])
         {
         if (c != 2 && c != 3)
           _grid[offset] = 0;
@@ -238,7 +238,6 @@ void life_init_grid()
     c = rand() % COLS;
     grid[r][c] = 1;
     }
-  memcpy(lastgrid, grid, sizeof(grid));
   }
 
 int main(argc, argv)

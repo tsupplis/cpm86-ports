@@ -12,7 +12,7 @@
 /* ------------------------------------------------------------------ */
 /* Constants                                                           */
 /* ------------------------------------------------------------------ */
-#define G               12       /* grid size (quadrants and sectors)  */
+#define G               8       /* grid size (quadrants and sectors)  */
 #define KLINGON_SHIELDS 400     /* initial klingon shield strength     */
 
 /* sector map codes (index into glyphs-1) */
@@ -85,8 +85,8 @@ static double kdist(game_context_t *g,int i)
 /* random sector coords 0-7 */
 static void rxy(game_context_t *g,int *x, int *y)
 {
-    *x = (int)(rnd() * 8);
-    *y = (int)(rnd() * 8);
+    *x = (int)(rnd() * G);
+    *y = (int)(rnd() * G);
 }
 
 /* random empty sector */
@@ -128,7 +128,7 @@ static void chkcond(game_context_t *g)
     int i, j;
     for (i = g->ent_row-1; i <= g->ent_row+1; i++) {
         for (j = g->ent_col-1; j <= g->ent_col+1; j++) {
-            if (i < 0 || i > 7 || j < 0 || j > 7) continue;
+            if (i < 0 || i >= G || j < 0 || j >= G) continue;
             if (g->sector[i][j] == BASE) {
                 strcpy(g->condition, "DOCKED");
                 g->energy = g->energy_max;
@@ -194,8 +194,8 @@ static void enter_quad(game_context_t *g)
 {
     int i, n, sx, sy;
 
-    if (g->quad_row < 0 || g->quad_row > 7 || g->quad_col < 0 || g->quad_col > 7) {
-        g->quad_row = (int)(rnd()*8); g->quad_col = (int)(rnd()*8);
+    if (g->quad_row < 0 || g->quad_row >= G || g->quad_col < 0 || g->quad_col >= G) {
+        g->quad_row = (int)(rnd()*G); g->quad_col = (int)(rnd()*G);
     }
 
     /* decode quadrant: klingons*100 + bases*10 + stars */
@@ -244,6 +244,7 @@ static void init_game(game_context_t *g)
     int i, j, k, b, stars;
     double n;
 
+    memset(g->damage, 0, sizeof(g->damage));
     for (i = 0; i < G; i++)
         for (j = 0; j < G; j++) g->galaxy_record[i][j] = -1;
 
@@ -325,7 +326,7 @@ static void lrs(game_context_t *g)
     for (i = g->quad_row-1; i <= g->quad_row+1; i++) {
         printf("   ");
         for (j = g->quad_col-1; j <= g->quad_col+1; j++) {
-            if (i < 0 || i > 7 || j < 0 || j > 7) {
+            if (i < 0 || i >= G || j < 0 || j >= G) {
                 printf("***");
             } else {
                 g->galaxy_record[i][j] = g->quadrant[i][j];
@@ -367,7 +368,7 @@ static void do_move(game_context_t * g, int is_torp, double course, double warp)
     double yp, xp, dy, dx, ang;
     int n, i, yr, xr, crossed;
 
-    n  = is_torp ? 15 : (int)(warp * 8);
+    n  = is_torp ? 15 : (int)(warp * G);
     yp = g->ent_row + 0.5;
     xp = g->ent_col + 0.5;
 
@@ -388,7 +389,7 @@ static void do_move(game_context_t * g, int is_torp, double course, double warp)
         yp += dy; xp += dx;
         yr = (int)yp; xr = (int)xp;
 
-        if (xr < 0 || xr > 7 || yr < 0 || yr > 7) {
+        if (xr < 0 || xr >= G || yr < 0 || yr >= G) {
             crossed = 1; break;
         }
 
@@ -469,10 +470,10 @@ static void do_move(game_context_t * g, int is_torp, double course, double warp)
     }
 
     if (crossed) {
-        g->quad_row = (int)(g->quad_row + warp*dy + (g->ent_row+0.5)/8.0);
-        g->quad_col = (int)(g->quad_col + warp*dx + (g->ent_col+0.5)/8.0);
-        if (g->quad_row < 0 || g->quad_row > 7 || g->quad_col < 0 || g->quad_col > 7) {
-            g->quad_row = (int)(rnd()*8); g->quad_col = (int)(rnd()*8);
+        g->quad_row = (int)(g->quad_row + warp*dy + (g->ent_row+0.5)/G);
+        g->quad_col = (int)(g->quad_col + warp*dx + (g->ent_col+0.5)/G);
+        if (g->quad_row < 0 || g->quad_row >= G || g->quad_col < 0 || g->quad_col >= G) {
+            g->quad_row = (int)(rnd()*G); g->quad_col = (int)(rnd()*G);
         }
         enter_quad(g);
     } else {
@@ -591,8 +592,13 @@ get_wc:
     if (scanf("%lf", &course) != 1 || course < 1) return;
     if (course > 9) goto get_wc;
 
-    printf("Warp (0-12)? ");
+    printf("Warp (0.125-12)? ");
     if (scanf("%lf", &w) != 1 || w <= 0) goto get_wc;
+
+    if (w < 1.0 / G || w > 12.0) {
+        printf("Warp must be between 0.125 and 12.\n");
+        goto get_wc;
+    }
 
     if (w > 0.2 && g->damage[0] > 0) {
         printf("%s damaged, max is .2\n", subsystem[0]);
