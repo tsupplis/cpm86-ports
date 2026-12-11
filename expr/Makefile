@@ -3,9 +3,9 @@ LD = aztec43_acc
 LIB = aztec43_lib
 CMDINFO=pcdev_cmdinfo
 CFLAGS = -target=cpm86 -I. -squeeze
-LDFLAGS = -target=cpm86 -lm
+LDFLAGS = -target=cpm86 -mfloat=auto -lm
 
-.PHONY = all clean
+.PHONY: all clean test
 
 all: expr.cmd tinyexpr.lib 
 
@@ -44,18 +44,16 @@ expl3.cmd: expl3.o tinyexpr.lib
 	$(LD) -o $@ expl3.o tinyexpr.lib $(LDFLAGS)
 	$(CMDINFO) $@
 
+expr.cmd expl.cmd expl2.cmd expl3.cmd smoke.cmd reg.cmd: Makefile
+
 # --------------------------------------------------------------------
 # Compile rules
 # --------------------------------------------------------------------
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-test: expl.cmd expl2.cmd expl3.cmd smoke.cmd reg.cmd
-	emu2 expl.cmd
-	emu2 expl2.cmd "45+sqrt(34)"
-	emu2 expl3.cmd
-	emu2 smoke.cmd
-	emu2 reg.cmd
+test: expr.cmd expl.cmd expl2.cmd expl3.cmd smoke.cmd reg.cmd
+	python3 test.py
 
 clean:
 	rm -f *.o *.com *.cmd *.lib

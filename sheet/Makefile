@@ -4,8 +4,8 @@ OBJS = sheet.o view.o keys.o entry.o funcs.o dates.o finance.o formula.o clip.o 
 
 all: sheet.cmd
 
-sheet.cmd: $(OBJS) util.lib
-	$(CC) -target=cpm86 -o sheetnew.cmd $(OBJS) util.lib -lm
+sheet.cmd: $(OBJS) util.lib Makefile
+	$(CC) -target=cpm86 -o sheetnew.cmd $(OBJS) util.lib -mfloat=auto -lm
 	cmdmod -t EXTRA -n fff0 -m fff0 sheetnew.cmd 2
 	mv sheetnew.cmd $@
 

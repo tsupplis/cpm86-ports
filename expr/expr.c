@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
+#include <ctype.h>
 
 
 char * fgets(char*, int, FILE*);
@@ -82,7 +83,8 @@ static void repl() {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 3 && strcmp(argv[1], "-e") == 0) {
+    /* CP/M folds the command tail to uppercase before starting EXPR. */
+    if (argc == 3 && (strcmp(argv[1], "-E") == 0 || strcmp(argv[1], "-e") == 0)) {
         strlower(argv[2]);
         if (eval(argv[2]) == -1) {
             return 1;
@@ -93,8 +95,8 @@ int main(int argc, char **argv) {
         repl();
         return 0;
     } else {
-        printf("Usage: %s\n", argv[0]);
-        printf("       %s -e <expression>\n", argv[0]);
+        printf("Usage: EXPR\n");
+        printf("       EXPR -e <expression>\n");
         return 1;
     }
 }

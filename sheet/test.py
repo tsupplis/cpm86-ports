@@ -2,11 +2,13 @@
 
 from pathlib import Path
 import re
+import fcntl
 import os
 import pty
 import subprocess
 import select
 import time
+import termios
 import tty
 import tempfile
 
@@ -26,6 +28,12 @@ def read_until(proc, marker):
     return bytes(output)
 
 
+def attach_keyboard():
+    # emu2 opens /dev/tty for keyboard input, including scripted keystrokes.
+    os.setsid()
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+
 def run(folder, commands, *args, after_load=None, until_saved=False):
     script = folder / "keys.txt"
     script.write_bytes(commands.encode())
@@ -40,6 +48,7 @@ def run(folder, commands, *args, after_load=None, until_saved=False):
             ["emu2", *options, "-s", str(script), str(cmd), *args],
             cwd=folder,
             stdin=slave,
+            preexec_fn=attach_keyboard,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         ) as proc:
