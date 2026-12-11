@@ -15,11 +15,22 @@ bjvideo_ proc near
         xor bx,bx
         int 10h
         cmp al,1Ah
-        jne crt
+        jne ega_probe
         cmp bl,7                ; VGA monochrome or color
         je  vga
         cmp bl,8
         je  vga
+        cmp bl,4                ; EGA with color monitor
+        je  ega
+        jmp short crt
+ega_probe:
+        mov ax,1200h
+        mov bx,0FF10h           ; EGA configuration, BH=0 for color
+        int 10h
+        or  bh,bh
+        jnz crt
+ega:    mov ax,0Dh
+        jmp short done
 crt:    mov ax,40h
         mov es,ax
         xor ax,ax               ; monochrome or unknown: stay in text
@@ -92,5 +103,88 @@ tilerow:
         pop bp
         ret
 bjblit_ endp
+; EGA mode 0Dh. Fill whole bytes (eight pixels) using write mode 2,
+; restoring mode 0 before interrupts resume on each scanline.
+        public bjefill_
+bjefill_ proc near
+        push bp
+        mov bp,sp
+        push es
+        push di
+        push bx
+        mov ax,0A000h
+        mov es,ax
+        mov di,4[bp]
+        mov bx,8[bp]
+        cld
+efrow:  pushf
+        cli
+        mov dx,03CEh
+        mov ax,0205h
+        out dx,ax
+        mov al,byte ptr 10[bp]
+        mov cx,6[bp]
+        rep stosb
+        mov ax,0005h
+        out dx,ax
+        popf
+        add di,40
+        sub di,6[bp]
+        dec bx
+        jnz efrow
+        pop bx
+        pop di
+        pop es
+        pop bp
+        ret
+bjefill_ endp
+
+; Mode 13h opaque 8x8 ROM glyph, same vector 43h as the XIOS renderer.
+; The compiler passes printable ASCII and an in-bounds screen offset.
+        public bjglyph_
+bjglyph_ proc near
+        push bp
+        mov bp,sp
+        push ds
+        push es
+        push si
+        push di
+        push bx
+        xor ax,ax
+        mov es,ax
+        lds si,es:[010Ch]
+        mov ax,6[bp]
+        mov cl,3
+        shl ax,cl
+        add si,ax
+        mov ax,0A000h
+        mov es,ax
+        mov di,4[bp]
+        mov bh,byte ptr 8[bp]
+        mov bl,8
+        cld
+glyphrow:
+        lodsb
+        mov dl,al
+        mov cx,8
+glyphbit:
+        xor al,al
+        shl dl,1
+        jnc glyphstore
+        mov al,bh
+glyphstore:
+        stosb
+        loop glyphbit
+        add di,312
+        dec bl
+        jnz glyphrow
+        pop bx
+        pop di
+        pop si
+        pop es
+        pop ds
+        pop bp
+        ret
+bjglyph_ endp
 codeseg ends
         end

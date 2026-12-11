@@ -11,7 +11,23 @@ extern int bjvideo(int bios);
 extern void bjfill(unsigned segment, unsigned offset, int bytes, int rows,
                    int stride, int pattern);
 extern void bjblit(unsigned offset, const unsigned char *pixels);
-static int direct_vga, cga_table;
+extern void bjefill(unsigned offset, int bytes, int rows, int color);
+extern void bjglyph(unsigned offset, int ch, int color);
+static int table_mode, native_vga;
+
+static void table_text(int col, int row, char *message, int color)
+{
+    unsigned offset = 2560U*row + 8*col;
+    if (!native_vga) {
+        gfx_text(col, row, message, color);
+        return;
+    }
+    while (*message && col++ < 40) {
+        int ch = (unsigned char)*message++;
+        bjglyph(offset, ch < 128 ? ch : '?', color);
+        offset += 8;
+    }
+}
 static int felt, paper, red, dark, gold;
 static char last[41];
 #define FELT_LEFT 16
@@ -35,7 +51,7 @@ static void line(int row, char *message)
     memset(field, ' ', 40);
     memcpy(field + left, message, length);
     field[40] = 0;
-    gfx_text(0, row, field, paper);
+    table_text(0, row, field, paper);
 }
 
 /* Felt rectangles start and end on byte boundaries and span an even
@@ -44,7 +60,7 @@ static void line(int row, char *message)
 static void fill_felt(int left, int top, int right, int bottom)
 {
     int width = right - left + 1, height = bottom - top + 1;
-    if (cga_table) {
+    if (table_mode == MODE_CGA_320X200) {
         int bank, y, rows;
         for (bank = 0; bank < 2; ++bank) {
             y = top + ((top ^ bank) & 1);
@@ -53,10 +69,12 @@ static void fill_felt(int left, int top, int right, int bottom)
                 bjfill(0xb800, bank*8192 + (y/2)*80 + left/4,
                        width/4, rows, 80, felt*0x55);
         }
-    } else if (direct_vga)
+    } else if (table_mode == MODE_EGA_320X200) {
+        bjefill(40U*top + left/8, width/8, height, felt);
+    } else {
+        /* After either backend accepts mode 13h it exposes the same linear page. */
         bjfill(0xa000, 320U*top + left, width, height, 320, felt);
-    else
-        gfx_fill_rect(left, top, right, bottom, felt);
+    }
 }
 
 int table_open(int cga)
@@ -65,22 +83,27 @@ int table_open(int cga)
     int bios = version == 0x22 || version >= 0x60 ||
                (version == 0x41 && !(ostype() & OSTYPE_MULTIUSER));
     int adapter = bjvideo(bios);
-    if (cga || (bios && adapter != MODE_VGA_320X200) ||
-        gfx_mode(MODE_VGA_320X200) != 0) {
+    if (!cga && (!bios || adapter == MODE_VGA_320X200) &&
+        gfx_mode(MODE_VGA_320X200) == 0)
+        table_mode = MODE_VGA_320X200;
+    else if (!cga && (!bios || adapter == MODE_EGA_320X200) &&
+             gfx_mode(MODE_EGA_320X200) == 0)
+        table_mode = MODE_EGA_320X200;
+    else {
         if (!adapter || gfx_mode(MODE_CGA_320X200) != 0) return 0;
-        cga = 1;
+        table_mode = MODE_CGA_320X200;
         gfx_palette(0x10);
         gfx_palette(CGA_PALETTE_GRY);
     }
-    cga_table = cga;
-    direct_vga = bios && !cga;
+    cga = table_mode == MODE_CGA_320X200;
+    native_vga = !bios && table_mode == MODE_VGA_320X200;
     felt = cga ? 1 : 2;
     paper = cga ? 3 : 15;
     red = cga ? 2 : 4;
     dark = cga ? 0 : 1;
     gold = cga ? 3 : 14;
-    gfx_text(3, 0, "BLACKJACK", gold);
-    gfx_text(14, 0, "Pays 3:2   Hits soft 17", paper);
+    table_text(3, 0, "BLACKJACK", gold);
+    table_text(14, 0, "Pays 3:2   Hits soft 17", paper);
     fill_felt(FELT_LEFT, FELT_TOP, FELT_RIGHT, FELT_BOTTOM);
     return 1;
 }
@@ -105,7 +128,7 @@ static void caption(int lane, int points)
                  lane == 1 ? "Hand 1" : "Hand 2";
     if (points) sprintf(label, "%s  %2d", name, points);
     else strcpy(label, name);
-    gfx_text((center_x(lane) - 4*(int)strlen(label))/8,
+    table_text((center_x(lane) - 4*(int)strlen(label))/8,
              lane ? 16 : 2, label, paper);
 }
 
@@ -187,7 +210,7 @@ static void draw_card(int lane, int left, int card)
                 }
             x = left + 8*tx;
             y = (lane ? 84 : 33) + 8*ty;
-            if (direct_vga)
+            if (table_mode == MODE_VGA_320X200)
                 bjblit(320U*y + x, &tile.pixels[0][0]);
             else
                 gfx_tile_draw(x, y, &tile, GFX_COPY);

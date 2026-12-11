@@ -60,6 +60,8 @@ tinybas/hammurab.cmd
 tinybas/wumpus.c
 tinybas/wumpus.com
 tinybas/wumpus.cmd
+!blackjak/util.lib
+!foundry/util.lib
 !sokoban/util.lib
 !util/util.lib
 !arc/util.lib
