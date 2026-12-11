@@ -70,3 +70,4 @@ tinybas/wumpus.cmd
 !/ref/bootsect.bin
 !/ref/loader.bin
 !/cpu/samples/ver.com
+/advent/advent.dat
