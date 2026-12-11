@@ -5,7 +5,7 @@ SUBDIRS2=tinybas xlisp vtl2 ratfor diskstat sokoban edlin advent
     
 SUBDIRS3=trek expr edix arc rogue cpu ladder patcher page frag
 
-SUBDIRS4=focal setboot yacc ansi2kr res86 sd du
+SUBDIRS4=focal setboot yacc ansi2kr res86 sd du sprolog
 
 SUBDIRS5=tinasm figforth modem9 blackjak foundry sheet sweep
 
@@ -17,7 +17,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du sheet sweep,$(SUBDIRS))
+TEST_SUBDIRS=$(filter expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du sheet sweep sprolog,$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
@@ -39,7 +39,7 @@ DATA2 = $(addprefix tinybas/,a.bas hammurab.bas hurkle.bas lander.bas mandel.bas
         xlisp/demo.lsp xlisp/pt.lsp xlisp/t.lsp ratfor/fib.r advent/advent.dat
 DATA3 = expr/tinyexpr.h expr/tinyexpr.lib cpu/samples/ver.com ladder/ladder.dat \
         rogue/init.ovr rogue/save.ovr rogue/score.ovr
-DATA4 = focal/queens.foc focal/sieve.foc
+DATA4 = focal/queens.foc focal/sieve.foc sprolog/sprolog.ini sprolog/examples/exampl1.spr
 DATA5 = figforth/examples/demo.blk sheet/budget.slk sheet/weekly.slk
 
 DISKS = 1 2 3 4 5
