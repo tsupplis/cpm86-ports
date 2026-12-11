@@ -24,7 +24,7 @@ Further tools are available from companion projects:
 | make build utility | make | [CP/M-86 Make](https://github.com/tsupplis/cpm86-make) |
 | microsoft basic | msbasic | [CP/M-86 MS-BASIC](https://github.com/tsupplis/cpm86-msbasic) |
 | vedit editor | vedit | [VEDIT Project](https://github.com/johnsonjh/VEDIT) |
-
+| rpn language and calculator | rpm | [RPN Calculator](https://github.com/tsupplis/rpn) |
 Ancillary goals:
 - They also expose some practices of CP/M-80 to CP/M-86 translation.
 - The following development tools are used and demonstrated: xlt-86, aztec acc 4.2/4.3, am86, rasm86, nasm, masm, turbo pascal 3.0 (as a cli) 
