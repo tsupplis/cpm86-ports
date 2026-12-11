@@ -117,6 +117,7 @@ Ancillary goals:
 | [patcher](patcher/README.md) | Build a dedicated binary patch installer with expected-byte verification | PATCHER 1.0 (8-Jan-2001) | Public domain | |
 | [ratfor](ratfor/README.md) | RATFOR v1.05 preprocessor — translates structured Fortran to standard Fortran 77; use `-u` for DR Fortran-77 compatible upper-case output | Brian Gaeke / UofA Ratfor C sources | Public domain | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
 | [res86](res86/README.md) | Interactive 8086 disassembler with symbols, comments and assembly listings | RESOURCE / RES86 2.4, Christensen, Etienne and Earnest | Historical copyright; no explicit license grant found | CP/M-86 CMD and COM images; hardened loading and annotation tables |
+| [sprolog](sprolog/README.md) | Small Prolog 2.0 interpreter | Henri de Feraudy | Public domain | [User manual](sprolog/MANUAL.md) |
 | [tinybas](tinybas/README.md) | Tiny BASIC interpreter | Classic Tiny BASIC sources | Public domain / Abandonware | |
 | [xlisp](xlisp/) | Lisp interpreter and runtime | David Betz | Public domain / Abandonware | |
 | [yacc](yacc/) | YACC-compatible parser generator | RetroBSD / original yacc sources | BSD-style | |
@@ -174,7 +175,7 @@ build also leaves each image in the repository as `cpmtest1.img` through
 | `ports1.img` | filer, lbr, fv, seemem, disk7, wash15, xsq, uucp, grep, sed, diff, ndbm, life, kermit, crc, banner, tr, uniq, sort, dc | NDBM header and library |
 | `ports2.img` | tinybas, xlisp, vtl2, ratfor, diskstat, sokoban, edlin, advent | BASIC, Lisp, VTL and RATFOR examples, plus `ADVENT.DAT` |
 | `ports3.img` | trek, expr, edix, arc, rogue, cpu, ladder, patcher, page, frag | TinyExpr header and library, Rogue overlays, `LADDER.DAT` and the CPU emulator sample `VER.COM` |
-| `ports4.img` | focal, setboot, yacc, ansi2kr, res86, sd, du | FOCAL examples `QUEENS.FOC` and `SIEVE.FOC` |
+| `ports4.img` | focal, setboot, yacc, ansi2kr, res86, sd, du, sprolog | FOCAL examples, Small Prolog startup library and `EXAMPL1.SPR` |
 | `ports5.img` | tinasm, figforth, modem9, blackjak, foundry, sheet, sweep | fig-FORTH screens in `DEMO.BLK`, Sheet examples in `BUDGET.SLK` and `WEEKLY.SLK` |
 
 ## Cross-development environment

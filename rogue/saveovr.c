@@ -33,12 +33,19 @@ write_string(s, fd)
         char *s;
         int fd;
 {
-	short n;
+	short n, count;
+	char encoded[40];
 
 	n = strlen(s) + 1;
-	xxxx(s, n);
 	r_write(fd, (char *) &n, sizeof(short));
-	r_write(fd, s, n);
+	while (n && !write_failed) {
+		count = n > (short) sizeof(encoded) ? sizeof(encoded) : n;
+		memcpy(encoded, s, count);
+		xxxx(encoded, count);
+		r_write(fd, encoded, count);
+		s += count;
+		n -= count;
+	}
 }
 
 static void
@@ -201,7 +208,10 @@ real_save_into_file(sfile)
 	md_gct(&rt_buf);
 	rt_buf.second += 10;		/* allow for some processing time */
 	r_write(fd, (char *) &rt_buf, sizeof(rt_buf));
-	close(fd);
+	if (close(fd) < 0 && !write_failed) {
+		message("could not finish saving game", 0);
+		write_failed = 1;
+	}
 
 	if (write_failed) {
 		(void) md_df(sfile);	/* delete file */
