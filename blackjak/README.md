@@ -4,7 +4,13 @@ A new C implementation of the house rules in the accompanying
 `blackjac.bas`, a historical BASIC listing attributed to an unknown author.
 `rules.c` scores hands, checks actions, settles wagers and shuffles the deck
 using a supplied random picker. `blackjac.c` handles the console and the
-round sequence. The game uses standard C console calls and CP437 box drawing characters
+round sequence. On CP/M-86, `BLACKJAK` opens a 320×200 VGA card table using
+the first 16 palette entries. It falls back to four-color CGA, then text.
+Use `-c` to request CGA or `-t` for text. The dealer sits above the player. Split hands appear side by side,
+with a total beneath each hand. Overlapping cards keep their rank and suit visible.
+Enter each wager or action followed by Return. Esc leaves the graphics table.
+
+The text version uses standard C console calls and CP437 box drawing characters
 for the cards. Suits use printable letters (S, D, H, C). The dealer's hole card
 shows a patterned back until the reveal. The CP/M-86 build uses the VT52 color
 extension for bright red hearts and diamonds and bright blue clubs and spades.
@@ -12,7 +18,7 @@ It returns to the normal foreground after each colored card row. The DOS
 build uses the standard console color.
 
 Use `BLACKJAK -g` on a PC text console that draws the CP437 glyphs for
-bytes 03h–06h (hearts, diamonds, clubs, spades). Use the default suit letters
+bytes 03h–06h (hearts, diamonds, clubs, spades). Use `-t` on CP/M-86 for suit letters
 on emu2's host-terminal output or a serial terminal.
 
 Build with `make` using Aztec C 4.3. Run `BLACKJAK` on CP/M-86

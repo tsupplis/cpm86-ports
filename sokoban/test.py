@@ -63,12 +63,12 @@ check_image((ROOT/'sokoban.cmd').read_bytes(), DATA)
 with tempfile.TemporaryDirectory(prefix='sokoban-resources-') as folder:
     base = Path(folder)
     build = base/'build'; build.mkdir()
-    for name in ('sokoban.c', 'config.h', 'gameio.c', 'gameio.h', 'conio.h',
+    for name in ('skvideo.asm', 'sktiles.c', 'sktiles.h', 'board.c', 'board.h', 'gfx.h', 'sokoban.c', 'config.h', 'gameio.c', 'gameio.h', 'conio.h',
                  'util.h', 'util.lib', 'resource.c', 'resource.h', 'help.c',
                  'help.h', 'testgame.c', 'testres.c'):
         shutil.copy2(ROOT/name, build/name)
     run(CC+['-target=cpm86', '-I.', '-squeeze', '-o', 'tgame.cmd',
-            'testgame.c', 'resource.c', 'gameio.c', 'util.lib'], build)
+            'testgame.c', 'board.c', 'sktiles.c', 'skvideo.asm', 'resource.c', 'gameio.c', 'util.lib'], build)
     run(CC+['-target=cpm86', '-I.', '-squeeze', '-o', 'tres.cmd',
             'testres.c', 'resource.c'], build)
     for binary in ('tgame.cmd', 'tres.cmd'):
@@ -142,7 +142,7 @@ with tempfile.TemporaryDirectory(prefix='sokoban-resources-') as folder:
     for i, name in enumerate(NAMES):
         rebuild = base/('rebuild'+str(i)); rebuild.mkdir()
         for path in ROOT.iterdir():
-            if path.is_file() and (path.suffix in ('.c', '.h', '.o', '.cmd', '.bin', '.lib', '.dat', '.hlp')
+            if path.is_file() and (path.suffix in ('.asm', '.c', '.h', '.o', '.cmd', '.bin', '.lib', '.dat', '.hlp')
                                    or path.name in ('Makefile', 'packres.py')):
                 shutil.copy2(path, rebuild/path.name)
         updated = list(DATA)

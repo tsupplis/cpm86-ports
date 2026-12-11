@@ -29,7 +29,7 @@ image = Path(__file__).resolve().with_name("foundry.cmd")
 with tempfile.TemporaryDirectory(prefix="foundry-") as work:
     for version in ("2.2", "3.1", "4.1"):
         for mono in (False, True):
-            args = ["-S"] + (["-M"] if mono else [])
+            args = ["-S"] + (["-M"] if mono else ["-T"])
             env = dict(os.environ, EMU2_CPM_VER=version, EMU2_CPM_VT52="0")
             result = subprocess.run(
                 [sys.argv[1], "-c", "8086", str(image), *args], cwd=work,

@@ -1,13 +1,15 @@
 # Sokoban
 
-CP/M-86 port of a Unix curses clone of sokoban.
+CP/M-86 port of Sokoban with a tiled VGA board.
 
 **Freeware by Russell Marks (ber@astbe).**
 
 I found it as part of the ZCN repository: https://github.com/jamesots/zcn
 
-The C source has been modified for VT52 terminal compatibility, and some
-unused variables have been removed.
+Run `SOKOBAN` for 320×200 VGA in 16 colors. Use `SOKOBAN -c` for
+320×200 four-color CGA, or `SOKOBAN -t` for the VT52 text board. Each accepts
+a starting level, for example `SOKOBAN -c 5`. If the graphics driver rejects
+VGA, the game tries CGA and then text.
 
 `sokoban.cmd` is the compiled CP/M-86 binary.
 
@@ -36,7 +38,12 @@ The arrow keys also move the player. VT52 (`ESC A`..`ESC D`) and VT100
 
 ## The game
 
-Characters in the level files, and how they are drawn on the IBM PC:
+The graphics board uses brick walls, cross-braced crates and diamond-shaped
+goals. A check mark identifies a stored crate. Corners mark a goal under the
+player. Both graphics modes use one 8×8 tile per cell. They fit the full
+40×23 board and leave room for the counters.
+
+In VT52 text mode the symbols are:
 
 | Symbol | On screen | Colour | Meaning |
 | ------ | --------- | ------ | ------- |
@@ -47,7 +54,7 @@ Characters in the level files, and how they are drawn on the IBM PC:
 | `*` | `■■` | bright green | saved packet |
 | `#` | `██` | green | wall |
 
-The board is drawn two lines below the top of the screen.
+The graphical board is centered above the status line.
 
 Your goal is to move all packets to the saving position by pushing them.
 
@@ -108,3 +115,6 @@ bounds, invalid headers, and rebuilding after either resource changes.
 The file-backed reader is also compiled and executed as a DOS 1 COM program.
 Builds/tests use Python's standard library and the existing compiler,
 emulator, cmdmod and host C compiler.
+
+CGA starts with green, red and yellow on black. Press `P` to switch
+to cyan, magenta and white, or press it again to switch back. The selection survives help and level changes.

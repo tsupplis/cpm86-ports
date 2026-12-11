@@ -35,11 +35,14 @@ Ancillary goals:
 <img src="images/fv.png" alt="fv" width="48%">
 <br><sub>filer (VFILER file manager) &nbsp;·&nbsp; fv (FileView hex/ASCII editor)</sub><br>
 <img src="images/sheet.png" alt="sheet" width="48%">
-<img src="images/sokoban.png" alt="sokoban" width="48%">
-<br><sub>sheet (spreadsheet application) &nbsp;·&nbsp; sokoban</sub><br>
-<img src="images/xlisp.png" alt="xlisp" width="48%">
 <img src="images/sweep.png" alt="sweep" width="48%">
-<br><sub>xlisp &nbsp;·&nbsp; sweep (full-screen file manager)</sub>
+<br><sub>sheet (spreadsheet) &nbsp;·&nbsp; sweep (full-screen file manager)</sub><br>
+<img src="images/foundry.png" alt="Foundry VGA gameplay" width="48%">
+<img src="images/sokoban.png" alt="Sokoban VGA gameplay" width="48%">
+<br><sub>foundry &nbsp;·&nbsp; sokoban</sub><br>
+<img src="images/xlisp.png" alt="xlisp" width="48%">
+<img src="images/seemem.png" alt="SEEMEM memory browser" width="48%">
+<br><sub>xlisp &nbsp;·&nbsp; seemem (memory browser)</sub>
 </p>
 
 ## Included projects
@@ -96,12 +99,12 @@ Ancillary goals:
 | Project | What | From | License |
 | --- | --- | --- | --- |
 | [advent](advent/README.md) | Colossal Cave Adventure, the classic text exploration game | RetroBSD / DiscoBSD; C re-write by Jim Gillogly (1977) of the Crowther and Woods original | BSD 3-Clause |
-| [blackjak](blackjak/README.md) | Blackjack with CP437 cards, suit colors on CP/M-86, and split, double and insurance bets | C implementation based on the house rules of a historical BASIC game | MIT |
-| [foundry](foundry/README.md) | Falling-block puzzle with seven shapes, row clears, cursor keys and CP437 color tiles | Original C game | MIT |
+| [blackjak](blackjak/README.md) | Blackjack with VGA, CGA and text card tables, split hands, doubling and insurance | C implementation based on the house rules of a historical BASIC game | MIT |
+| [foundry](foundry/README.md) | Falling-block puzzle with seven shapes, row clears, cursor keys and stamped VGA or CGA tiles | Original C game | MIT |
 | [ladder](ladder/README.md) | ASCII platform game: climb ladders, dodge falling rocks and collect treasure | Turbo Pascal rewrite of Yahoo Software's Ladder | GPL-2.0-or-later |
 | [life](life/README.md) | Conway's Game of Life for VT52 terminals, 20×60 grid | Kevin Boone, May 2021 | Public domain |
 | [rogue](rogue/README.md) | Rogue 5.4, the classic dungeon exploration adventure | RetroBSD / DiscoBSD / Tim Stoehr | BSD 3-Clause |
-| [sokoban](sokoban/README.md) | Sokoban puzzle game for VT52 terminals | CP/M-80 C sources | Freeware / Copyright |
+| [sokoban](sokoban/README.md) | Sokoban with VGA tiles, CGA and VT52 display options | CP/M-80 C sources | Freeware / Copyright |
 | [trek](trek/README.md) | Star Trek, the classic 1970s text-mode strategy game: hunt down the Klingon fleet before the stardate deadline (C port of the BASIC original) | Classic Star Trek BASIC game | Public domain / Abandonware |
 
 

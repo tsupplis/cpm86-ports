@@ -7,7 +7,7 @@ PYTHON=python3
 
 all: sokoban.cmd
 
-OBJS=sokoban.o gameio.o resource.o help.o
+OBJS=skvideo.o sktiles.o board.o sokoban.o gameio.o resource.o help.o
 $(OBJS): Makefile
 
 %.o: %.c
@@ -22,7 +22,12 @@ sokoban.cmd: $(OBJS) util.lib res.bin Makefile
 res.bin: soklevls.dat sokoban.hlp packres.py
 	$(PYTHON) packres.py soklevls.dat sokoban.hlp $@
 
-sokoban.o: config.h gameio.h conio.h resource.h help.h
+sktiles.o: sktiles.h gfx.h
+skvideo.o: skvideo.asm
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+board.o: board.h sktiles.h gfx.h util.h
+sokoban.o: board.h config.h gameio.h conio.h resource.h help.h
 gameio.o: gameio.h conio.h util.h
 resource.o: resource.h
 help.o: resource.h help.h gameio.h conio.h

@@ -25,7 +25,7 @@ def main():
         ] + [("blackjak.com", {})]
         for binary, profile in cases:
             run = subprocess.run(
-                [emu, "-c", "8086", str(root / binary)],
+                [emu, "-c", "8086", str(root / binary)] + (["-t"] if profile else []),
                 cwd=temp, env={**os.environ, "EMU2_CPM_VT52": "0", **profile},
                 input=b"501\n1 2\n7777\n5\n0\n0\n0\n",
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

@@ -15,6 +15,7 @@ Undo and restart:
 
 Other commands:
   ?                   Show this help
+  P                   Switch four-color CGA palettes
   Ctrl-R              Redraw the board
   q                   Quit the game
 += (PAGE BREAK)

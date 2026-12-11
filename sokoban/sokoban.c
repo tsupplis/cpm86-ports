@@ -19,6 +19,9 @@
 #include "config.h"
 #include "resource.h"
 #include "help.h"
+#include "board.h"
+
+static int graphics, cga_mode;
 
 #if defined(USE_CONIO) || defined(USE_HTC) || defined(__AZTEC__)
 #include "conio.h"
@@ -459,17 +462,24 @@ int play()
 
         switch (c)
         {
+        case 'p':
+        case 'P':
+            if (graphics) board_palette();
+            break;
         case '?':
-            color_default();
-            bg_default();
+            if (graphics) board_close();
+            else {
+                color_default();
+                bg_default();
+            }
             showhelp();
+            if (graphics) graphics = board_open(cga_mode);
             showscreen();
             break;
         case 'q': /* quit the game 					 */
             ret = E_ENDGAME;
             break;
         case CNTL_R: /* refresh the screen 				 */
-            clrscr();
             showscreen();
             break;
         case 'c': /* temporary save					 */
@@ -589,6 +599,18 @@ int testmove(int action)
     return ret;
 }
 
+/* A move or undo changes only three cells and the counters. */
+static void update_counts(void)
+{
+    if (graphics)
+        board_counts(savepack, moves, pushes);
+    else {
+        dispmoves();
+        disppushes();
+        dispsave();
+    }
+}
+
 void domove(int moveaction)
 {
     map[ppos.x][ppos.y] = (map[ppos.x][ppos.y] == player.obj_intern)
@@ -626,13 +648,11 @@ void domove(int moveaction)
         break;
     }
     moves++;
-    dispmoves();
-    disppushes();
-    dispsave();
+    update_counts();
     mapchar(map[ppos.x][ppos.y], ppos.x, ppos.y);
     mapchar(map[tpos1.x][tpos1.y], tpos1.x, tpos1.y);
     mapchar(map[tpos2.x][tpos2.y], tpos2.x, tpos2.y);
-    gotoxy(0, MAX_ROWS + 1);
+    if (!graphics) gotoxy(0, MAX_ROWS + 1);
     refresh();
     ppos.x = tpos1.x;
     ppos.y = tpos1.y;
@@ -673,13 +693,11 @@ void undomove()
         pushes--;
         break;
     }
-    dispmoves();
-    disppushes();
-    dispsave();
+    update_counts();
     mapchar(map[ppos.x][ppos.y], ppos.x, ppos.y);
     mapchar(map[last_p1.x][last_p1.y], last_p1.x, last_p1.y);
     mapchar(map[last_p2.x][last_p2.y], last_p2.x, last_p2.y);
-    gotoxy(0, MAX_ROWS + 1);
+    if (!graphics) gotoxy(0, MAX_ROWS + 1);
     refresh();
 }
 
@@ -828,10 +846,16 @@ void showscreen()
 
     int i, j;
 
-    clrscr();
+    if (graphics) board_frame(rows, cols, level, packets);
+    else clrscr();
     for (i = 0; i < rows; i++)
         for (j = 0; map[i][j] != '\0'; j++)
-            mapchar(map[i][j], i, j);
+            if (!graphics || map[i][j] != ground.obj_intern)
+                mapchar(map[i][j], i, j);
+    if (graphics) {
+        update_counts();
+        return;
+    }
     gotoxy(0, MAX_ROWS);
     color_red();
 #if MAX_COLS == 20
@@ -857,6 +881,10 @@ void mapchar(char c, int i, int j)
     int offset_row = MAX_ROWS - rows < TOP_MARGIN ? MAX_ROWS - rows : TOP_MARGIN;
     int offset_col = MAX_COLS - cols;
 
+    if (graphics) {
+        board_cell(c, i, j);
+        return;
+    }
     obj = get_obj_adr(c);
 
     /* if( obj->reverse) standout(); */
@@ -927,6 +955,7 @@ void disppushes()
 
 void helpmessage()
 {
+    if (graphics) return;
     gotoxy(68, MAX_ROWS);
     sk_printf("? Help");
     refresh();
@@ -934,6 +963,7 @@ void helpmessage()
 
 static int optrestore = 0;
 static int optlevel = 1;
+static int text_mode;
 
 /* static int userlevel; */
 
@@ -954,12 +984,13 @@ int main(int argc, char *argv[])
     else
         prgname++;
 
-    {
-        if ((ret = checkcmdline(argc, argv)) == 0)
-        {
-            level = optlevel;
-        }
+    ret = checkcmdline(argc, argv);
+    if (ret) {
+        errmess(ret);
+        return ret;
     }
+    level = optlevel;
+    if (!text_mode) graphics = board_open(cga_mode);
 #if defined(__AZTEC__)
     game_keys_init();
 #endif
@@ -973,14 +1004,18 @@ int main(int argc, char *argv[])
 
 int checkcmdline(int argc, char *argv[])
 {
-    int ret = 0;
-
-    if (argc == 2)
-    {
-        if ((optlevel = atoi(argv[1])) == 0)
-            ret = E_USAGE;
+    int i, have_level = 0;
+    for (i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "-t") || !strcmp(argv[i], "-T"))
+            text_mode = 1;
+        else if (!strcmp(argv[i], "-c") || !strcmp(argv[i], "-C"))
+            cga_mode = 1;
+        else if (!have_level && (optlevel = atoi(argv[i])) > 0)
+            have_level = 1;
+        else
+            return E_USAGE;
     }
-    return (ret);
+    return 0;
 }
 
 int gameloop()
@@ -1002,7 +1037,10 @@ int gameloop()
             ret = readscreen();
         }
     }
-    clrscr();
+    if (graphics) {
+        board_close();
+        graphics = 0;
+    } else clrscr();
     refresh();
     if (ret == E_NOLEVEL)
     {
@@ -1082,5 +1120,5 @@ void errmess(int ret)
 
 void usage()
 {
-    fprintf(stderr, "Usage: %s [start_level]", prgname);
+    fprintf(stderr, "Usage: %s [-c|-t] [start_level]", prgname);
 }

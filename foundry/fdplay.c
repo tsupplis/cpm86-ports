@@ -3,12 +3,12 @@
 #include <string.h>
 #include <time.h>
 #include "conio.h"
-#include "foundry.h"
+#include "fdvideo.h"
 
 extern int bdos();
 extern unsigned fdtick();
 
-static int mono;
+static int mono, graphics;
 static unsigned char shown[HEIGHT][WIDTH];
 
 static void ink(int color)
@@ -73,17 +73,26 @@ static void render(struct field *f)
     for (y = 0; y < HEIGHT; ++y)
         for (x = 0; x < WIDTH; ++x)
             if (shown[y][x] != view[y][x]) {
-                gotoxy(y + 4, 6 + 2 * x);
-                tile(view[y][x]);
+                if (graphics)
+                    video_cell(x, y, view[y][x]);
+                else {
+                    gotoxy(y + 4, 6 + 2 * x);
+                    tile(view[y][x]);
+                }
                 shown[y][x] = view[y][x];
             }
-    ink(7);
+    if (!graphics)
+        ink(7);
 }
 
 static void status(struct piece *next, unsigned long score, unsigned long lines)
 {
     int i, x, y;
     char number[12];
+    if (graphics) {
+        video_status(next, score, lines);
+        return;
+    }
     for (y = 7; y < 10; ++y)
         label(y, "        ");
     for (i = 0; i < cells(next->kind); ++i) {
@@ -137,6 +146,7 @@ int main(int argc, char **argv)
     static struct field f;
     struct piece next;
     int i, key, stepped = 0, version, done = 0;
+    int text = 0, cga = 0;
     int elapsed = 0, fall, count;
     int prefix = 0, escape_age = 0, delta, interval, waiting;
     unsigned tick = 0, now;
@@ -144,12 +154,16 @@ int main(int argc, char **argv)
     char summary[48];
 
     for (i = 1; i < argc; ++i)
-        if (!strcmp(argv[i], "-M"))
+        if (!strcmp(argv[i], "-T") || !strcmp(argv[i], "-t"))
+            text = 1;
+        else if (!strcmp(argv[i], "-C") || !strcmp(argv[i], "-c"))
+            cga = 1;
+        else if (!strcmp(argv[i], "-M") || !strcmp(argv[i], "-m"))
             mono = 1;
         else if (!strcmp(argv[i], "-S"))
             stepped = 1;
         else {
-            puts("Usage: FOUNDRY [-M] [-S]");
+            puts("Usage: FOUNDRY [-C|-T|-M] [-S]");
             return 1;
         }
     version = bdos(12, 0) & 255;
@@ -163,7 +177,9 @@ int main(int argc, char **argv)
     spawn(&f, &next);
     newpiece(&next);
     conout_direct(!stepped && version == 0x22);
-    frame();
+    graphics = !text && !mono && video_open(cga);
+    if (!graphics)
+        frame();
     status(&next, score, lines);
     if (!stepped && version == 0x22)
         tick = fdtick();
@@ -171,7 +187,8 @@ int main(int argc, char **argv)
     while (!done) {
         render(&f);
         if (stepped) {
-            gotoxy(22, 0);
+            if (!graphics)
+                gotoxy(22, 0);
             do {
                 key = getchar();
             } while (!prefix && (key == '\r' || key == '\n'));
@@ -226,6 +243,8 @@ int main(int argc, char **argv)
         status(&next, score, lines);
     }
 
+    if (graphics)
+        video_close();
     ink(7);
     gotoxy(22, 0);
     cursor(CURSOR_ON);
