@@ -204,6 +204,7 @@ CH:
 			break;
 		case 'Q':
 			quit(0);
+			break;
 		case '0':
 		case '1':
 		case '2':

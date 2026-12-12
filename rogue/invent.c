@@ -110,7 +110,6 @@ inventory(pack, mask)
 			for (j = col; j < DCOLS; j++) {
 				descs[row-1][j-col] = mvinch(row, j);
 			}
-			descs[row-1][j-col] = 0;
 		}
 		mvaddstr(row, col, descs[row]);
 		clrtoeol();
@@ -121,8 +120,12 @@ inventory(pack, mask)
 	move(0, 0);
 	clrtoeol();
 
-	for (j = 1; ((j < i) && (j < DROWS)); j++) {
-		mvaddstr(j, col, descs[j-1]);
+	/* Replay the saved cells as dungeon symbols to recover tiles and colors. */
+	for (row = 1; row < i && row < DROWS; row++) {
+		move(row, col);
+		for (j = col; j < DCOLS; j++) {
+			addch(descs[row-1][j-col]);
+		}
 	}
 }
 

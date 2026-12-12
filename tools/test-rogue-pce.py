@@ -12,7 +12,7 @@ KEYS["-"] = "minus"
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = ("rogue.cmd", "init.ovr", "load.ovr", "save.ovr", "score.ovr")
-PROMPT = r"^\s*0?B>\s*$"
+PROMPT = r"^ *(?:0)?B> *(?:\n *)*\n[^\n]*\Z"
 
 
 def run(*args):
@@ -54,7 +54,9 @@ def boot(work, system, guest_image):
 
 def play(guest, filename=""):
     guest.type("rogue -t " + filename + "\n")
-    return guest.until(r"^Level: 1 .*Hp: 12\(12\)")
+    # CP/M retains old screen text above its prompt. The active game
+    # places the completed status line immediately above the OS status row.
+    return guest.until(r"^Level: 1 .*Hp: 12\(12\).*Exp: 1/0[^\n]*\n[^\n]*\Z")
 
 
 def save(guest):
@@ -63,12 +65,20 @@ def save(guest):
     guest.type("\n")
 
 
-def inventory(guest):
+def inventory(guest, dungeon):
     guest.type("i")
     screen = guest.until("press space")
     for item in ("mace", "bow", "arrows", "being worn", "in hand"):
         assert item in screen, (item, screen)
     guest.type(" ")
+    # Wait until the inventory region has been restored to the dungeon
+    # before posting a modified key to the CP/M console.
+    expected = dungeon.splitlines()[1:7]
+    for _ in range(90):
+        guest.monitor("c 500000")
+        if guest.screen().splitlines()[1:7] == expected:
+            return
+    raise AssertionError("inventory did not return to the dungeon")
 
 
 def fight(guest):
@@ -90,10 +100,50 @@ def fight(guest):
                         if "-more-" in screen.splitlines()[0]:
                             guest.type(" ")
                         guest.type(key)
-                        guest.until(r"(?i)you (hit|miss|defeated)")
+                        guest.until(r"(?i)you (hit|miss)|defeated the ")
                         return
         guest.type(" " if "-more-" in screen.splitlines()[0] else "30.")
     raise AssertionError(("no adjacent monster", screen))
+
+
+def video_bytes(guest, address, length):
+    guest.monitor(f"save pixels.bin bin {address} {length:x}")
+    return (guest.work / "pixels.bin").read_bytes()
+
+
+def graphics_inventory(guest):
+    """Compare the visible dungeon plane before and after the real inventory."""
+    guest.type("rogue\n")
+    for _ in range(90):
+        guest.monitor("c 500000")
+        if video_bytes(guest, "40:49", 1) == b"\x0e":
+            if any(video_bytes(guest, "a000:3980", 640)):
+                break
+    else:
+        raise AssertionError("graphics status line never appeared")
+    # Row zero belongs to messages; rows 1..22 hold the dungeon. Status
+    # renders after these rows, so the entire starting map is now available.
+    before = video_bytes(guest, "a000:280", 22 * 640)
+    assert any(before), "empty dungeon"
+    guest.type("i")
+    for _ in range(90):
+        guest.monitor("c 500000")
+        if video_bytes(guest, "a000:280", len(before)) != before:
+            break
+    else:
+        raise AssertionError("inventory did not cover the dungeon")
+    guest.type(" ")
+    for _ in range(90):
+        guest.monitor("c 500000")
+        if video_bytes(guest, "a000:280", len(before)) == before:
+            return
+    raise AssertionError("closing inventory changed dungeon pixels")
+
+
+def cancel_and_rest(guest):
+    guest.monitor("key +shift q -shift")
+    guest.until("really quit")
+    guest.type("n.")
 
 
 def suite(work, system, image):
@@ -105,10 +155,19 @@ def suite(work, system, image):
     with boot(work, system, image) as guest:
         for i in range(2):
             play(guest)
+            if i == 1:
+                cancel_and_rest(guest)
             save(guest)
             guest.until(PROMPT)
     original = copy_out(logical, "rogue.sav", work / "original.sav")
-    print("PASS", system, "save and replace", flush=True)
+    # The last fields are a 16-bit turn counter and six timestamp shorts.
+    record = original.rstrip(b"\x1a")
+    turns = int.from_bytes(record[-14:-12], "little")
+    assert turns == 1, f"one rest after canceled quit took {turns} turns"
+    print("PASS", system, "save and replace; canceled quit and one rest", flush=True)
+    with boot(work, system, image) as guest:
+        graphics_inventory(guest)
+    print("PASS", system, "inventory restores dungeon pixels", flush=True)
 
     # Occupied backup must stop replacement before touching the old save.
     (work / "guard").write_bytes(b"existing backup".ljust(128, b"!"))
@@ -137,8 +196,8 @@ def suite(work, system, image):
             guest.until(message)
             guest.until(PROMPT)
             print("PASS", system, name, flush=True)
-        play(guest, "rogue.sav")
-        inventory(guest)
+        dungeon = play(guest, "rogue.sav")
+        inventory(guest, dungeon)
         guest.monitor("key +shift q -shift")
         guest.until("really quit")
         guest.type("n")
