@@ -51,12 +51,17 @@ DISKS = 1 2 3 4 5 6
 IMAGES = $(foreach n,$(DISKS),cpmtest$(n).img)
 disk_files = $(foreach d,$(SUBDIRS$(1)),$(addprefix $(d)/,$(addsuffix .cmd,$(or $(cmds.$(d)),$(d))))) $(DATA$(1))
 
-dist: ports.zip disks.zip
+DIST_FILES = $(foreach n,$(DISKS),$(call disk_files,$(n)))
 
-ports.zip: all
+dist: ports.zip libs.zip disks.zip
+
+ports.zip: archive_files = $(filter-out %.lib %.h,$(DIST_FILES))
+libs.zip: archive_files = $(filter %.lib %.h,$(DIST_FILES))
+
+ports.zip libs.zip: all
 	set -e; stage=$$(mktemp -d ./.ports.XXXXXXXX); \
 	trap 'rm -rf "$$stage"' EXIT; \
-	zip -MM -j "$$stage/$@" $(foreach n,$(DISKS),$(call disk_files,$(n))); \
+	zip -MM -j "$$stage/$@" $(archive_files); \
 	mv "$$stage/$@" "$@"
 
 $(IMAGES): cpmtest%.img: all ref/bootsect.bin ref/loader.bin diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py
@@ -79,7 +84,7 @@ clean:
 	for d in $(SUBDIRS); do \
 		$(MAKE) -j1 -C $$d $@ || exit $$?; \
 	done
-	rm -f tmp.img $(IMAGES) ports.zip disks.zip
+	rm -f tmp.img $(IMAGES) ports.zip libs.zip disks.zip
 
 cpm86test: cpmtest1.img cpmtest2.img cpmtest3.img
 	./cpm86 

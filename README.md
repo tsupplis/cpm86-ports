@@ -150,7 +150,7 @@ The root Makefile builds the subprojects in order:
 make
 make test        # available automated suites and build checks; no PCE
 make test-games-pce  # check game displays in disposable CP/M and Concurrent CP/M guests
-make dist        # build ports.zip and disks.zip
+make dist        # build ports.zip, libs.zip and disks.zip
 make cpm86test   # manual PCE session with the first three images
 make clean
 ```
@@ -172,8 +172,9 @@ logical track order, `tools/pack_floppy_order.py` converts the disk to physical 
 
 ## Distribution images
 
-`make dist` produces `ports.zip` with the CP/M programs and companion files, and
-`disks.zip` with the same files on six 320 KiB CP/M-86 floppy images. The
+`make dist` packages the CP/M programs and their runtime files in `ports.zip`.
+`libs.zip` contains the NDBM, TinyExpr and PDCurses libraries and their public
+headers. `disks.zip` contains both sets of files on six 320 KiB CP/M-86 floppy images. The
 build also leaves each image in the repository as `cpmtest1.img` through
 `cpmtest6.img`. All files are in CP/M user area 0.
 
