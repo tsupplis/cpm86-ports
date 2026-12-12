@@ -126,7 +126,7 @@ Ancillary goals:
 | [advent](games/advent/README.md) | Colossal Cave Adventure, the classic text exploration game | RetroBSD / DiscoBSD; C re-write by Jim Gillogly (1977) of the Crowther and Woods original | BSD 3-Clause |
 | [blackjak](games/blackjak/README.md) | Blackjack with VGA, CGA and text card tables, split hands, doubling and insurance | C implementation based on the house rules of a historical BASIC game | MIT |
 | [foundry](games/foundry/README.md) | Falling-block puzzle with seven shapes, row clears, cursor keys and stamped VGA or CGA tiles | Original C game | MIT |
-| [ladder](games/ladder/README.md) | ASCII platform game: climb ladders, dodge falling rocks and collect treasure | Turbo Pascal rewrite of Yahoo Software's Ladder | GPL-2.0-or-later |
+| [ladder](games/ladder/README.md) | Climb Easy Street and dodge rolling rocks in 640 × 200 EGA/VGA or monochrome CGA | Aztec C rewrite of Yahoo Software's Ladder | MIT |
 | [life](games/life/README.md) | Conway's Game of Life for VT52 terminals, 20×60 grid | Kevin Boone, May 2021 | Public domain |
 | [rogue](games/rogue/README.md) | Rogue 5.4, the classic dungeon exploration adventure | RetroBSD / DiscoBSD / Tim Stoehr | BSD 3-Clause |
 | [sokoban](games/sokoban/README.md) | Sokoban with VGA tiles, CGA and VT52 display options | CP/M-80 C sources | Freeware / Copyright |
@@ -190,21 +190,30 @@ available in `dist/` for PCE. All floppy files are in CP/M user area 0.
 `make cpm86test` and `make ccpm86test` mount Prod on B:, System on C: and Games
 disk 1 on D:. The OS boots from A:.
 
+## DOS 1.1 compatibility
+
+| Category | Programs and components with DOS 1.x builds |
+| --- | --- |
+| Editor | `edix.com` (IBM PC BIOS keyboard and display) |
+| Development | `focal.com`, `ratfor.com`, `tinybas.com` and its compiled BASIC examples |
+| Communications | `uuencode.com`, `uudecode.com` |
+| System | `setboot.com`, `multios.com` (optional OS detection example) |
+| Unix tools | `banner.com`, `crc.com`, `diff.com`, `grep.com`, `sed.com`, `sort.com`, `tr.com`, `uniq.com` |
+| Games | `blackjak.com`, `trek.com`, `life.com` (80×24 VT52 terminal) |
+| Libraries | `dbf.lib` with `dbfdemo.com`, `ndbm.lib` with `keydb.com`, `regexp.lib` with `redemo.com` |
+| Game component | Sokoban’s file-backed resource reader (`resource.c`) is exercised by the DOS test program `tres.com`. |
+
+From the repository root, `make test-edix-pce` runs the production editor on a copy of the PC DOS 1.1 reference disk.
+
 ## Cross-development environment
 
 For a CP/M-86 cross-development setup, see:
 
-https://github.com/tsupplis/cpm86-crossdev
+- https://github.com/tsupplis/cpm86-crossdev
+- https://github.com/tsupplis/pce-286
 
-## Notes
 
-This repository is mainly a collection of historical software ports and adaptations, not a single monolithic application. Licensing remains mixed because each project keeps its own original upstream terms where applicable.
-
-## Summary
-
-The goal of this collection is to keep small classic programming tools usable in a CP/M-86 environment, while preserving the original source material and the spirit of the original software.
-
---
+---
 
 ## Companion projects
 
@@ -226,7 +235,7 @@ The goal of this collection is to keep small classic programming tools usable in
 | [pcdos11-hacking](https://github.com/tsupplis/pcdos11-hacking) | PC-DOS 1.1 distribution, tools and notes |
 | [msdos40-kernel](https://github.com/tsupplis/msdos40-kernel) | MS-DOS 4.0 distribution, tools and notes |
 
---
+---
 
 ## License
 

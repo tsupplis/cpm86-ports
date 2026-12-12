@@ -44,6 +44,54 @@ def until(guest, description, predicate):
     raise AssertionError(description)
 
 
+def ladder_arrows(guest):
+    """Match the player tile in VGA plane 0 as real cursor keys move it."""
+    guest.until(PROMPT)
+    guest.type("b:ladder\n")
+    until(guest, "Ladder VGA mode", lambda: memory(guest, "40:49", 1) == b"\x0e")
+    until(guest, "Ladder controls", lambda: any(memory(guest, "a000:3c00", 640)))
+
+    def tile(x, y):
+        # The map starts 16 scanlines down. An 8-pixel tile spans one
+        # byte on each of eight scanlines in a 640-pixel VGA plane.
+        offset = (16 + 8*y)*80 + x
+        return memory(guest, f"a000:{offset:x}", 561)[::80]
+
+    player = tile(5, 18)
+    assert any(player), "empty Ladder starting tile"
+    def wait_player(x, y, limit=400):
+        for _ in range(limit):
+            # Sample faster than the two-tick move interval so the next
+            # arrow is delivered while the runner is aligned with the ladder.
+            guest.monitor("c 20000")
+            if tile(x, y) == player:
+                return
+        raise AssertionError(f"Ladder player never reached ({x}, {y})")
+
+    guest.monitor("key right")
+    wait_player(7, 18)
+    guest.monitor("key left")
+    wait_player(5, 18)
+    guest.monitor("key right")
+    wait_player(10, 18)
+    # Turn and jump before the next game tick. The first airborne cell
+    # distinguishes a left jump from a standing jump or the old rightward run.
+    guest.type("k ")
+    wait_player(9, 17)
+    wait_player(4, 18, 800)
+    guest.monitor("key right")
+    wait_player(57, 18, 4500)
+    guest.monitor("key up")
+    wait_player(57, 16)
+    guest.monitor("key down")
+    wait_player(57, 17)
+    guest.type("x")
+    guest.monitor("c 2000000")
+    assert tile(57, 17) == player, "Ladder X did not stop the descent"
+    guest.type("q")
+    guest.until(PROMPT)
+
+
 def play(guest, game, mode):
     guest.until(PROMPT)
     guest.type("b:" + game + "\n")
@@ -88,7 +136,7 @@ def main():
         logical = work / "logical.img"
         run(sys.executable, "tools/pack_floppy_320.py", logical, "--format", "cpm86-320",
             "--boot", "ref/bootsect.bin", "--loader", "ref/loader.bin")
-        run("cpmcp", "-f", "cpm86-320", logical, *(ROOT/"games"/g/(g+".cmd") for g in GAMES), "0:")
+        run("cpmcp", "-f", "cpm86-320", logical, *(ROOT/"games"/g/(g+".cmd") for g in (*GAMES, "ladder")), "0:")
         run(sys.executable, "tools/pack_floppy_order.py", "twist", logical, work/"games.img")
         displays = (("vga", 19), ("cga", 4), ("mda", 7), ("ega", 13))
         for system, boot, adapters in (
@@ -103,6 +151,9 @@ def main():
                 shutil.copyfile(ROOT / "ref" / boot, work/"boot.img")
                 guest = Guest(work, adapter)
                 try:
+                    if adapter == "vga":
+                        ladder_arrows(guest)
+                        print("PASS", system, "ladder arrows and stop", flush=True)
                     for game in (("blackjak",) if adapter == "ega" else GAMES):
                         play(guest, game, mode)
                         print("PASS", system, game, adapter, flush=True)

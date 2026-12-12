@@ -1,19 +1,22 @@
 # Ladder
 
-This is the project directory for the Aztec C rewrite of Ladder for CP/M-86.
-Both planned graphics modes use 640 × 200 pixels. The first playable milestone
-is Easy Street, using 8 × 8 tiles on the original 79 × 20 playfield.
+Climb Easy Street, dodge rolling rocks and reach the treasure before your
+bonus runs out. This first playable edition includes one 79 × 20 level.
+The clock starts with your first move.
 
 | Command | Display |
 | --- | --- |
-| `LADDER` | EGA/VGA, 16 colors (mode 0Eh) |
-| `LADDER -C` or `LADDER -c` | CGA, monochrome (mode 06h) |
+| `LADDER` | 640 × 200 EGA/VGA, 16 colors |
+| `LADDER -C` or `LADDER -c` | 640 × 200 CGA, monochrome |
 
-Both renderers share the same playfield and movement rules. The CGA tiles
-use distinct silhouettes and textures so the player, rocks, solid platforms
-and crumbling platforms remain recognizable in two colors.
+Use **Left/Right** to run and **Up/Down** to climb a ladder.
+**K/L** and **A/S** do the same. Movement
+continues until you hit an obstacle or press **X**. Press **Space** to
+jump in place or in the direction you are running. **P** pauses or
+resumes and **Q** quits. After losing a life, press **R** to retry.
 
-The [archived Turbo Pascal edition](../ladder.archived/README.md) contains the
-seven original maps, movement rules and high-score file layout. It supplies
-the playable `LADDER.CMD` and `LADDER.DAT` on Games disk 1 while the C edition
-is in development.
+Build with `make` in this directory using Aztec C 4.3. The level and
+tile artwork are built into `LADDER.CMD`. The simulation in `game.c`
+reads the map in `level.c` and advances one tick per call. The display
+in `video.c` draws the board once and repaints individual actor cells.
+`main.c` handles keyboard input, game timing and the three-life session.

@@ -21,7 +21,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter $(addprefix %/,dbf regexp expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
+TEST_SUBDIRS=$(filter $(addprefix %/,ladder dbf regexp expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
@@ -50,7 +50,6 @@ data.ratfor = fib.r
 data.advent = advent.dat
 data.expr = tinyexpr.h tinyexpr.lib
 data.cpu = samples/ver.com
-data.ladder = ladder.dat
 data.rogue = init.ovr save.ovr load.ovr score.ovr
 data.focal = queens.foc sieve.foc
 data.sprolog = sprolog.ini examples/exampl1.spr
@@ -117,6 +116,7 @@ test-sweep-pce:
 
 .PHONY: test-games-pce
 test-games-pce:
+	$(MAKE) -C games/ladder
 	$(MAKE) -C games/sokoban
 	$(MAKE) -C games/foundry
 	$(MAKE) -C games/blackjak blackjak.cmd
@@ -131,3 +131,8 @@ test-rogue-pce:
 test-curses-pce:
 	$(MAKE) -C libraries/curses all apitest.cmd
 	python3 tools/test-curses-pce.py
+
+.PHONY: test-edix-pce
+test-edix-pce:
+	$(MAKE) -C prod/edix edix.com
+	python3 tools/test-edix-pce.py
