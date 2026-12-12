@@ -180,8 +180,8 @@ build also leaves each image in the repository as `cpmtest1.img` through
 | --- | --- | --- |
 | `ports1.img` | filer, lbr, fv, seemem, disk7, wash15, xsq, uucp, grep, sed, diff, ndbm, life, kermit, crc, banner, tr, uniq, sort, dc | NDBM header and library |
 | `ports2.img` | tinybas, xlisp, vtl2, ratfor, diskstat, sokoban, edlin, advent | BASIC, Lisp, VTL and RATFOR examples, plus `ADVENT.DAT` |
-| `ports3.img` | trek, expr, edix, arc, rogue, cpu, ladder, patcher, page, frag | TinyExpr header and library, Rogue overlays, `LADDER.DAT` and the CPU emulator sample `VER.COM` |
-| `ports4.img` | focal, setboot, yacc, ansi2kr, res86, sd, du, sprolog | FOCAL examples, Small Prolog startup library and `EXAMPL1.SPR` |
+| `ports3.img` | trek, expr, arc, rogue, cpu, ladder, patcher, page, frag | TinyExpr header and library, Rogue overlays, `LADDER.DAT` and the CPU emulator sample `VER.COM` |
+| `ports4.img` | edix, focal, setboot, yacc, ansi2kr, res86, sd, du, sprolog | FOCAL examples, Small Prolog startup library and `EXAMPL1.SPR` |
 | `ports5.img` | tinasm, figforth, modem9, blackjak, foundry, sheet, sweep | fig-FORTH screens in `DEMO.BLK`, Sheet examples in `BUDGET.SLK` and `WEEKLY.SLK` |
 
 ## Cross-development environment

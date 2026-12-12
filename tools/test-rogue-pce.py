@@ -1,13 +1,14 @@
 """Check Rogue's production overlays with record-oriented CP/M floppy I/O."""
 from contextlib import contextmanager
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
-from pceguest import Guest
+from pceguest import Guest, KEYS
+
+KEYS["-"] = "minus"
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = ("rogue.cmd", "init.ovr", "load.ovr", "save.ovr", "score.ovr")
@@ -115,6 +116,8 @@ def suite(work, system, image):
     with boot(work, system, image) as guest:
         play(guest)
         save(guest)
+        guest.until("-more-")
+        guest.type(" ")
         guest.until("cannot back up existing save")
     assert copy_out(logical, "rogue.sav", work/"kept") == original
     assert copy_out(logical, "rogue.bak", work/"bak") == (work/"guard").read_bytes()
