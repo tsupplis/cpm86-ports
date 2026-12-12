@@ -136,6 +136,7 @@ Ancillary goals:
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
+| [dbf](libraries/dbf/) | Read, create and update dBASE III tables | Shapelib DBF routines, adapted for Aztec C | MIT |
 | [expr](libraries/expr/) | Simple Expression Library and CLI | Lewis Van Winkle | zlib |
 | [ndbm](libraries/ndbm/) | Hashed key/value database library (ndbm) with `keydb` CLI tool (add, get, del, list) | 2.11BSD ndbm by UC Berkeley | BSD |
 | [pdcurses](libraries/curses/) | Text windows, keyboard input and screen updates for CP/M-86 | [pdcurses](https://pdcurses.org) | Public domain |
@@ -173,7 +174,7 @@ logical track order, `tools/pack_floppy_order.py` converts the disk to physical 
 
 `make dist` writes seven flat category ZIPs to `dist/`. Each contains the commands,
 libraries, headers and runtime files shipped by that category. The eighth release archive, `disks.zip`,
-contains all nine 320 KiB floppy images listed below. The raw images are also
+contains all ten 320 KiB floppy images listed below. The raw images are also
 available in `dist/` for PCE. All floppy files are in CP/M user area 0.
 
 | Category archive | Floppy images |
@@ -184,7 +185,7 @@ available in `dist/` for PCE. All floppy files are in CP/M user area 0.
 | `system.zip` | `system-1.img` |
 | `unix.zip` | `unix-1.img` |
 | `games.zip` | `games-1.img`, `games-2.img` |
-| `libs.zip` | `libs-1.img` |
+| `libs.zip` | `libs-1.img`, `libs-2.img` |
 
 `make cpm86test` and `make ccpm86test` mount Prod on B:, System on C: and Games
 disk 1 on D:. The OS boots from A:.

@@ -1,6 +1,6 @@
 # Each project and its companion files travel together on one volume.
 CATEGORIES = prod devel comms system unix games libs
-VOLUMES = prod-1 devel-1 devel-2 comms-1 system-1 unix-1 games-1 games-2 libs-1
+VOLUMES = prod-1 devel-1 devel-2 comms-1 system-1 unix-1 games-1 games-2 libs-1 libs-2
 
 prod-1   = prod/edix prod/edlin prod/sheet
 devel-1  = $(addprefix devel/,figforth focal patcher sprolog tinasm tinybas xlisp yacc)
@@ -11,6 +11,7 @@ unix-1   = $(addprefix unix/,banner crc dc diff grep sed sort tr uniq)
 games-1  = $(addprefix games/,advent ladder life rogue sokoban trek)
 games-2  = games/blackjak games/foundry
 libs-1   = libraries/curses libraries/expr libraries/ndbm libraries/regexp
+libs-2   = libraries/dbf
 
 SUBDIRS = $(foreach v,$(VOLUMES),$($(v)))
 
@@ -20,7 +21,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter $(addprefix %/,regexp expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
+TEST_SUBDIRS=$(filter $(addprefix %/,dbf regexp expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
@@ -30,6 +31,7 @@ test:
 cmds.lbr = lbrdir lbrtype delbr lu86
 cmds.xsq = sq usq sqtype
 cmds.uucp = uuencode uudecode
+cmds.dbf = dbfdemo
 cmds.regexp = redemo
 cmds.ndbm = keydb
 cmds.kermit = kermibm
@@ -38,6 +40,7 @@ cmds.cpu = vcpm 80x86 z80 cpuid
 cmds.figforth = forth
 cmds.curses = smoke firework ptest
 
+data.dbf = dbf.lib dbf.h dbflic.txt
 data.regexp = regexp.h regexp.lib LICENSE.md
 data.ndbm = ndbm.h ndbm.lib
 data.tinybas = a.bas hammurab.bas hurkle.bas lander.bas mandel.bas mugwump.bas tictacto.bas wumpus.bas
