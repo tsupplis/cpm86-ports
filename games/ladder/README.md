@@ -10,8 +10,8 @@ The clock starts with your first move.
 | `LADDER -C` or `LADDER -c` | 640 × 200 CGA, monochrome |
 
 Use **Left/Right** to run and **Up/Down** to climb a ladder.
-**K/L** and **A/S** do the same. Movement
-continues until you hit an obstacle or press **X**. Press **Space** to
+**K/L** and **A/S** do the same. Running stops automatically when you reach a ladder.
+Press Left or Right again to run past it, or **X** to stop anywhere. Press **Space** to
 jump in place or in the direction you are running. **P** pauses or
 resumes and **Q** quits. After losing a life, press **R** to retry.
 

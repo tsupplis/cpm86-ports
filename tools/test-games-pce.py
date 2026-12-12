@@ -61,8 +61,7 @@ def ladder_arrows(guest):
     assert any(player), "empty Ladder starting tile"
     def wait_player(x, y, limit=400):
         for _ in range(limit):
-            # Sample faster than the two-tick move interval so the next
-            # arrow is delivered while the runner is aligned with the ladder.
+            # Sample between movement ticks to see intermediate jump positions.
             guest.monitor("c 20000")
             if tile(x, y) == player:
                 return
@@ -81,6 +80,8 @@ def ladder_arrows(guest):
     wait_player(4, 18, 800)
     guest.monitor("key right")
     wait_player(57, 18, 4500)
+    guest.monitor("c 2000000")
+    assert tile(57, 18) == player, "Ladder runner passed the ladder without stopping"
     guest.monitor("key up")
     wait_player(57, 16)
     guest.monitor("key down")

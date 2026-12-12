@@ -7,7 +7,7 @@
 extern unsigned pc_ticks(void);
 extern int bdos();
 static int raw_keys;
-static const char help[] = "Arrows or K/L A/S move   Space jump   X stop   P pause   Q quit";
+static const char help[] = "Arrows or K/L A/S  Stop at ladders  Space jump  X stop  P pause  Q quit";
 
 /* Keep terminal escape decoding outside the game. Arrow keys may arrive
  * as VT52 (ESC A), ANSI (ESC [ A) or application cursor (ESC O A). */

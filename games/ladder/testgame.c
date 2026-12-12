@@ -55,6 +55,33 @@ static void test_jump_direction(void)
     assert(game.player.x == 5 && game.player.y == 17);
 }
 
+/* Approach Easy Street's first ladder from either side. For the descent,
+ * end the ladder flush with the platform to exercise a floor opening. */
+static void test_ladder_stop(void)
+{
+    game_t g;
+    game_start(&g, 0);
+    g.player.x = 55;
+    assert(game_step(&g, RIGHT) == PLAYING && g.player.x == 56);
+    assert(game_step(&g, KEEP) == PLAYING && g.player.x == 57);
+    assert(game_step(&g, KEEP) == PLAYING && g.player.x == 57);
+    assert(game_step(&g, UP) == PLAYING && g.player.y == 17);
+
+    game_start(&g, 0);
+    g.player.x = 58;
+    g.player.y = 14;
+    g.field[14][57] = ' ';
+    assert(game_step(&g, LEFT) == PLAYING && g.player.x == 57);
+    assert(game_step(&g, KEEP) == PLAYING && g.player.x == 57);
+    assert(game_step(&g, DOWN) == PLAYING && g.player.y == 15);
+
+    game_start(&g, 0);
+    g.player.x = 56;
+    assert(game_step(&g, RIGHT) == PLAYING && g.player.x == 57);
+    assert(game_step(&g, RIGHT) == PLAYING && g.player.x == 58);
+    assert(game_step(&g, KEEP) == PLAYING && g.player.x == 59);
+}
+
 static void test_collision(void)
 {
     game_t game;
@@ -72,7 +99,8 @@ int main(void)
     test_map();
     test_route();
     test_jump_direction();
+    test_ladder_stop();
     test_collision();
-    puts("PASS Ladder map, Easy Street winning route, directional jumps and crossing collision");
+    puts("PASS Ladder map, Easy Street winning route, directional jumps, ladder stops and crossing collision");
     return 0;
 }

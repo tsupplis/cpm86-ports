@@ -71,7 +71,7 @@ static void move_player(game_t *g, action_t action)
     static const int standing[] = {-1, -1, 0, 1, 1};
     point_t p;
     int dx = 0, dy = 0;
-    int jump_requested = action & JUMP;
+    int jump_requested = action & JUMP, walking = 0;
     char here, below;
 
     p = g->player;
@@ -112,6 +112,7 @@ static void move_player(game_t *g, action_t action)
             g->travel = STOP;
     } else {
         dx = (g->travel == RIGHT) - (g->travel == LEFT);
+        walking = dx != 0;
     }
 
     if (solid(terrain(g, p.x + dx, p.y + dy))) {
@@ -120,6 +121,11 @@ static void move_player(game_t *g, action_t action)
     } else {
         g->player.x += dx;
         g->player.y += dy;
+        /* Catch a ladder on arrival, including an opening in the floor.
+         * A fresh horizontal command can walk off the rung on the next tick. */
+        if (walking && (terrain(g, g->player.x, g->player.y) == 'H' ||
+                        terrain(g, g->player.x, g->player.y + 1) == 'H'))
+            g->travel = STOP;
         if (g->jump && terrain(g, g->player.x, g->player.y) == 'H') {
             g->jump = 0;
             g->travel = STOP;
