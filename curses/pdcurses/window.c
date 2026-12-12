@@ -369,6 +369,9 @@ WINDOW *subwin(WINDOW *orig, int nlines, int ncols, int begy, int begx)
     if (!ncols)
         ncols  = orig->_maxx - k;
 
+    if (!fits_screen(nlines, ncols, begy, begx))
+        return NULL;
+
     win = PDC_makenew(nlines, ncols, begy, begx);
     if (!win)
         return (WINDOW *)NULL;
