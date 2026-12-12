@@ -42,6 +42,8 @@ clean_up(estr)
 			stop_window();
 		}
 		printf("\n%s\n", estr);
+	} else if (init_curses) {
+		stop_window();
 	}
 	md_exit(0);
 }

@@ -181,6 +181,11 @@ rgetchar()
 		ch = getchar();
 
 		switch(ch) {
+		/* Concurrent CP/M raw cursor keys, also used at direction prompts. */
+		case 0xc8: return('k');
+		case 0xd0: return('j');
+		case 0xcd: return('l');
+		case 0xcb: return('h');
 		case '\022':
 			wrefresh(curscr);
 			break;

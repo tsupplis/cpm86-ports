@@ -115,10 +115,11 @@ with tempfile.TemporaryDirectory(prefix='rogue-colors-') as directory:
     results = []
     for dialect, define in [('VT52', '-DVT52'), ('VT100', '-DANSI')]:
         wd = base/dialect; wd.mkdir()
-        for name in ('curses.c', 'rogue.h', 'fmt.c', 'testdisp.c'):
+        for name in ('curses.c', 'rogue.h', 'fmt.c', 'testdisp.c', 'tiles.c', 'video.asm', 'gfx.h', 'util.h'):
             shutil.copy2(ROOT/name, wd/name)
+        shutil.copy2(ROOT.parent/'util'/'util.lib', wd/'util.lib')
         run(CC+['-target=cpm86', '-I.', '-DCURSES', define, '-squeeze',
-                '-o', 'display.cmd', 'testdisp.c', 'curses.c', 'fmt.c'], wd)
+                '-o', 'display.cmd', 'testdisp.c', 'curses.c', 'fmt.c', 'tiles.c', 'video.asm', 'util.lib'], wd)
         output = run(['emu2', 'display.cmd'], wd)
         frames = render(output, dialect)
         check(frames)
@@ -130,9 +131,12 @@ with tempfile.TemporaryDirectory(prefix='rogue-colors-') as directory:
     # even when two builds happen in the same filesystem timestamp tick.
     wd = base/'switch'; wd.mkdir()
     for path in ROOT.iterdir():
-        if path.is_file() and (path.suffix in ('.c', '.h', '.o', '.cmd', '.ovr', '.rsm')
+        if path.is_file() and (path.suffix in ('.c', '.asm', '.lib', '.h', '.o', '.cmd', '.ovr', '.rsm')
                                or path.name in ('Makefile', 'terminal.cfg')):
             shutil.copy2(path, wd/path.name)
+    shutil.copy2(ROOT.parent/'util'/'util.lib', wd/'util.lib')
+    (base/'util').mkdir()
+    shutil.copy2(ROOT.parent/'util'/'util.lib', base/'util'/'util.lib')
     initial = (wd/'terminal.cfg').read_text().strip()
     images = []
     for dialect in ['VT100' if initial == 'VT52' else 'VT52', initial]:

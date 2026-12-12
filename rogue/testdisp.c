@@ -24,6 +24,7 @@ int main(void)
 {
     int saved;
     rogue.fchar = '@';
+    text_only = 1;
     initscr();
     draw_symbols();
     mvaddstr(0, 0, "A hero @ . - !");

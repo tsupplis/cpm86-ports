@@ -1,3 +1,4 @@
+.DEFAULT_GOAL := all
 CC=aztec43_acc
 LD=aztec43_acc
 CMDINFO=pcdev_cmdinfo
@@ -11,16 +12,27 @@ else
 $(error TERMINAL must be VT52 or VT100)
 endif
 LDFLAGS=-v -target=cpm86 -L.
-ROOT_OVR_FLAGS=-overlay-root=1000,400
+# SAVE is the largest code overlay (0xb5a); INIT uses 0x3d2 data bytes.
+ROOT_OVR_FLAGS=-overlay-root=b60,400
+# Aztec accepts library paths in the current build directory.
+util.lib: ../util/util.lib
+	ln -sf ../util/util.lib $@
 
 all: rogue.cmd init.ovr save.ovr score.ovr
 
-OBJS=fmt.o curses.o hit.o init.o invent.o level.o machdep.o main.o message.o \
+OBJS=fmt.o curses.o tiles.o skull.o video.o hit.o init.o invent.o level.o machdep.o main.o message.o \
 	monster.o move.o object.o pack.o play.o random.o ring.o room.o \
 	save.o score.o spec_hit.o throw.o trap.o use.o zap.o
 
-%.o: %.c
+machdep.o: util.h
+tiles.o: gfx.h util.h
+scoreovr.o: gfx.h
+
+%.o: %.c rogue.h
 	$(CC) $(CFLAGS) -c -o $@ $<
+
+video.o: video.asm
+	$(CC) -target=cpm86 -c -o $@ $<
 
 # Recompile the renderer when switching terminal dialects, then relink all
 # overlays against the new root symbol file.
@@ -37,8 +49,8 @@ ifneq ($(shell cat terminal.cfg 2>/dev/null),$(TERMINAL))
 curses.o rogue.cmd init.ovr save.ovr score.ovr: FORCE
 endif
 
-rogue.cmd rogue.rsm: $(OBJS)
-	$(LD) $(ROOT_OVR_FLAGS) -o rogue.cmd $(OBJS) $(LDFLAGS)
+rogue.cmd rogue.rsm: $(OBJS) util.lib
+	$(LD) $(ROOT_OVR_FLAGS) -o rogue.cmd $(OBJS) util.lib $(LDFLAGS)
 	$(CMDINFO) rogue.cmd
 
 init.ovr: initovr.o rogue.rsm

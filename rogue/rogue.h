@@ -414,6 +414,12 @@ extern char *CL;
 
 void initscr(void);
 void endwin(void);
+extern char text_only;
+extern boolean tile_display;
+int open_tiles(void);
+void close_tiles(void);
+void clear_tiles(void);
+void draw_cell(int, int, int, int, int);
 void noecho(void);
 void crmode(void);
 void nonl(void);
@@ -443,7 +449,6 @@ int mvinch(int row, int col);
 
 #ifdef __CPM86__
 int getch(void);
-int kbhit(void);
 #undef getchar
 #define getchar() getch()	/* unbuffered, no echo */
 #endif
@@ -565,9 +570,6 @@ void xxxx(char *buf, int n);
 void md_heed_signals(void);
 void srrandom(int x);
 void restore(char *fname);
-void mix_colors(void);
-void get_wand_and_ring_materials(void);
-void make_scroll_titles(void);
 void md_exit(int status);
 void md_control_keybord(boolean mode);
 void md_ignore_signals(void);

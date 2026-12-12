@@ -12,100 +12,6 @@
 char is_wood[WANDS];
 char *press_space = " --press space to continue--";
 
-char *wand_materials[WAND_MATERIALS] = {
-	"steel ",
-	"bronze ",
-	"gold ",
-	"silver ",
-	"copper ",
-	"nickel ",
-	"cobalt ",
-	"tin ",
-	"iron ",
-	"magnesium ",
-	"chrome ",
-	"carbon ",
-	"platinum ",
-	"silicon ",
-	"titanium ",
-
-	"teak ",
-	"oak ",
-	"cherry ",
-	"birch ",
-	"pine ",
-	"cedar ",
-	"redwood ",
-	"balsa ",
-	"ivory ",
-	"walnut ",
-	"maple ",
-	"mahogany ",
-	"elm ",
-	"palm ",
-	"wooden "
-};
-
-char *gems[GEMS] = {
-	"diamond ",
-	"stibotantalite ",
-	"lapi-lazuli ",
-	"ruby ",
-	"emerald ",
-	"sapphire ",
-	"amethyst ",
-	"quartz ",
-	"tiger-eye ",
-	"opal ",
-	"agate ",
-	"turquoise ",
-	"pearl ",
-	"garnet "
-};
-
-char *syllables[MAXSYLLABLES] = {
-	"blech ",
-	"foo ",
-	"barf ",
-	"rech ",
-	"bar ",
-	"blech ",
-	"quo ",
-	"bloto ",
-	"oh ",
-	"caca ",
-	"blorp ",
-	"erp ",
-	"festr ",
-	"rot ",
-	"slie ",
-	"snorf ",
-	"iky ",
-	"yuky ",
-	"ooze ",
-	"ah ",
-	"bahl ",
-	"zep ",
-	"druhl ",
-	"flem ",
-	"behil ",
-	"arek ",
-	"mep ",
-	"zihr ",
-	"grit ",
-	"kona ",
-	"kini ",
-	"ichi ",
-	"tims ",
-	"ogr ",
-	"oo ",
-	"ighr ",
-	"coph ",
-	"swerr ",
-	"mihln ",
-	"poxi "
-};
-
 #define COMS 48
 
 struct id_com_s {
@@ -368,40 +274,6 @@ MORE:
 }
 
 void
-mix_colors()
-{
-	int i, j, k;
-	char t[35];
-
-	for (i = 0; i <= 32; i++) {
-		j = get_rand(0, (POTIONS - 1));
-		k = get_rand(0, (POTIONS - 1));
-		strcpy (t, id_potions[j].title);
-		strcpy (id_potions[j].title, id_potions[k].title);
-		strcpy (id_potions[k].title, t);
-	}
-}
-
-void
-make_scroll_titles()
-{
-	int i, j, n;
-	int sylls, s;
-
-	for (i = 0; i < SCROLS; i++) {
-		sylls = get_rand(2, 5);
-		(void) strcpy(id_scrolls[i].title, "'");
-
-		for (j = 0; j < sylls; j++) {
-			s = get_rand(1, (MAXSYLLABLES-1));
-			(void) strcat(id_scrolls[i].title, syllables[s]);
-		}
-		n = strlen(id_scrolls[i].title);
-		(void) strcpy(id_scrolls[i].title+(n-1), "' ");
-	}
-}
-
-void
 get_desc(obj, desc)
         object *obj;
         char *desc;
@@ -559,35 +431,6 @@ ANA:
 		(void) strcat(desc, "on left hand");
 	} else if (obj->in_use_flags & ON_RIGHT_HAND) {
 		(void) strcat(desc, "on right hand");
-	}
-}
-
-void
-get_wand_and_ring_materials()
-{
-	int i, j;
-	boolean used[WAND_MATERIALS];
-
-	for (i = 0; i < WAND_MATERIALS; i++) {
-		used[i] = 0;
-	}
-	for (i = 0; i < WANDS; i++) {
-		do {
-			j = get_rand(0, WAND_MATERIALS-1);
-		} while (used[j]);
-		used[j] = 1;
-		(void) strcpy(id_wands[i].title, wand_materials[j]);
-		is_wood[i] = (j > MAX_METAL);
-	}
-	for (i = 0; i < GEMS; i++) {
-		used[i] = 0;
-	}
-	for (i = 0; i < RINGS; i++) {
-		do {
-			j = get_rand(0, GEMS-1);
-		} while (used[j]);
-		used[j] = 1;
-		(void) strcpy(id_rings[i].title, gems[j]);
 	}
 }
 

@@ -8,6 +8,9 @@
  */
 #include <string.h>
 #include "rogue.h"
+#include "gfx.h"
+
+extern const unsigned char skull_rows[60][20];
 
 static void
 center(row, buf)
@@ -132,6 +135,33 @@ real_put_scores(monster, other)
 	clean_up("");
 }
 
+/* The 640x200 display has tall pixels. Expand each art pixel to a
+ * three-by-two block and reflect the engraving around the screen center.
+ * clear() has already painted the black background.
+ */
+static void
+paint_skull()
+{
+	int x, y, i, j, color, left, top;
+
+	for (y = 0; y < 60; y++) {
+		top = 24 + y * 2;
+		for (x = 0; x < 40; x++) {
+			color = skull_rows[y][x / 2];
+			color = (x & 1) ? (color & 15) : (color >> 4);
+			if (color) {
+				left = 200 + x * 3;
+				for (j = 0; j < 2; j++) {
+					for (i = 0; i < 3; i++) {
+						gfx_pixel(left+i, top+j, color);
+						gfx_pixel(639-left-i, top+j, color);
+					}
+				}
+			}
+		}
+	}
+}
+
 static void
 real_killed_by(monster, other)
         object *monster;
@@ -176,22 +206,26 @@ real_killed_by(monster, other)
 	sprintf(buf+strlen(buf), "%ld gold", rogue.gold);
 	if ((!other) && (!no_skull)) {
 		clear();
-		mvaddstr(4, 32, "__---------__");
-		mvaddstr(5, 30, "_~             ~_");
-		mvaddstr(6, 29, "/                 \\");
-		mvaddstr(7, 28, "~                   ~");
-		mvaddstr(8, 27, "/                     \\");
-		mvaddstr(9, 27, "|    XXXX     XXXX    |");
-		mvaddstr(10, 27, "|    XXXX     XXXX    |");
-		mvaddstr(11, 27, "|    XXX       XXX    |");
-		mvaddstr(12, 28, "\\         @         /");
-		mvaddstr(13, 29, "--\\     @@@     /--");
-		mvaddstr(14, 30, "| |    @@@    | |");
-		mvaddstr(15, 30, "| |           | |");
-		mvaddstr(16, 30, "| vvVvvvvvvvVvv |");
-		mvaddstr(17, 30, "|  ^^^^^^^^^^^  |");
-		mvaddstr(18, 31, "\\_           _/");
-		mvaddstr(19, 33, "~---------~");
+		if (tile_display) {
+			paint_skull();
+		} else {
+			mvaddstr(4, 32, "__---------__");
+			mvaddstr(5, 30, "_~             ~_");
+			mvaddstr(6, 29, "/                 \\");
+			mvaddstr(7, 28, "~                   ~");
+			mvaddstr(8, 27, "/                     \\");
+			mvaddstr(9, 27, "|    XXXX     XXXX    |");
+			mvaddstr(10, 27, "|    XXXX     XXXX    |");
+			mvaddstr(11, 27, "|    XXX       XXX    |");
+			mvaddstr(12, 28, "\\         @         /");
+			mvaddstr(13, 29, "--\\     @@@     /--");
+			mvaddstr(14, 30, "| |    @@@    | |");
+			mvaddstr(15, 30, "| |           | |");
+			mvaddstr(16, 30, "| vvVvvvvvvvVvv |");
+			mvaddstr(17, 30, "|  ^^^^^^^^^^^  |");
+			mvaddstr(18, 31, "\\_           _/");
+			mvaddstr(19, 33, "~---------~");
+		}
 		center(21, nick_name);
 		center(22, buf);
 		check_message();

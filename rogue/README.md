@@ -1,6 +1,14 @@
 # ROGUE(6)
 4
 
+## CP/M-86 display
+
+Run `ROGUE` for 640×200, 16-color tiles on a supported EGA or VGA
+console. The dungeon, messages and status line share the original 80×24
+grid. All 26 monsters and all nine item classes have their own tiles.
+Other adapters use text.
+Either `ROGUE -t` or `ROGUE -T` selects text explicitly.
+
 ## CP/M-86 terminal colors
 
 `make` builds the CP/M-86 VT52 console version. For a VT100/ANSI color

@@ -50,6 +50,9 @@ char buffer[DROWS][DCOLS];
 static unsigned char terminal_color[DROWS][DCOLS];
 static unsigned char buffer_color[DROWS][DCOLS];
 static int text_output;
+char text_only;
+boolean tile_display;
+#define MAP_CELL 0x10
 static int term_color = -1;
 
 /* PC palette numbers, also used by the CP/M-86 VT52 extension. */
@@ -466,15 +469,24 @@ get_term_info()
 void
 initscr()
 {
+	tile_display = !text_only && open_tiles();
 	get_term_info();
     term_color = -1;
 	clear();
-	printf("%s%s", TI, VS);
+	if (!tile_display) {
+		printf("%s%s", TI, VS);
+	}
 }
 
 void
 endwin()
 {
+	if (tile_display) {
+		close_tiles();
+		tile_display = 0;
+		md_cbreak_no_echo_nonl(0);
+		return;
+	}
     term_color = -1;
     put_style(NORMAL_COLOR, 0);
 	printf("%s%s", TE, VE);
@@ -524,7 +536,10 @@ addch(ch)
 		ch |= ST_MASK;
 	}
 	buffer[row][col] = (char) ch;
-    buffer_color[row][col] = glyph_color(row, ch);
+	buffer_color[row][col] = glyph_color(row, ch);
+	if (tile_display && !text_output && row >= MIN_ROW && row < DROWS-1) {
+		buffer_color[row][col] |= MAP_CELL;
+	}
 	lines_dirty[row] = 1;
 	screen_dirty = 1;
 }
@@ -604,11 +619,17 @@ static void
 put_char_at(row, col, ch)
         register int row, col, ch;
 {
-	put_cursor(row, col);
-	put_st_char(ch, buffer_color[row][col]);
+	if (tile_display) {
+		int style = buffer_color[row][col];
+
+		draw_cell(row, col, ch, style & 15, style & MAP_CELL);
+	} else {
+		put_cursor(row, col);
+		put_st_char(ch, buffer_color[row][col]);
+		cur_col++;
+	}
 	terminal[row][col] = (char) ch;
-    terminal_color[row][col] = buffer_color[row][col];
-	cur_col++;
+	terminal_color[row][col] = buffer_color[row][col];
 }
 
 void
@@ -635,10 +656,12 @@ refresh()
 				lines_dirty[line] = 0;
 			}
 		}
-		put_cursor(old_row, old_col);
+		if (!tile_display) {
+			put_cursor(old_row, old_col);
+			put_style(NORMAL_COLOR, 0);
+			fflush(stdout);
+		}
 		screen_dirty = 0;
-        put_style(NORMAL_COLOR, 0);
-		fflush(stdout);
 	}
 }
 
@@ -648,6 +671,15 @@ wrefresh(scr)
 {
 	int i, col;
 
+	if (tile_display) {
+		clear_tiles();
+		memset(terminal, ' ', sizeof(terminal));
+		memset(terminal_color, NORMAL_COLOR, sizeof(terminal_color));
+		memset(lines_dirty, 1, sizeof(lines_dirty));
+		screen_dirty = 1;
+		refresh();
+		return;
+	}
     put_style(NORMAL_COLOR, 0);
 	printf("%s", CL);
 	cur_row = cur_col = 0;
@@ -707,9 +739,13 @@ clear_buffers()
 void
 clear()
 {
-    put_style(NORMAL_COLOR, 0);
-	printf("%s", CL);
-	fflush(stdout);
+	if (tile_display) {
+		clear_tiles();
+	} else {
+		put_style(NORMAL_COLOR, 0);
+		printf("%s", CL);
+		fflush(stdout);
+	}
 	cur_row = cur_col = 0;
 	move(0, 0);
 	clear_buffers();
@@ -763,6 +799,9 @@ nonl()
 void
 tstp()
 {
+	if (tile_display) {
+		return;		/* CP/M has no suspend/resume. */
+	}
 	endwin();
 	md_tstp();
 

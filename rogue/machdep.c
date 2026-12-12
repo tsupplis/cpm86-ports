@@ -633,50 +633,13 @@ md_tstp()
 #include <stdlib.h>
 #include <string.h>
 #include "rogue.h"
-
-#define GETCH_BUFLEN (64)
-
-static char getch_buffer[GETCH_BUFLEN];
-
-/* Non-blocking key test: BDOS 6 (direct console I/O), DL=254. */
-int
-kbhit()
-{
-	return(bdos(6, 254));
-}
-
-/* Blocking, unbuffered, no echo key read: BDOS 6, DL=255.  Keys that are
- * already pending (e.g. arrow key escape sequences) are queued so they are
- * returned by the following calls.
- */
-int
-getch()
-{
-	int c, d;
-	static int s = 0;
-	static int o = 0;
-
-	if (s > 0) {
-		c = (unsigned char) getch_buffer[o];
-		s--;
-		o++;
-		o = o % GETCH_BUFLEN;
-		return(c);
-	}
-	while (!(c = bdos(6, 255))) {
-		continue;
-	}
-	while (s < GETCH_BUFLEN && (d = bdos(6, 255))) {
-		getch_buffer[(o + s) % GETCH_BUFLEN] = d;
-		s++;
-	}
-	return(c);
-}
+#include "util.h"
 
 void
 md_slurp()
 {
-	while (kbhit()) {
+	/* Discard pending console input, as in the original CP/M port. */
+	while (bdos(6, 254)) {
 		(void) getch();
 	}
 }
@@ -685,6 +648,12 @@ void
 md_control_keybord(mode)
 	boolean mode;
 {
+	/* Concurrent normally expands function keys through the user's key
+	 * table. Request their scan codes while Rogue owns the keyboard. */
+	if ((ostype() & OSTYPE_MULTIUSER) && osver() >= 0x30) {
+		bdos(2, 27);
+		bdos(2, mode ? '7' : '6');
+	}
 }
 
 void
