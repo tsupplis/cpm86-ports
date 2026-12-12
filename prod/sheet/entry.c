@@ -68,7 +68,10 @@ static const struct {
             {CMD_ROW, "insrow", "Row+", "Insert a row above"},
             {CMD_COL, "inscol", "Col+", "Insert a column to the left"},
             {CMD_RANGE, "range", "Range", "Mark a block of cells"},
-            {CMD_VIEW, "view", "View", "Sheet display"}};
+            {CMD_VIEW, "view", "View", "Sheet display"},
+            {CMD_FILLDOWN, "filldown", "FillDn", "Fill selection from its top row"},
+            {CMD_FILLRIGHT, "fillright", "FillRt", "Fill selection from its left column"},
+            {CMD_FORMAT, "format", "Format", "Format selected cells or columns"}};
 #define MENU_SIZE (sizeof(menu) / sizeof(menu[0]))
 
 /* Split the command name from its argument in the edit buffer. Only the
@@ -82,7 +85,8 @@ static int typed_command(char *arg, int first)
                  {"quit!", CMD_DISCARD}, {"left", CMD_LEFT},     {"right", CMD_RIGHT},
                  {"width", CMD_WIDTH},   {"freeze", CMD_FREEZE}, {"split", CMD_SPLIT},
                  {"pane", CMD_PANE},     {"sync", CMD_SYNC},     {"up", CMD_UP},
-                 {"down", CMD_DOWN}};
+                 {"down", CMD_DOWN},     {"delrow", CMD_DELROW}, {"delcol", CMD_DELCOL},
+                 {"move", CMD_MOVE}};
     char text[76], *p = text;
     unsigned i;
     text[0] = first;
@@ -137,13 +141,13 @@ int command(char *arg, const char *filename, int dirty)
     for (;;) {
         footer(22, "Left/Right choose   Enter select   Esc cancel     ");
         cputs((char *)menu[choice].hint);
-        footer(23, "/ ");
+        /* One separator per command keeps the menu on the last display row. */
+        footer(23, "/");
         for (i = 0; i < MENU_SIZE; i++) {
             if (i == choice)
                 cputs(SELECTED);
             cputs(" ");
             cputs((char *)menu[i].label);
-            cputs(" ");
             if (i == choice)
                 cputs(NORMAL);
         }
@@ -164,6 +168,8 @@ int command(char *arg, const char *filename, int dirty)
     c = menu[choice].id;
     if (c == CMD_VIEW)
         return view_menu(arg);
+    if (c == CMD_FORMAT)
+        return edit(arg, 24, "Format: ") ? CMD_FORMAT : CMD_CANCEL;
     if (c == CMD_GOTO || c == CMD_SAVE || c == CMD_LOAD) {
         if (c == CMD_SAVE)
             strcpy(arg, filename);

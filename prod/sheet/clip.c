@@ -33,16 +33,6 @@ void clip_close(void)
     height = 0;
 }
 
-static void clear_rect(int row, int col, int rows, int cols)
-{
-    Cell blank;
-    int r, c;
-    memset(&blank, 0, sizeof(blank));
-    for (r = row; r < row + rows; r++)
-        for (c = col; c < col + cols; c++)
-            cell_put(r, c, &blank);
-}
-
 const char *clip_take(int top, int left, int bottom, int right, int cut)
 {
     Item *fresh = NULL, *item;
@@ -76,7 +66,7 @@ const char *clip_take(int top, int left, int bottom, int right, int cut)
     width = right - left + 1;
     moving = cut;
     if (cut)
-        clear_rect(top, left, height, width);
+        cells_clear_rect(top, left, height, width);
     return NULL;
 }
 
@@ -84,7 +74,7 @@ static int pasted_cell(Item *item, Cell *cell, int row, int col)
 {
     *cell = item->cell;
     return moving || cell->kind != FORMULA ||
-           relocate(item->cell.text, cell->text, row - origin_r, col - origin_c, 0, 0);
+           formula_copy(item->cell.text, cell->text, row - origin_r, col - origin_c);
 }
 
 const char *clip_paste(int row, int col)
@@ -114,7 +104,7 @@ const char *clip_paste(int row, int col)
     if (bytes > CELL_BYTES)
         return "Worksheet full";
     /* Remove overwritten records first so intermediate sizes also fit. */
-    clear_rect(row, col, height, width);
+    cells_clear_rect(row, col, height, width);
     for (item = items; item; item = item->next) {
         pasted_cell(item, &cell, row, col);
         cell_put(row + item->row, col + cell.col, &cell);

@@ -170,6 +170,16 @@ int cell_put(int row, int col, Cell *c)
     return 1;
 }
 
+void cells_clear_rect(int row, int col, int rows, int cols)
+{
+    Cell blank;
+    int r, c;
+    memset(&blank, 0, sizeof(blank));
+    for (r = row; r < row + rows; r++)
+        for (c = col; c < col + cols; c++)
+            cell_put(r, c, &blank);
+}
+
 /* Private rollback image for a failed load. It lives only for that load. */
 int cells_backup(int fd)
 {
@@ -210,14 +220,47 @@ int cells_restore(int fd)
     return 1;
 }
 
+/* Only column bytes change when renumbering packed records. Row offsets
+ * and record widths therefore remain valid throughout this traversal. */
+static void shift_columns(int at, int delta)
+{
+    int r;
+    unsigned cursor;
+    unsigned long pos;
+    unsigned char col;
+    Cell c;
+    for (r = 0; r < ROWS; ++r) {
+        cursor = 0;
+        for (;;) {
+            pos = start[r] + cursor;
+            if (!cell_next(r, &cursor, &c))
+                break;
+            if (c.col >= at) {
+                col = c.col + delta;
+                transfer(pos, &col, 1, 1);
+            }
+        }
+    }
+}
+
+void cells_close_axis(int at, int columns)
+{
+    int r;
+    if (columns)
+        shift_columns(at + 1, -1);
+    else {
+        for (r = at; r < ROWS; ++r)
+            start[r] = start[r + 1];
+    }
+}
+
 /* A structural insert only moves coordinates towards the edge. Check every
  * affected formula and the final packed size before changing any records. */
 const char *insert_axis(int at, int columns)
 {
     int r, pass, delta;
     unsigned cursor;
-    unsigned long bytes = cells_used(), pos;
-    unsigned char newcol;
+    unsigned long bytes = cells_used();
     Cell c;
     char expr[TEXTLEN + 1];
     for (pass = 0; pass < 2; pass++) {
@@ -227,7 +270,7 @@ const char *insert_axis(int at, int columns)
                 if ((columns && c.col == COLS - 1) || (!columns && r == ROWS - 1))
                     return "Insert would discard an occupied cell";
                 if (c.kind == FORMULA) {
-                    if (!relocate(c.text, expr, !columns, columns, at, at))
+                    if (!formula_insert(c.text, expr, at, columns))
                         return "Insert would exceed a formula limit";
                     delta = (int)strlen(expr) - (int)strlen(c.text);
                     if (!pass)
@@ -243,20 +286,9 @@ const char *insert_axis(int at, int columns)
         if (bytes > CELL_BYTES)
             return "Worksheet full";
     }
-    if (columns) {
-        for (r = 0; r < ROWS; r++) {
-            cursor = 0;
-            for (;;) {
-                pos = start[r] + cursor;
-                if (!cell_next(r, &cursor, &c))
-                    break;
-                if (c.col >= at) {
-                    newcol = c.col + 1;
-                    transfer(pos, &newcol, 1, 1);
-                }
-            }
-        }
-    } else {
+    if (columns)
+        shift_columns(at, 1);
+    else {
         /* Rows carry no stored row number. Duplicating the insertion
          * boundary creates an empty row without moving its successors' data. */
         for (r = ROWS; r > at; r--)

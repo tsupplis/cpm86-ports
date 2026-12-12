@@ -1,9 +1,11 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <ctype.h>
 #include <string.h>
 #include "sheet.h"
+#include "sylk.h"
 #include "fsave.h"
 
 /* Remember the last successful load or save. The baseline describes the
@@ -14,7 +16,7 @@ static file_stamp baseline;
 static void write_layout(FILE *f, const SheetLayout *layout)
 {
     int first, last;
-    fputs("ID;PSHEET", f);
+    fputs("ID;PSHEET2", f);
     if (layout->frozen_rows || layout->frozen_cols)
         fprintf(f, ";ZFREEZE %d %d", layout->frozen_rows, layout->frozen_cols);
     fputc('\n', f);
@@ -24,6 +26,39 @@ static void write_layout(FILE *f, const SheetLayout *layout)
         if (layout->width[first] != DEFAULT_WIDTH)
             fprintf(f, "F;W%d %d %d\n", first + 1, last + 1, layout->width[first]);
     }
+}
+
+/* SYLK fixed and percent formats use their native decimal count. For a
+ * VisiCalc date, retain the serial and mark the epoch in a Sheet extension.
+ * A reader ignoring that field can still recover the original number. */
+static void write_style(FILE *f, int style)
+{
+    if (style == FMT_DATE)
+        fputs("FG0G;ZDATE1979\n", f);
+    else if (style == FMT_GENERAL)
+        fputs("FG0G\n", f);
+    else if (style >= FMT_PERCENT)
+        fprintf(f, "F%%%dG\n", style - FMT_PERCENT);
+    else
+        fprintf(f, "FF%dG\n", style - FMT_FIXED);
+}
+
+static void write_formats(FILE *f, const NumberFormats *formats)
+{
+    int r, c;
+    for (c = 0; c < COLS; ++c) {
+        if (formats->column[c]) {
+            fprintf(f, "F;C%d;", c + 1);
+            write_style(f, formats->column[c]);
+        }
+    }
+    for (r = 0; r < ROWS; ++r)
+        for (c = 0; c < COLS; ++c) {
+            if (formats->cell[r][c]) {
+                fprintf(f, "F;Y%d;X%d;", r + 1, c + 1);
+                write_style(f, formats->cell[r][c]);
+            }
+        }
 }
 
 static int write_cells(FILE *f)
@@ -40,8 +75,8 @@ static int write_cells(FILE *f)
                 /* Also try the return trip: an expanded SYLK expression
                  * must still fit a Sheet cell when this file is reopened. */
                 if (!formula_syntax(c.text) ||
-                    !convert_expr(c.text, expr, sizeof(expr), 1, row, c.col) ||
-                    !convert_expr(expr, decoded, sizeof(decoded), 0, row, c.col)) {
+                    !convert_expr(c.text, expr, sizeof(expr), SYLK_WRITE, row, c.col) ||
+                    !convert_expr(expr, decoded, sizeof(decoded), SYLK_READ, row, c.col)) {
                     sprintf(save_error, "Cannot save formula in %c%d", 'A' + c.col, row + 1);
                     return 0;
                 }
@@ -64,7 +99,7 @@ static int write_cells(FILE *f)
     return !ferror(f);
 }
 
-const char *save_sheet(char *name, const SheetLayout *layout)
+const char *save_sheet(char *name, const SheetLayout *layout, const NumberFormats *formats)
 {
     char tmp[FS_NAME];
     FILE *f = fs_create(tmp, sizeof(tmp), name);
@@ -75,6 +110,7 @@ const char *save_sheet(char *name, const SheetLayout *layout)
         return "Cannot create temporary file";
     save_error[0] = 0;
     write_layout(f, layout);
+    write_formats(f, formats);
     ok = write_cells(f);
     if (fclose(f) != 0 || !ok) {
         remove(tmp);
@@ -126,7 +162,7 @@ static char *field(char **next)
     return start;
 }
 
-static int record(char *line, int *row, int *col)
+static int record(char *line, int *row, int *col, int mode)
 {
     char *item, *val = NULL, *expr = NULL, *p;
     int n = 0;
@@ -155,7 +191,7 @@ static int record(char *line, int *row, int *col)
         return 0;
     if (expr) {
         c.kind = FORMULA;
-        if (!convert_expr(expr, c.text, sizeof(c.text), 0, *row, *col))
+        if (!convert_expr(expr, c.text, sizeof(c.text), mode, *row, *col))
             return 0;
     } else if (val && *val == '"') {
         c.kind = LABEL;
@@ -203,32 +239,61 @@ static int layout_numbers(const char *s, int *values, int count)
     return !*s;
 }
 
+/* Only interpret the number formats the painter supports. Other formats
+ * can still carry X/Y coordinates for the following cell record. */
+static int read_style(const char *s)
+{
+    if (strlen(s) != 3 || !strchr("CDGLRX-", s[2]) || s[1] < '0' || s[1] > '6')
+        return FMT_INHERIT;
+    if (*s == 'F')
+        return FMT_FIXED + s[1] - '0';
+    if (*s == '%')
+        return FMT_PERCENT + s[1] - '0';
+    return *s == 'G' ? FMT_GENERAL : FMT_INHERIT;
+}
+
 /* F and C share a current cell. Width ranges do not move it. Keep an
  * invalid coordinate invalid until replaced, so an implicit C cannot
  * accidentally write to the previous cell. */
-static void read_format(char *line, SheetLayout *layout, int *row, int *col)
+static void read_format(char *line, SheetLayout *layout, NumberFormats *formats, int *row, int *col)
 {
-    int v[3], i;
+    int v[3], i, style = FMT_INHERIT, date = 0, column = -1, cell = 0;
     char *item;
     while (*line) {
         item = field(&line);
-        if (*item == 'X')
+        if (*item == 'X') {
             *col = coordinate(item + 1, COLS);
-        else if (*item == 'Y')
+            cell = 1;
+        } else if (*item == 'Y') {
             *row = coordinate(item + 1, ROWS);
+            cell = 1;
+        } else if (*item == 'C')
+            column = coordinate(item + 1, COLS);
+        else if (*item == 'F')
+            style = read_style(item + 1);
+        else if (!strcmp(item, "ZDATE1979"))
+            date = 1;
         else if (*item == 'W' && layout_numbers(item + 1, v, 3) && v[0] >= 1 &&
                  v[2] >= MIN_WIDTH && v[2] <= MAX_WIDTH) {
             for (i = v[0]; i <= v[1] && i <= COLS; ++i)
                 layout->width[i - 1] = v[2];
         }
     }
+    if (date)
+        style = FMT_DATE;
+    if (style) {
+        if (column >= 0)
+            formats->column[column] = style;
+        else if (cell && *row >= 0 && *col >= 0)
+            formats->cell[*row][*col] = style;
+    }
 }
 
-static const char *read_sheet(char *name, SheetLayout *layout)
+static const char *read_sheet(char *name, SheetLayout *layout, NumberFormats *formats)
 {
     FILE *f = fopen(name, "r");
     char line[600], *end;
-    int header = 0, done = 0, row = 0, col = 0;
+    int header = 0, done = 0, row = 0, col = 0, mode = SYLK_READ;
     file_stamp loaded;
     /* Stage the small layout locally. Cells must stream directly into the
      * one EXTRA segment, so load_sheet backs them up before calling here. */
@@ -252,23 +317,30 @@ static const char *read_sheet(char *name, SheetLayout *layout)
         else if (!feof(f))
             break;
         if (!header) {
+            char *fields = line + 3;
             if (strncmp(line, "ID;", 3))
                 break;
-            /* Sheet-specific ID field, ignored by older Sheet readers. */
-            if (!strncmp(line, "ID;PSHEET;ZFREEZE ", 18) &&
-                layout_numbers(line + 18, freeze, 2) && freeze[0] < ROWS && freeze[1] < COLS) {
-                pending.frozen_rows = freeze[0];
-                pending.frozen_cols = freeze[1];
+            /* Old Sheet saved every coordinate as RnCn, including references
+             * that moved on copy. Only its exact producer ID uses that rule. */
+            if (!strcmp(field(&fields), "PSHEET"))
+                mode = SYLK_READ_LEGACY;
+            while (*fields) {
+                char *item = field(&fields);
+                if (!strncmp(item, "ZFREEZE ", 8) && layout_numbers(item + 8, freeze, 2) &&
+                    freeze[0] < ROWS && freeze[1] < COLS) {
+                    pending.frozen_rows = freeze[0];
+                    pending.frozen_cols = freeze[1];
+                }
             }
             header = 1;
         } else if (!strcmp(line, "E")) {
             done = 1;
             break;
         } else if (!strncmp(line, "C;", 2)) {
-            if (!record(line + 2, &row, &col))
+            if (!record(line + 2, &row, &col, mode))
                 break;
         } else if (!strncmp(line, "F;", 2)) {
-            read_format(line + 2, &pending, &row, &col);
+            read_format(line + 2, &pending, formats, &row, &col);
         } else if (strncmp(line, "B;", 2) && strncmp(line, "P;", 2))
             break;
     }
@@ -286,14 +358,14 @@ static const char *read_sheet(char *name, SheetLayout *layout)
     return NULL;
 }
 
-const char *load_sheet(char *name, SheetLayout *layout)
+static const char *load_cells(char *name, SheetLayout *layout, NumberFormats *formats)
 {
     FILE *f;
     char tmp[FS_NAME];
     const char *error;
     int ok, fd;
     if (!cells_used())
-        return read_sheet(name, layout);
+        return read_sheet(name, layout, formats);
     f = fs_create(tmp, sizeof(tmp), name);
     if (!f)
         return "Cannot reserve rollback file";
@@ -307,7 +379,7 @@ const char *load_sheet(char *name, SheetLayout *layout)
         return "Cannot back up worksheet";
     }
     cells_clear();
-    error = read_sheet(name, layout);
+    error = read_sheet(name, layout, formats);
     if (error) {
         fd = open(tmp, O_RDONLY);
         ok = fd >= 0 && cells_restore(fd);
@@ -320,5 +392,20 @@ const char *load_sheet(char *name, SheetLayout *layout)
         }
     }
     remove(tmp);
+    return error;
+}
+
+/* Keep the active formats available if a load fails, even on an empty
+ * worksheet with styled blank cells. Stage them off the 16-bit stack. */
+const char *load_sheet(char *name, SheetLayout *layout, NumberFormats *formats)
+{
+    NumberFormats *pending = calloc(1, sizeof(NumberFormats));
+    const char *error;
+    if (!pending)
+        return "Cannot reserve worksheet formats";
+    error = load_cells(name, layout, pending);
+    if (!error)
+        memcpy(formats, pending, sizeof(NumberFormats));
+    free(pending);
     return error;
 }

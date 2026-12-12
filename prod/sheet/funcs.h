@@ -80,6 +80,7 @@ typedef struct {
  * Unknown names return NULL. */
 const Function *function_named(const char *name);
 /* Calendar and time functions return zero for an out-of-domain argument. */
+int date_parts(double serial, int *year, int *month, int *day);
 int date_value(int id, const double *args, double *value);
 int finance_value(int id, const double *args, double *value);
 int flow_rate(double initial, const double *flows, int count, double *value);

@@ -1,6 +1,6 @@
 CC = aztec43_acc
 CFLAGS = -target=cpm86 -I. -squeeze
-OBJS = sheet.o view.o keys.o entry.o funcs.o dates.o finance.o formula.o clip.o cells.o eval.o sylk.o slkexpr.o fsave.o
+OBJS = sheet.o view.o keys.o entry.o funcs.o dates.o finance.o format.o formula.o clip.o fill.o structur.o cells.o eval.o sylk.o slkexpr.o fsave.o
 
 all: sheet.cmd
 
@@ -16,9 +16,12 @@ sheet.o entry.o keys.o: conio.h keys.h
 sheet.o entry.o: entry.h screen.h
 sheet.o view.o: view.h
 view.o: entry.h
-eval.o cells.o clip.o formula.o slkexpr.o: formula.h
+eval.o cells.o clip.o fill.o formula.o slkexpr.o: formula.h
+sheet.o structur.o: structur.h formula.h format.h
 sheet.o clip.o: clip.h
-funcs.o dates.o finance.o eval.o slkexpr.o: funcs.h
+funcs.o dates.o finance.o format.o eval.o slkexpr.o: funcs.h
+sheet.o sylk.o slkexpr.o: sylk.h
+sheet.o format.o sylk.o slkexpr.o: format.h
 keys.o fsave.o: util.h
 cells.o: cmdseg.h
 sylk.o fsave.o: fsave.h

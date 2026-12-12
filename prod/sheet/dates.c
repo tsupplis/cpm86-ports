@@ -18,8 +18,8 @@ static int month_days(long year, int month)
 
 int date_value(int id, const double *args, double *value)
 {
-    long year, days, low, high, seconds;
-    int month;
+    long year, days, seconds;
+    int y, month, d;
     double x = args[0];
     if (id == F_HMS) {
         *value = (x * 3600 + args[1] * 60 + args[2]) / 86400;
@@ -58,6 +58,18 @@ int date_value(int id, const double *args, double *value)
         *value = days - year_start(1979L);
         return 1;
     }
+    if (!date_parts(x, &y, &month, &d))
+        return 0;
+    *value = id == F_YEAR ? y : id == F_MONTH ? month : d;
+    return 1;
+}
+
+/* Decompose a serial without changing the worksheet epoch. A fractional day
+ * displays the same calendar date as its midnight. */
+int date_parts(double x, int *y, int *m, int *d)
+{
+    long days, low, high, year;
+    int month;
     x = floor(x) + year_start(1979L);
     if (x < 0 || x >= year_start(10000L))
         return 0;
@@ -77,6 +89,8 @@ int date_value(int id, const double *args, double *value)
         days -= month_days(low, month);
         ++month;
     }
-    *value = id == F_YEAR ? low : id == F_MONTH ? month : days + 1;
+    *y = (int)low;
+    *m = month;
+    *d = (int)days + 1;
     return 1;
 }

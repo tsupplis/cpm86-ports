@@ -250,11 +250,163 @@ def check_format_coordinates(root):
     assert final_cell(out, 3, 1) == b"31.00000"
     assert final_cell(out, 3, 2) == b"30.00000"
     records = (root / "copy.slk").read_bytes().splitlines()
-    assert b"C;Y3;X2;ER3C3+1" in records
+    assert b"C;Y3;X2;ERC[1]+1" in records
     # An out-of-bounds inherited address must trigger rollback.
     (root / "badpos.slk").write_bytes(b"ID;PTEST\r\nF;X27;Y1;P0\r\nC;K99\r\nE\r\n")
     out = run(root, "/load BADPOS.SLK\n/quit\n", "COPY.SLK")
     assert b"Invalid or unsupported" in out and final_cell(out, 2, 1) == b"20.00000"
+
+
+def check_reference_modes(root):
+    # Four distinct inputs expose a row or column moving under the wrong mode.
+    out = run(root, "2\n/goto B1\n3\n/goto A2\n5\n/goto B2\n7\n"
+              "/goto C3\n=$A$1+A$1+$A1+A1\n\x03/goto D4\n\x16/save MIX.SLK\n/quit\n")
+    assert final_cell(out, 3, 2) == b"8.000000" and final_cell(out, 4, 3) == b"17.00000"
+    records = (root / "mix.slk").read_bytes().splitlines()
+    expr = b"R1C1+R1C[-2]+R[-2]C1+R[-2]C[-2]"
+    assert b"C;Y3;X3;E" + expr in records and b"C;Y4;X4;E" + expr in records
+
+    # Reopen, copy up and left onto a cleared cell, then insert through all
+    # four targets. Structural edits move fixed coordinates as well.
+    out = run(root, "/goto C3\n\x08/goto D4\n\x03/goto C3\n\x16/goto A1\n/insrow\n/inscol\n"
+              "/save INSERT.SLK\n/quit\n", "MIX.SLK")
+    records = (root / "insert.slk").read_bytes().splitlines()
+    expr = b"R2C2+R2C[-2]+R[-2]C2+R[-2]C[-2]"
+    assert b"C;Y4;X4;E" + expr in records and b"C;Y5;X5;E" + expr in records
+    out = run(root, "/quit\n", "INSERT.SLK")
+    assert final_cell(out, 4, 3) == b"8.000000" and final_cell(out, 5, 4) == b"17.00000"
+
+    # Insertion budgets packed sizes assuming padded row numbers keep their
+    # width. Copy uses the same spelling when crossing a decimal boundary.
+    out = run(root, "/goto B1\n=$A009\n\x03/goto B2\n\x16/quit!\n")
+    assert b"B2  =$A010" in out
+
+    # An external producer uses standard R1C1. Copying its fixed range
+    # endpoint down-right must keep B1 fixed and move the relative endpoint.
+    (root / "extern.slk").write_bytes(
+        b"ID;PTEST\r\nC;Y1;X2;K3\r\nC;Y2;X2;K7\r\nC;Y3;X3;ESUM(R1C2:R[-1]C[-1])\r\nE\r\n")
+    out = run(root, "/goto C3\n\x03/goto D4\n\x16/save EXCOPY.SLK\n/quit\n", "EXTERN.SLK")
+    assert b"C;Y4;X4;ESUM(R1C2:R[-1]C[-1])" in (root / "excopy.slk").read_bytes()
+    # The expanded range now includes the original C3 formula.
+    assert final_cell(out, 4, 3) == b"20.00000"
+
+
+def check_fill(root):
+    # Mark from the bottom right and leave a label on the clipboard. The
+    # source row includes a label, a number, a mixed formula and a blank.
+    out = run(root, "'Item\n\x03/goto B1\n5\n/goto C1\n=$B1+B$1\n/goto D4\n99\n"
+              "\x02/goto A1\n/filldown\n/save DOWN.SLK\n"
+              "/goto C4\n\x02/goto E1\n/fillright\n/goto F5\n\x16/save RIGHT.SLK\n/quit\n")
+    down = (root / "down.slk").read_bytes().splitlines()
+    right = (root / "right.slk").read_bytes().splitlines()
+    for row in range(1, 5):
+        prefix = f"C;Y{row};X".encode()
+        assert prefix + b'1;K"Item"' in down and prefix + b"2;K5" in down
+        assert prefix + b"3;ERC2+R1C[-1]" in down
+        assert not any(line.startswith(prefix + b"4;") for line in down)
+        for col in (3, 4, 5):
+            assert prefix + f"{col};ERC2+R1C[-1]".encode() in right
+    assert b'C;Y5;X6;K"Item"' in right
+    assert final_cell(out, 4, 4) == b"20.00000"
+
+    # Translation fails only at the last destination. Saving the sheet again
+    # must reproduce its original bytes, including already-visited cells.
+    out = run(root, "1\n/goto A2\n=Y1\n/goto B1\n7\n/save BEFORE.SLK\n"
+              "/goto A1\n\x02/goto C2\n/fillright\n/save AFTER.SLK\n/quit\n")
+    assert b"Formula exceeds fill limits" in out
+    assert (root / "after.slk").read_bytes() == (root / "before.slk").read_bytes()
+
+    # Each source label is legal, but replicating the row exceeds EXTRA.
+    label = "x" * 70
+    out = run(root, f"'{label}\n/goto B1\n'{label}\n/goto C1\n'{label}\n/goto D1\n'{label}\n"
+              "/save SMALL.SLK\n/goto A1\n\x02/goto D255\n/filldown\n/save STILL.SLK\n/quit\n")
+    assert b"Worksheet full" in out
+    assert (root / "small.slk").read_bytes() == (root / "still.slk").read_bytes()
+
+
+def check_number_formats(root):
+    # A twelve-month budget uses the same rate in every formula. Format the
+    # empty total row first to check that filling it preserves its presentation.
+    run(root, "0.075\n/format col percent 2\n/goto B2\n100\n"
+        "\x02/goto M2\n/fillright\n/goto B3\n\x02/goto M3\n/format fixed 2\n"
+        "/goto B3\n=B2*(1+$A$1)\n\x02/goto M3\n/fillright\n/save BUDGET12.SLK\n/quit\n")
+    records = (root / "budget12.slk").read_bytes().splitlines()
+    assert b"F;C1;F%2G" in records and b"C;Y1;X1;K0.075" in records
+    for col in range(2, 14):
+        assert f"F;Y3;X{col};FF2G".encode() in records
+        assert f"C;Y3;X{col};ER[-1]C*(1+R1C1)".encode() in records
+    out = run(root, "0.10\n/goto B4\n=SUM(B3:M3)\n/format fixed 2\n"
+              "/goto B5\n=AND(COUNT(B3:M3)=12,MIN(B3:M3)=MAX(B3:M3))\n/quit!\n",
+              "BUDGET12.SLK")
+    assert final_cell(out, 1, 0) == b"10.00%" and final_cell(out, 3, 1) == b"110.00"
+    assert final_cell(out, 4, 1) == b"1320.00" and float(final_cell(out, 5, 1)) == 1
+
+    # Decimal rounding, explicit General over a column default, leap dates,
+    # blank-cell styling, and a date that will not fit its column.
+    out = run(root, "0.125\n/format col fixed 0\n/goto A2\n0.25\n/format general\n"
+              "/goto B1\n=MDY(2,29,2024)\n/format date\n/goto C1\n/format date\n"
+              "0\n/width 5\n/save STYLES.SLK\n/quit\n")
+    assert final_cell(out, 1, 0) == b"0" and final_cell(out, 1, 1) == b"2024-02-29"
+    assert b"####" in out
+    out = run(root, "/goto C1\n/width 11\n/insrow\n/inscol\n/quit!\n", "STYLES.SLK")
+    assert final_cell(out, 2, 3) == b"1979-01-01"
+    assert final_cell(out, 3, 0) == b"0.2500000" and final_cell(out, 2, 1) == b"2024-02-29"
+
+    # Discard staged formats if a later SYLK record is invalid. The active
+    # sheet has only formatted blanks, so the no-cell load path matters too.
+    (root / "badfmt.slk").write_bytes(b"ID;PTEST\r\nF;C1;FF5G\r\nBAD\r\n")
+    out = run(root, "/format col percent 0\n/save BLANK.SLK\n/load BADFMT.SLK\n"
+              "0.001\n/save KEEP.SLK\n/quit\n")
+    assert b"Invalid or unsupported" in out and final_cell(out, 1, 0) == b"0%"
+    assert b"F;C1;F%0G" in (root / "keep.slk").read_bytes().splitlines()
+
+
+def check_structural_delete(root):
+    # Deleting an endpoint contracts the range. A scalar or a whole range
+    # on the erased row remains distinguishable from a reference to a blank.
+    out = run(root, "10\n/goto A2\n20\n/goto A3\n30\n"
+              "/goto B3\n=$A$1+A3\n/goto C3\n=SUM(A1:A3)\n"
+              "/goto D3\n=AVERAGE(A1:B1)\n/goto E3\n=IF(0,A1,9)\n"
+              "/goto F3\n=ISERROR(B3)\n/goto A1\n/delrow\n/save DEL.SLK\n/quit\n")
+    for frame in (out, run(root, "/quit\n", "DEL.SLK")):
+        assert final_cell(frame, 2, 1) == final_cell(frame, 2, 3) == b"#REF!"
+        assert [float(final_cell(frame, 2, c)) for c in (0, 2, 4, 5)] == [30, 50, 9, 1]
+    # Remove the middle of a range and check that fixed and relative targets
+    # to its right, including column defaults, both shift left.
+    out = run(root, "2\n/goto B1\n3\n/goto C1\n5\n/format col fixed 2\n"
+              "/goto E1\n=$C$1+SUM(A1:C1)\n/goto B1\n/delcol\n/save COL.SLK\n/quit\n")
+    assert final_cell(out, 1, 1) == b"5.00" and float(final_cell(out, 1, 3)) == 12
+    assert b"F;C2;FF2G" in (root / "col.slk").read_bytes().splitlines()
+
+
+def check_structural_move(root):
+    # Overlap down/right, including a blank that must erase its destination.
+    # D1 depends on the entire moved block and B2 depends on another source.
+    out = run(root, "2\n/format col fixed 2\n/goto B1\n3\n/goto B2\n=$A$1+B1\n"
+              "/goto B3\n99\n/goto D1\n=SUM(A1:B2)\n/goto A1\n\x03"
+              "\x02/goto B2\n/move B2\n/goto E1\n\x16/save MOVE.SLK\n/quit\n")
+    assert b"Moved" in out
+    for frame in (out, run(root, "/quit\n", "MOVE.SLK")):
+        assert final_cell(frame, 1, 0) == final_cell(frame, 3, 1) == b""
+        assert final_cell(frame, 2, 1) == b"2.00"
+        assert [float(final_cell(frame, r, c)) for r, c in ((2, 2), (3, 2), (1, 3), (1, 4))] == [3, 5, 10, 2]
+    # Reverse the overlapping move. Both endpoints and the dependent formula
+    # must return to their source coordinates without a second translation.
+    out = run(root, "/goto B2\n\x02/goto C3\n/move A1\n/save BACK.SLK\n/quit\n", "MOVE.SLK")
+    assert final_cell(out, 1, 0) == b"2.00" and float(final_cell(out, 1, 3)) == 10
+    assert float(final_cell(out, 2, 1)) == 5 and final_cell(out, 3, 2) == b""
+
+    # Partial intersection, out-of-bounds destination, and expansion past
+    # TEXTLEN must each fail before overwriting values or formats.
+    out = run(root, "/goto A1\n/move D2\n\x02/goto B2\n/move Z255\n"
+              "/save SAME.SLK\n/quit\n", "BACK.SLK")
+    assert b"Move crosses a referenced range" in out and b"Move exceeds worksheet" in out
+    assert (root / "same.slk").read_bytes() == (root / "back.slk").read_bytes()
+    formula = "A1" + "+1" * 34
+    out = run(root, f"10\n/goto B3\n={formula}\n/save FULL.SLK\n"
+              "/goto A1\n/delrow\n/move A100\n/save NOEDIT.SLK\n/quit\n")
+    assert out.count(b"Edited formula too long") == 2
+    assert (root / "full.slk").read_bytes() == (root / "noedit.slk").read_bytes()
 
 
 def check_operations(root):
@@ -271,8 +423,8 @@ def check_operations(root):
     )
     assert b"Copied" in out and b"Pasted" in out
     saved = (root / "shift.slk").read_bytes()
-    assert b"C;Y6;X3;EAVERAGE(R2C3:R4C3)" in saved
-    assert b"C;Y8;X3;EAVERAGE(R3C3:R5C3)" in saved
+    assert b"C;Y6;X3;EAVERAGE(R[-4]C:R[-2]C)" in saved
+    assert b"C;Y8;X3;EAVERAGE(R[-5]C:R[-3]C)" in saved
     out = run(root, "/quit\n", "SHIFT.SLK")
     assert final_cell(out, 6, 2) == b"12.00000"
     assert final_cell(out, 8, 2) == b"14.00000"
@@ -546,7 +698,7 @@ def check_files(root):
         '10\n/down\n2\n/goto B1\n=A1:A2\n/goto Z255\n\'Q;"A"\n/save TEST.SLK\n/quit\n',
     )
     saved = (root / "test.slk").read_bytes()
-    assert b"SUM(R1C1:R2C1)" in saved and b'K"Q;;""A"""' in saved, saved
+    assert b"SUM(RC[-1]:R[1]C[-1])" in saved and b'K"Q;;""A"""' in saved, saved
     output = run(root, "/load BAD.SLK\n/goto B1\n/save COPY.SLK\n/quit\n", "TEST.SLK")
     assert (
         b"Invalid or unsupported" in output and final_cell(output, 1, 1) == b"12.00000"
@@ -563,6 +715,11 @@ if __name__ == "__main__":
         check_comparisons,
         check_formula_baseline,
         check_conflict,
+        check_reference_modes,
+        check_fill,
+        check_number_formats,
+        check_structural_delete,
+        check_structural_move,
         check_operations,
         check_layout,
         check_selection_paint,

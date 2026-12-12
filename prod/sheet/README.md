@@ -9,7 +9,7 @@ Run `SHEET` to start with an empty worksheet or `SHEET BUDGET.SLK` to open a sav
 | Arrow keys | Move one cell. Crossing a visible edge scrolls the grid by one row or column. |
 | Home / End | Select the leftmost / rightmost visible cell on this row. |
 | PgUp / PgDn | Move one scrolling page in the active pane, keeping the column. The default is 20 rows, or 19 with row 1 frozen. A horizontal split also reduces the page size. |
-| Ctrl-B or / → Range | Anchor a rectangle. Move to its opposite corner. Esc cancels the selection. |
+| Ctrl-B or / → Range | Anchor a rectangle. Use the arrows or `/goto` to reach its opposite corner. Esc cancels the selection. |
 | Ctrl-C / Ctrl-X | Copy / cut the rectangle, or just the current cell. |
 | Ctrl-V | Paste with the current cell as the top left. Blank source cells clear the corresponding destinations. |
 | Del / Ctrl-H in Ready mode | Clear the current cell and recalculate. |
@@ -23,7 +23,7 @@ The row numbers use four screen positions, leaving 76 for columns. Dots at the r
 
 For a quick example, type `10` in A1 and press Enter. Press Down, type `15`, and press Enter. Press Right, then Up to select B1. Enter `=A1+A2` to see 25. Return to A1 and press Enter to edit the original 10.
 
-The menu provides **Go to**, **Save**, **Load**, **Clear**, **Quit**, **Row+**, **Col+**, **Range**, and **View**. You can select an item or type a command such as `/goto Z255` and press Enter.
+The menu provides **Go to**, **Save**, **Load**, **Clear**, **Quit**, **Row+**, **Col+**, **Range**, **View**, **FillDn**, **FillRt**, and **Format**. You can select an item or type a command such as `/goto Z255` and press Enter.
 
 **Saving and loading.** Save offers the current filename. Use `/save MYCOPY.SLK` to save under a different name. Sheet checks the file it opened or last saved before replacing it. If that file changed on disk, your edits stay in memory and you can save them under another name. If a formula or cell cannot be written to SYLK, Sheet identifies the cell to correct.
 
@@ -31,9 +31,61 @@ The menu provides **Go to**, **Save**, **Load**, **Clear**, **Quit**, **Row+**, 
 
 A leading equals sign introduces a formula. Use an apostrophe to force a label, such as `'0012` or `'/fees`. When editing a label, Sheet supplies the apostrophe so a numeric-looking label keeps its type. Use Clear to erase a cell.
 
-Copied formulas translate their A1 references by the paste offset. Cut preserves the formula text. Other cells that refer to the cut source keep their original addresses. A copy stays available for repeated pastes. The clipboard uses available program memory. An oversized selection leaves the previous clipboard and the sheet intact.
+In a copied formula, `B1` moves by the paste offset, `$B1` keeps column B,
+`B$1` keeps row 1, and `$B$1` keeps both. The same rules apply to each
+endpoint of a range. For example, copy `=B3*$B$1` one column right to
+get `=C3*$B$1`. Cut preserves the formula text. Other cells that refer to the cut source keep their original addresses. A copy stays available for repeated pastes. The clipboard uses available program memory. An oversized selection leaves the previous clipboard and the sheet intact.
 
-Use `/insrow` or `/inscol` to insert a blank row above or a column to the left. References throughout the worksheet follow the displaced cells. An insertion that would lose a cell at the far edge or overflow a formula is rejected.
+Mark a rectangle with Ctrl-B and choose **FillDn** (`/filldown`) to repeat
+its top row, or **FillRt** (`/fillright`) to repeat its left column. Labels
+and numbers copy as entered. A blank clears its destinations. Each formula
+moves relative to its source, using the same `$` rules as copy. If any copy
+exceeds the worksheet or formula limits, the selection and its contents stay
+intact. Fill leaves the clipboard available for paste.
+
+Use `/insrow` or `/inscol` to insert a blank row above or a column to the left. References throughout the worksheet follow the displaced cells, including references marked with `$`. An insertion that would lose a cell at the far edge or overflow a formula is rejected.
+
+### Deleting and moving cells
+
+Type `/delrow` or `/delcol` to remove the cursor's row or column. Surviving
+cells and their numeric formats shift up or left. Formula ranges contract
+around the deletion. A reference with no surviving target displays
+`#REF!` and keeps that error after saving and reopening. The formula bar
+shows which reference was lost. Column widths and frozen headings remain
+properties of the display positions.
+
+To move a block, mark it with Ctrl-B, move to its opposite corner, and
+type `/move D5` to place its top-left cell at D5. An unmarked move takes
+the current cell. Overlap is supported. Formulas throughout the worksheet
+follow targets inside the source, including fixed references. References
+to other locations keep their addresses. Blank cells in the block erase
+their destinations. Number formats travel with the cells. The clipboard
+remains available for paste.
+
+A formula range can move as a unit or stay outside the source. If it
+crosses the source boundary, Sheet rejects the move before changing cells.
+The same applies when the destination or a rewritten formula exceeds a
+worksheet limit.
+
+### Number formats
+
+Use `/format fixed 2` for amounts, `/format percent 1` for rates,
+`/format date` for a date, or `/format general` to restore the usual
+display. Fixed and percent accept 0 through 6 decimal places. Formats apply
+to the current cell or the Ctrl-B selection, including blank cells. Prefix
+the format with `col` to set the default for the selected columns and clear
+their individual overrides. For example, `/format col fixed 2` also applies
+to future entries in that column.
+
+A stored rate of 0.075 displays as 7.50% with `percent 2`. Formulas still
+use 0.075. Dates display as YYYY-MM-DD using Sheet's calendar, where zero is
+1979-01-01. Hash marks fill a field when the formatted value is too wide
+or the date falls outside years 1–9999. Widening the column restores the
+full display. Paste and fill retain the destination's format.
+
+Sheet writes fixed and percentage formats as SYLK cell or column format
+records. It preserves its 1979 date epoch with the optional `ZDATE1979`
+field. A reader that ignores this field sees the numeric serial.
 
 ## Included examples
 
@@ -64,7 +116,7 @@ Brackets below mark optional arguments. A list can mix individual values and ran
 
 ### Worksheet files
 
-Sheet reads and writes a single-sheet SYLK subset with numeric values, labels and arithmetic formulas. It translates cell references between A1 and SYLK R1C1 notation. Column widths use SYLK width records. Sheet stores frozen title counts in its own optional file-header field. Use CP/M 8.3 filenames. Cells span A1 through Z255 and accept up to 70 characters each. Only occupied cells consume worksheet space.
+Sheet reads and writes a single-sheet SYLK subset with numeric values, labels and arithmetic formulas. It translates cell references between A1 and SYLK R1C1 notation. New saves use the producer ID `PSHEET2` and preserve fixed and relative coordinates. Files from the original `PSHEET` writer retain their original relative-copy behavior. Column widths use SYLK width records. Sheet stores frozen title counts in its own optional file-header field. Use CP/M 8.3 filenames. Cells span A1 through Z255 and accept up to 70 characters each. Only occupied cells consume worksheet space.
 
 ## Advanced VisiCalc compatibility
 

@@ -2,7 +2,7 @@
  * coordinates at the formula's own cell on import. */
 #include <ctype.h>
 #include <string.h>
-#include "sheet.h"
+#include "sylk.h"
 #include "funcs.h"
 #include "formula.h"
 
@@ -56,21 +56,48 @@ static int component(const char **at, int origin, int limit, int *result)
     return 1;
 }
 
-static int ref(const char **at, char *out, int exporting, int row, int col)
+/* A bare axis denotes the formula's own row or column. Brackets store
+ * a signed displacement; an unbracketed number fixes the coordinate. */
+static void write_axis(char *out, int axis, int target, int origin, int fixed)
+{
+    if (fixed)
+        sprintf(out, "%c%d", axis, target + 1);
+    else if (target != origin)
+        sprintf(out, "%c[%d]", axis, target - origin);
+    else {
+        out[0] = axis;
+        out[1] = 0;
+    }
+}
+
+static int ref(const char **at, char *out, int mode, int row, int col)
 {
     const char *s = *at;
-    int r, c;
-    if (exporting) {
-        c = toupper(*s++) - 'A' + 1;
-        if (c < 1 || c > COLS || !digits(&s, &r) || r < 1)
+    int r, c, fixed = 0;
+    if (!strncmp(s, LOST_REF, sizeof(LOST_REF) - 1)) {
+        strcpy(out, LOST_REF);
+        *at = s + sizeof(LOST_REF) - 1;
+        return 1;
+    }
+    if (mode == SYLK_WRITE) {
+        if (!formula_address(&s, &r, &c, &fixed))
             return 0;
-        sprintf(out, "R%dC%d", r, c);
+        write_axis(out, 'R', r, row, fixed & FIX_ROW);
+        write_axis(out + strlen(out), 'C', c, col, fixed & FIX_COL);
     } else {
-        if (toupper(*s++) != 'R' || !component(&s, row + 1, ROWS, &r))
+        if (toupper(*s++) != 'R')
             return 0;
-        if (toupper(*s++) != 'C' || !component(&s, col + 1, COLS, &c))
+        if (isdigit(*s))
+            fixed |= FIX_ROW;
+        if (!component(&s, row + 1, ROWS, &r) || toupper(*s++) != 'C')
             return 0;
-        sprintf(out, "%c%d", 'A' + c - 1, r);
+        if (isdigit(*s))
+            fixed |= FIX_COL;
+        if (!component(&s, col + 1, COLS, &c))
+            return 0;
+        if (mode == SYLK_READ_LEGACY)
+            fixed = 0;
+        formula_write_address(out, r - 1, c - 1, fixed);
     }
     *at = s;
     return 1;
@@ -100,12 +127,12 @@ enum GroupKind { PLAIN_GROUP, EXPORT_SQUARE, RANGE_ARGUMENTS, IMPORT_SQUARE };
 
 /* Return false if the formula cannot be represented in the destination
  * buffer or uses tokens outside SHEET's arithmetic dialect. */
-int convert_expr(const char *s, char *out, unsigned room, int exporting, int row, int col)
+int convert_expr(const char *s, char *out, unsigned room, int mode, int row, int col)
 {
-    char word[12], first[12], last[12], token[40], endings[TEXTLEN + 1];
+    char word[12], first[16], last[16], token[40], endings[TEXTLEN + 1];
     const char *p;
     const Function *function;
-    int n, depth = 0, square;
+    int n, depth = 0, square, exporting = mode == SYLK_WRITE;
     if (!room)
         return 0;
     *out = 0;
@@ -152,9 +179,9 @@ int convert_expr(const char *s, char *out, unsigned room, int exporting, int row
         }
         if (*s == '@' && exporting && isalpha(s[1]))
             ++s;
-        if (isalpha(*s)) {
+        if (isalpha(*s) || *s == '#' || (exporting && *s == '$')) {
             p = s;
-            if (ref(&p, first, exporting, row, col)) {
+            if (ref(&p, first, mode, row, col)) {
                 s = p;
                 while (exporting && *s == ' ')
                     ++s;
@@ -164,7 +191,7 @@ int convert_expr(const char *s, char *out, unsigned room, int exporting, int row
                     s = *s == '~' ? s + 1 : p;
                     while (*s == ' ')
                         ++s;
-                    if (!ref(&s, last, 1, row, col))
+                    if (!ref(&s, last, mode, row, col))
                         return 0;
                     sprintf(token, scalar ? "SUM(%s:%s)" : "%s:%s", first, last);
                 } else
@@ -198,8 +225,8 @@ int convert_expr(const char *s, char *out, unsigned room, int exporting, int row
                 /* Restore a range sum to its compact SHEET spelling. */
                 if (!exporting && !strcmp(word, "SUM")) {
                     p = s;
-                    if (ref(&p, first, 0, row, col) && *p++ == ':' &&
-                        ref(&p, last, 0, row, col) && *p == ')') {
+                    if (ref(&p, first, mode, row, col) && *p++ == ':' &&
+                        ref(&p, last, mode, row, col) && *p == ')') {
                         /* Inside a list the sum is one scalar argument.
                          * Keep the compact spelling for 70-byte legacy formulas. */
                         sprintf(token, "%s%c%s", first,

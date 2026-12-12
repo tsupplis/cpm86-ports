@@ -8,6 +8,8 @@
 #include "screen.h"
 #include "entry.h"
 #include "clip.h"
+#include "sylk.h"
+#include "structur.h"
 
 #include "view.h"
 
@@ -15,6 +17,7 @@
  * requested cursor position; view_select maps it into the active pane on
  * each loop. Split and pane commands copy the active cursor back here. */
 static View view;
+static NumberFormats formats;
 static int row, col, dirty;
 static int marking, anchor_r, anchor_c;
 static char filename[16];
@@ -24,6 +27,19 @@ static char filename[16];
 typedef struct {
     int row, col, top, bottom, left, right, pane;
 } Selection;
+
+/* Commands share the painter's ordered bounds even when the user marks
+ * from the bottom right. An unmarked command addresses just the cursor. */
+static void current_selection(Selection *s)
+{
+    s->row = row;
+    s->col = col;
+    s->pane = view.active;
+    s->top = marking && anchor_r < row ? anchor_r : row;
+    s->bottom = marking && anchor_r > row ? anchor_r : row;
+    s->left = marking && anchor_c < col ? anchor_c : col;
+    s->right = marking && anchor_c > col ? anchor_c : col;
+}
 
 enum { PLAIN, RANGE_CELL, CURSOR_CELL };
 
@@ -42,16 +58,11 @@ static void draw_cell(int r, int c, int width, int style)
     Cell cell;
     cell_get(r, c, &cell);
     if (cell.kind == NUMBER || cell.kind == FORMULA) {
-        if (cell.state == READY) {
-            /* Narrow columns may need fewer significant digits. If even
-             * the shortest attempt overflows, show hash marks rather than
-             * truncating the exponent and displaying a different number. */
-            int precision = 7;
-            do {
-                sprintf(field, "%.*g", precision--, cell.value);
-            } while (strlen(field) >= width && precision);
-        } else
+        if (cell.state == READY)
+            format_number(field, width - 1, cell.value, format_at(&formats, r, c));
+        else
             strcpy(field, cell.state == CIRCLE        ? "#CYCLE"
+                          : cell.state == BADREF      ? LOST_REF
                           : cell.state == UNAVAILABLE ? "#N/A"
                                                       : "#ERROR");
     } else
@@ -109,13 +120,9 @@ static void grid(int full)
     Selection now;
     int i, r, c, x, style, repaint, spare;
     char part[VIEW_COLS];
-    now.row = row;
-    now.col = col;
-    now.pane = view.active;
-    now.top = anchor_r < row ? anchor_r : row;
-    now.bottom = marking ? (anchor_r > row ? anchor_r : row) : -1;
-    now.left = anchor_c < col ? anchor_c : col;
-    now.right = anchor_c > col ? anchor_c : col;
+    current_selection(&now);
+    if (!marking)
+        now.bottom = -1;
     for (i = 0; i <= (view.split != 0); ++i) {
         Pane *p = &view.panes[i];
         repaint = full || p->top != top[i] || p->left != left[i];
@@ -169,7 +176,7 @@ static void grid(int full)
     previous = now;
 }
 
-static int go(char *s)
+static int cell_address(const char *s, int *rout, int *cout)
 {
     int c = toupper(*s++) - 'A', r = 0;
     if (c < 0 || c >= COLS || !isdigit(*s))
@@ -181,8 +188,8 @@ static int go(char *s)
     }
     if (*s || r < 1)
         return 0;
-    row = r - 1;
-    col = c;
+    *rout = r - 1;
+    *cout = c;
     return 1;
 }
 
@@ -240,6 +247,45 @@ static void clear_cell(void)
     }
 }
 
+static const char *edit_structure(int id, const char *arg)
+{
+    Selection s;
+    SheetEdit e;
+    const char *error;
+    int r = row, c = col;
+    if (id == CMD_MOVE) {
+        if (!cell_address(arg, &r, &c))
+            return "Use /move A1 through Z255";
+        current_selection(&s);
+        e.kind = EDIT_MOVE;
+        e.top = s.top;
+        e.left = s.left;
+        e.bottom = s.bottom;
+        e.right = s.right;
+        e.dr = r - s.top;
+        e.dc = c - s.left;
+        if (!e.dr && !e.dc)
+            return "Already at destination";
+    } else {
+        e.kind = EDIT_DELETE;
+        e.dr = id == CMD_DELROW ? -1 : 0;
+        e.dc = id == CMD_DELCOL ? -1 : 0;
+        e.top = e.dr ? row : 0;
+        e.bottom = e.dr ? row : ROWS - 1;
+        e.left = e.dc ? col : 0;
+        e.right = e.dc ? col : COLS - 1;
+    }
+    error = structural_edit(&e, &formats);
+    if (error)
+        return error;
+    marking = 0;
+    dirty = 1;
+    row = r;
+    col = c;
+    recalc();
+    return id == CMD_MOVE ? "Moved" : "Deleted";
+}
+
 static const char *apply_command(int id, char *arg)
 {
     const char *error;
@@ -272,16 +318,44 @@ static const char *apply_command(int id, char *arg)
         anchor_r = row;
         anchor_c = col;
         break;
+    case CMD_FORMAT: {
+        Selection s;
+        current_selection(&s);
+        error = format_apply(&formats, s.top, s.left, s.bottom, s.right, arg);
+        if (error)
+            return error;
+        marking = 0;
+        dirty = 1;
+        return "Formatted";
+    }
+    case CMD_DELROW:
+    case CMD_DELCOL:
+    case CMD_MOVE:
+        return edit_structure(id, arg);
+    case CMD_FILLDOWN:
+    case CMD_FILLRIGHT: {
+        Selection s;
+        current_selection(&s);
+        error = fill_range(s.top, s.left, s.bottom, s.right,
+                           id == CMD_FILLDOWN ? FILL_DOWN : FILL_RIGHT);
+        if (error)
+            return error;
+        marking = 0;
+        dirty = 1;
+        recalc();
+        return "Filled";
+    }
     case CMD_ROW:
     case CMD_COL:
         error = insert_axis(id == CMD_COL ? col : row, id == CMD_COL);
         if (error)
             return error;
+        format_insert(&formats, id == CMD_COL ? col : row, id == CMD_COL);
         dirty = 1;
         recalc();
         break;
     case CMD_GOTO:
-        if (!go(arg))
+        if (!cell_address(arg, &row, &col))
             return "Use /goto A1 through Z255";
         break;
     case CMD_LEFT:
@@ -305,7 +379,7 @@ static const char *apply_command(int id, char *arg)
             return "Save first, or quit and discard changes";
         if (!*arg || strlen(arg) >= sizeof(filename))
             return "Use /load FILE.SLK";
-        error = load_sheet(arg, &view.layout);
+        error = load_sheet(arg, &view.layout, &formats);
         if (error)
             return error;
         view_loaded(&view);
@@ -317,7 +391,7 @@ static const char *apply_command(int id, char *arg)
             arg = filename;
         if (!*arg || strlen(arg) >= sizeof(filename))
             return "Use /save FILE.SLK";
-        error = save_sheet(arg, &view.layout);
+        error = save_sheet(arg, &view.layout, &formats);
         if (error)
             return error;
         if (arg != filename)
@@ -346,7 +420,7 @@ int main(int argc, char **argv)
         if (strlen(argv[1]) >= sizeof(filename))
             return 1;
         strcpy(filename, argv[1]);
-        message = load_sheet(filename, &view.layout);
+        message = load_sheet(filename, &view.layout, &formats);
         if (message) {
             puts(message);
             return 1;
@@ -387,9 +461,9 @@ int main(int argc, char **argv)
             if (ch == K_CTRL_V)
                 message = clip_paste(row, col);
             else {
-                int r = marking ? anchor_r : row, c = marking ? anchor_c : col;
-                message = clip_take(r < row ? r : row, c < col ? c : col, r > row ? r : row,
-                                    c > col ? c : col, ch == K_CTRL_X);
+                Selection s;
+                current_selection(&s);
+                message = clip_take(s.top, s.left, s.bottom, s.right, ch == K_CTRL_X);
             }
             if (!message) {
                 if (ch != K_CTRL_C) {
@@ -406,7 +480,8 @@ int main(int argc, char **argv)
             move_cursor(ch);
             continue;
         }
-        marking = 0;
+        if (ch != '/')
+            marking = 0;
         if (ch == K_BACKSPACE || ch == K_DELETE) {
             clear_cell();
             redraw = 1;
@@ -418,11 +493,16 @@ int main(int argc, char **argv)
             id = command(line, filename, dirty);
             if (id == CMD_DISCARD || (id == CMD_QUIT && !dirty))
                 break;
+            /* Go to can set the opposite corner of a large selection.
+             * Fill needs both corners and retains them on a failed check. */
+            if (id != CMD_GOTO && id != CMD_MOVE && id != CMD_FORMAT && id != CMD_FILLDOWN && id != CMD_FILLRIGHT)
+                marking = 0;
             if (id != CMD_CANCEL) {
                 message = apply_command(id, line);
                 redraw = id == CMD_LOAD || id == CMD_CLEAR || id == CMD_ROW ||
                          id == CMD_COL || id == CMD_WIDTH || id == CMD_FREEZE ||
-                         id == CMD_SPLIT;
+                         id == CMD_DELROW || id == CMD_DELCOL || id == CMD_MOVE ||
+                         id == CMD_SPLIT || id == CMD_FORMAT || id == CMD_FILLDOWN || id == CMD_FILLRIGHT;
             }
             continue;
         } else {

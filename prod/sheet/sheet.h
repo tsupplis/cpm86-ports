@@ -15,6 +15,7 @@
 #define INVALID 2
 #define CIRCLE 3
 #define UNAVAILABLE 4
+#define BADREF 5
 
 /* An unpacked copy of one cell. text preserves the entry for editing and
  * saving. For a formula, state says whether value is a usable cached result.
@@ -30,8 +31,16 @@ int cell_bytes(Cell *cell);
 /* Insert before at on the chosen axis (nonzero selects columns). Updates
  * references throughout the sheet. NULL means success; the caller recalculates. */
 const char *insert_axis(int at,int columns);
+/* Close an already empty row/column and leave a blank at the far edge. */
+void cells_close_axis(int at, int columns);
 int cells_open(void);
 void cells_clear(void);
+/* Erase a rectangle of the given height and width at an in-range origin. */
+void cells_clear_rect(int row, int col, int rows, int cols);
+/* Fill an ordered, inclusive selection from its top row or left column.
+ * A diagnostic leaves the worksheet intact. Recalculate once on success. */
+enum { FILL_RIGHT, FILL_DOWN };
+const char *fill_range(int top, int left, int bottom, int right, int direction);
 unsigned long cells_used(void);
 /* Supply in-range coordinates. cell_get fills caller-owned storage.
  * cell_put uses the supplied coordinates even when cell->col differs, as
@@ -62,25 +71,10 @@ typedef struct {
 } SheetLayout;
 
 void layout_defaults(SheetLayout *layout);
-/* File operations return NULL on success or a borrowed diagnostic; consume
- * it before the next operation. The caller supplies a checked CP/M filename
- * that fits the application's 16-byte filename buffer, including the NUL.
- * Saving to the last loaded/saved name checks its disk stamp before replacement. */
-const char *save_sheet(char *name, const SheetLayout *layout);
-/* Success replaces the cells and layout and recalculates. The UI then calls
- * view_loaded to rebuild the panes. On failure the previous layout survives.
- * If restoring the previous cells also fails, the store is cleared and the
- * rollback file is retained for recovery. */
-const char *load_sheet(char *name, SheetLayout *layout);
-
 /* Private load rollback format, including native row offsets and cached
  * values. The caller owns the open descriptor and supplies its position.
  * A failed restore may have populated only part of the store. */
 int cells_backup(int fd);
 int cells_restore(int fd);
 
-/* Translate into a separate buffer of capacity bytes including the NUL.
- * On import, row and col are the formula's origin for relative R1C1
- * references. Discard partial output on failure. */
-int convert_expr(const char *source, char *out, unsigned capacity, int to_sylk, int row, int col);
 #endif

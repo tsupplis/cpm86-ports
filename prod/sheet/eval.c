@@ -50,7 +50,15 @@ int number(const char *s, double *value)
 static int address(Parser *p, int *row, int *col)
 {
     spaces(p);
-    return formula_address(&p->p, row, col);
+    if (!strncmp(p->p, LOST_REF, sizeof(LOST_REF) - 1)) {
+        p->p += sizeof(LOST_REF) - 1;
+        p->status = BADREF;
+        /* A valid dummy coordinate lets range-only functions finish parsing.
+         * BADREF owns the result and propagates through dependent cells. */
+        *row = *col = 0;
+        return 1;
+    }
+    return formula_address(&p->p, row, col, NULL);
 }
 
 /* Combine strict operands independently of scan order. A known arithmetic
@@ -61,6 +69,8 @@ static int combined(int left, int right)
         return right;
     if (right == READY)
         return left;
+    if (left == BADREF || right == BADREF)
+        return BADREF;
     if (left == INVALID || right == INVALID)
         return INVALID;
     if (left == CIRCLE || right == CIRCLE)
@@ -80,6 +90,8 @@ static double checked(Parser *p, double value)
 static double reference(Parser *p, int row, int col)
 {
     Cell c;
+    if (p->status == BADREF)
+        return 0;
     cell_get(row, col, &c);
     if (c.state != READY)
         p->status = combined(p->status, c.state);
@@ -124,6 +136,8 @@ static double dot_product(Parser *p)
         p->syntax_error = 1;
         return 0;
     }
+    if (p->status == BADREF)
+        return 0;
     if (a.count != b.count) {
         p->status = INVALID;
         return 0;
@@ -185,6 +199,8 @@ static double aggregate(Parser *p, int id)
         start = p->p;
         if (address(p, &r, &c) && range_separator(p) && address(p, &r2, &c2) && r <= r2 &&
             c <= c2) {
+            if (p->status == BADREF)
+                continue;
             for (; r <= r2; r++) {
                 cursor = 0;
                 while (cell_next(r, &cursor, &cell)) {
@@ -208,7 +224,7 @@ static double aggregate(Parser *p, int id)
             /* A lone reference follows the same blank/label rules as a range. */
             if (address(p, &r, &c)) {
                 spaces(p);
-                if (*p->p == ',' || *p->p == ')') {
+                if ((*p->p == ',' || *p->p == ')') && p->status != BADREF) {
                     cell_get(r, c, &cell);
                     if ((cell.kind == BLANK || cell.kind == LABEL) && id != F_AND &&
                         id != F_OR)
@@ -229,6 +245,8 @@ static double aggregate(Parser *p, int id)
     } while (take(p, ','));
     if (!take(p, ')'))
         p->syntax_error = 1;
+    if (p->status == BADREF)
+        return 0;
     if (id == F_AND)
         return nonzero == count;
     if (id == F_OR)
@@ -456,7 +474,7 @@ static double call_function(Parser *p, const Function *fn)
         p->status = prior;
         if (condition == PENDING || condition == CIRCLE)
             p->status = combined(prior, condition);
-        return condition == (fn->id == F_ISNA ? UNAVAILABLE : INVALID);
+        return fn->id == F_ISNA ? condition == UNAVAILABLE : condition == INVALID || condition == BADREF;
     }
     if (fn->form == FN_LIST)
         return aggregate(p, fn->id);
