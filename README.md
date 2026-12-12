@@ -139,6 +139,7 @@ Ancillary goals:
 | [expr](libraries/expr/) | Simple Expression Library and CLI | Lewis Van Winkle | zlib |
 | [ndbm](libraries/ndbm/) | Hashed key/value database library (ndbm) with `keydb` CLI tool (add, get, del, list) | 2.11BSD ndbm by UC Berkeley | BSD |
 | [pdcurses](libraries/curses/) | Text windows, keyboard input and screen updates for CP/M-86 | [pdcurses](https://pdcurses.org) | Public domain |
+| [regexp](libraries/regexp/) | 8-bit ed-style regular expressions with captures and backreferences | Berkeley matcher | BSD 3-Clause |
 
 ## Build notes
 

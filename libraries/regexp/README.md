@@ -56,10 +56,10 @@ one. On the 16-bit target each starred atom adds six bytes. Matching uses an
 iterative loop with no heap allocation or recursive calls. Several overlapping
 greedy repetitions can still require many retries.
 
-With Aztec C 4.3, `-Ospeed -squeeze`, the library file is 4,352 bytes.
-A CP/M-86 probe calling both functions linked to a 5,008-byte CMD. The same
-probe linked against two stub functions produced a 2,880-byte CMD. The linker
-reported increases of 1,922 bytes of code, 214 bytes of initialized data and
+With Aztec C 4.3, `-Osize -squeeze`, the library file is 4,096 bytes.
+A CP/M-86 probe calling both functions linked to a 4,864-byte CMD. The same
+probe linked against two stub functions produced a 3,008-byte CMD. The linker
+reported increases of 1,659 bytes of code, 196 bytes of initialized data and
 550 bytes of uninitialized static storage, including alignment.
 
 ## Origin
