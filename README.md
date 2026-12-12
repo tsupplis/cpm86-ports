@@ -63,21 +63,21 @@ Ancillary goals:
 
 ### Devel
 
-| Project | What | From | License | Notes |
-| --- | --- | --- | --- | --- |
-| [ansi2kr](devel/ansi2kr/README.md) | ANSI C to K&R C converter for BDS C and MSX-C | masakioba / upstream ansi2kr sources | BSD 2-Clause | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
-| [cpu](devel/cpu/README.md) | CPU tools: 80x86 (8080-to-8086 source translator), vcpm (V20 hardware 8080 emulator, CP/M-86 only, not safe with Concurrent OSes), z80 (software 8080/Z80 emulator) and cpuid (processor detection) | Harold V. McIntosh; Stephen Hunt; Pat Hester and Bill Earnest; Richard C. Leinecker and Kirk Lawrence | Mixed / Freeware | Preferably use CP/M-86 OS [Kernel replacements](#kernel-replacements-for-vcpm-and-z80) |
-| [figforth](devel/figforth/README.md) | Native fig-FORTH 1.0 with file-backed block storage | Thomas Newman / Charlie Krajewski, CP/M-86 adapter | Public domain; retain FIG credit | |
-| [focal](devel/focal/README.md) | FOCAL-81 interpretive language interpreter | Dave Conroy / Akira KIDA | Public domain | |
-| [patcher](devel/patcher/README.md) | Build a dedicated binary patch installer with expected-byte verification | PATCHER 1.0 (8-Jan-2001) | Public domain | |
-| [ratfor](devel/ratfor/README.md) | RATFOR v1.05 preprocessor — translates structured Fortran to standard Fortran 77; use `-u` for DR Fortran-77 compatible upper-case output | Brian Gaeke / UofA Ratfor C sources | Public domain | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
-| [res86](devel/res86/README.md) | Interactive 8086 disassembler with symbols, comments and assembly listings | RESOURCE / RES86 2.4, Christensen, Etienne and Earnest | Historical copyright; no explicit license grant found | CP/M-86 CMD and COM images; hardened loading and annotation tables |
-| [sprolog](devel/sprolog/README.md) | Small Prolog 2.0 interpreter | Henri de Feraudy | Public domain | [User manual](devel/sprolog/MANUAL.md) |
-| [tinasm](devel/tinasm/README.md) | NASM Assembler (reduced) | Oscar Toledo G. | BSD 2-Clause | |
-| [tinybas](devel/tinybas/README.md) | Tiny BASIC interpreter | Classic Tiny BASIC sources | Public domain / Abandonware | |
-| [vtl2](devel/vtl2/README.md) | VTL-2 interpreter; regression test for the XLT86 CP/M-80→86 translator | MITS VTL-2 source, adapted for CP/M | Public domain / Abandonware | |
-| [xlisp](devel/xlisp/) | Lisp interpreter and runtime | David Betz | Public domain / Abandonware | |
-| [yacc](devel/yacc/) | YACC-compatible parser generator | RetroBSD / original yacc sources | BSD-style | |
+| Project | What | From | License |
+| --- | --- | --- | --- |
+| [ansi2kr](devel/ansi2kr/README.md) | ANSI C to K&R C converter for BDS C and MSX-C. Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) | masakioba / upstream ansi2kr sources | BSD 2-Clause |
+| [cpu](devel/cpu/README.md) | CPU tools: 80x86 (8080-to-8086 source translator), vcpm (V20 hardware 8080 emulator, CP/M-86 only, not safe with Concurrent OSes), z80 (software 8080/Z80 emulator) and cpuid (processor detection). Preferably use CP/M-86 OS [Kernel replacements](#kernel-replacements-for-vcpm-and-z80) | Harold V. McIntosh; Stephen Hunt; Pat Hester and Bill Earnest; Richard C. Leinecker and Kirk Lawrence | Mixed / Freeware |
+| [figforth](devel/figforth/README.md) | Native fig-FORTH 1.0 with file-backed block storage | Thomas Newman / Charlie Krajewski, CP/M-86 adapter | Public domain; retain FIG credit |
+| [focal](devel/focal/README.md) | FOCAL-81 interpretive language interpreter | Dave Conroy / Akira KIDA | Public domain |
+| [patcher](devel/patcher/README.md) | Build a dedicated binary patch installer with expected-byte verification | PATCHER 1.0 (8-Jan-2001) | Public domain |
+| [ratfor](devel/ratfor/README.md) | RATFOR v1.05 preprocessor — translates structured Fortran to standard Fortran 77; use `-u` for DR Fortran-77 compatible upper-case output. Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) | Brian Gaeke / UofA Ratfor C sources | Public domain |
+| [res86](devel/res86/README.md) | Interactive 8086 disassembler with symbols, comments and assembly listings. CP/M-86 CMD and COM images; hardened loading and annotation tables | RESOURCE / RES86 2.4, Christensen, Etienne and Earnest | Historical copyright; no explicit license grant found |
+| [sprolog](devel/sprolog/README.md) | Small Prolog 2.0 interpreter. [User manual](devel/sprolog/MANUAL.md) | Henri de Feraudy | Public domain |
+| [tinasm](devel/tinasm/README.md) | NASM Assembler (reduced) | Oscar Toledo G. | BSD 2-Clause |
+| [tinybas](devel/tinybas/README.md) | Tiny BASIC interpreter | Classic Tiny BASIC sources | Public domain / Abandonware |
+| [vtl2](devel/vtl2/README.md) | VTL-2 interpreter; regression test for the XLT86 CP/M-80→86 translator | MITS VTL-2 source, adapted for CP/M | Public domain / Abandonware |
+| [xlisp](devel/xlisp/) | Lisp interpreter and runtime | David Betz | Public domain / Abandonware |
+| [yacc](devel/yacc/) | YACC-compatible parser generator | RetroBSD / original yacc sources | BSD-style |
 
 ### Comms
 
@@ -144,6 +144,7 @@ Ancillary goals:
 | [ndbm](libraries/ndbm/) | Hashed key/value database library (ndbm) with `keydb` CLI tool (add, get, del, list) | 2.11BSD ndbm by UC Berkeley | BSD |
 | [pdcurses](libraries/curses/) | Text windows, keyboard input and screen updates for CP/M-86 | [pdcurses](https://pdcurses.org) | Public domain |
 | [regexp](libraries/regexp/) | 8-bit ed-style regular expressions with captures and backreferences | Berkeley matcher | BSD 3-Clause |
+| [uzlib](libraries/uzlib/) | Streaming raw DEFLATE decoder with a caller-sized history window | Joergen Ibsen and Paul Sokolovsky, uzlib | zlib |
 
 ## Build notes
 
