@@ -62,6 +62,7 @@ scr_dump
 #include <stdlib.h>
 #include <string.h>
 
+/* Aztec fread/fwrite use raw bytes with the ordinary r and w modes. */
 #define DUMPVER 1   /* Should be updated whenever the WINDOW struct is
                        changed */
 
@@ -74,7 +75,7 @@ int putwin(WINDOW *win, FILE *filep)
 
     /* write the marker and the WINDOW struct */
 
-    if (filep && fwrite(marker, strlen(marker), 1, filep)
+    if (win && filep && fwrite(marker, strlen(marker), 1, filep)
               && fwrite(&version, 1, 1, filep)
               && fwrite(win, sizeof(WINDOW), 1, filep))
     {
@@ -130,10 +131,11 @@ int scr_dump(const char *filename)
 
     PDC_LOG(("scr_dump() - called: filename %s\n", filename));
 
-    if (filename && (filep = fopen(filename, "wb")) != NULL)
+    if (filename && (filep = fopen(filename, "w")) != NULL)
     {
         int result = putwin(curscr, filep);
-        fclose(filep);
+        if (fclose(filep) != 0)
+            return ERR;
         return result;
     }
 
@@ -153,7 +155,7 @@ int scr_restore(const char *filename)
 
     PDC_LOG(("scr_restore() - called: filename %s\n", filename));
 
-    if (filename && (filep = fopen(filename, "rb")) != NULL)
+    if (filename && (filep = fopen(filename, "r")) != NULL)
     {
         WINDOW *replacement = getwin(filep);
         fclose(filep);

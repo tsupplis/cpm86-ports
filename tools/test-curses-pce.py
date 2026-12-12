@@ -58,11 +58,16 @@ def make_disk(work, fat):
 def check_demos(guest, name):
     guest.until(PROMPT)
     guest.type("b:apitest\n")
+    # File I/O and the clock check each get a bounded wait. On CDOS XM
+    # their combined runtime can exceed a single guest wait.
+    screen = guest.until(r"PDCurses (timing check|API failure)")
+    if "PDCurses API failure" in screen:
+        raise AssertionError(screen)
     screen = guest.until(r"PDCurses API (passed|failure)")
     if "PDCurses API failure" in screen:
         raise AssertionError(screen)
     guest.until(PROMPT)
-    print(f"PASS {name} window, pad, formatting and startup regressions", flush=True)
+    print(f"PASS {name} window, pad, formatting, startup and timing regressions", flush=True)
 
     guest.type("b:smoke\n")
     screen = guest.until(r"^└─{78}┘$")

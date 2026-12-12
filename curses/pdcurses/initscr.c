@@ -229,10 +229,6 @@ WINDOW *initscr(void)
     BUTTON_STATUS(3) = BUTTON_RELEASED;
     Mouse_status.changes = 0;
 
-    SP->alive = TRUE;
-
-    def_shell_mode();
-
     sprintf(ttytype, "pdcurses|PDCurses for %s", PDC_sysname());
 
     SP->c_buffer = malloc(_INBUFSIZ * sizeof(int));
@@ -246,6 +242,9 @@ WINDOW *initscr(void)
         goto failed;
     SP->c_ungind = 0;
     SP->c_ungmax = NUNGETCH;
+
+    SP->alive = TRUE;
+    def_shell_mode();
 
     /* Transfer each reserved line to its caller only after all allocations
        have succeeded. Until this point the initializer owns every window. */

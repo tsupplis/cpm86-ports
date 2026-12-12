@@ -351,7 +351,7 @@ int wgetch(WINDOW *win)
     /* refresh window when wgetch is called if there have been changes
        to it and it is not a pad */
 
-    if (!is_pad(win) && ((!win->_leaveit &&
+    if (!(win->_flags & (_PAD|_SUBPAD)) && ((!win->_leaveit &&
          (win->_begx + win->_curx != SP->curscol ||
           win->_begy + win->_cury != SP->cursrow)) || is_wintouched(win)))
         wrefresh(win);

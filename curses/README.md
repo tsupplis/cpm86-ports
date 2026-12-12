@@ -20,7 +20,7 @@ The Aztec linker reads libraries in order. The second pass resolves circular ref
 | `FIREWORK` | Watch the animated bursts. Any key exits after the current burst. |
 | `PTEST` | Press Space to step through overlapping, hiding and moving panels. Q exits. |
 
-From the ports repository root, `make test-curses-pce` runs the demos in disposable PCE guests. The distribution packages them with the library and public headers on `ports6.img`.
+From the ports repository root, `make test-curses-pce` runs the demos and a test-only API regression command in disposable PCE guests. The API checks cover startup under memory pressure, window and pad bounds, independent copies, screen dump/restore, long formatted output, and timer delays. The distribution packages them with the library and public headers on `ports6.img`.
 
 ## Console and keyboard
 

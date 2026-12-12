@@ -1,5 +1,8 @@
 /* Public domain. Public API regressions for the 16-bit CP/M build. */
 #include <curses.h>
+#include <cpm.h>
+#include <regs.h>
+#include <x86.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -35,12 +38,12 @@ static int windows(void)
     CHECK(child && waddstr(child, "ab") == OK);
     clone = dupwin(child);
     CHECK(clone && !wgetparent(clone) && !is_subwin(clone));
-    file = fopen("B:PDCWIN.TMP", "wb");
+    file = fopen("B:PDCWIN.TMP", "w");
     CHECK(file);
     CHECK(putwin(child, file) == OK);
     CHECK(fclose(file) == 0);
     CHECK(delwin(child) == OK && delwin(parent) == OK);
-    file = fopen("B:PDCWIN.TMP", "rb");
+    file = fopen("B:PDCWIN.TMP", "r");
     CHECK(file);
     saved = getwin(file);
     fclose(file);
@@ -49,6 +52,12 @@ static int windows(void)
     CHECK((mvwinch(saved, 0, 1) & A_CHARTEXT) == 'b');
     CHECK((mvwinch(clone, 0, 0) & A_CHARTEXT) == 'a');
     CHECK(delwin(saved) == OK && delwin(clone) == OK);
+    CHECK(mvaddstr(3, 5, "old") == OK && wnoutrefresh(stdscr) == OK);
+    CHECK(scr_dump("B:PDCSCR.TMP") == OK);
+    CHECK(mvaddstr(3, 5, "new") == OK && wnoutrefresh(stdscr) == OK);
+    CHECK(scr_restore("B:PDCSCR.TMP") == OK);
+    CHECK((mvwinch(curscr, 3, 5) & A_CHARTEXT) == 'o');
+    remove("B:PDCSCR.TMP");
     return 0;
 }
 
@@ -58,6 +67,8 @@ static int pads(void)
     CHECK(!newpad(1, 16385) && !newpad(0, 8));
     pad = newpad(LINES + 4, 8);
     CHECK(pad);
+    /* A regular subwindow refreshes at absolute screen coordinates. */
+    CHECK(!subwin(pad, 2, 4, LINES, 2));
     section = subpad(pad, 2, 4, LINES, 2);
     CHECK(section && is_pad(section));
     CHECK(waddstr(section, "abcd") == OK);
@@ -86,12 +97,54 @@ static int formatted(void)
     return 0;
 }
 
+/* CDOS 3.2 does not advance the BIOS timer. On Concurrent, align the
+   check to a change in the OS seconds field so the old half-second
+   delay and the requested 1.5-second delay are distinguishable. */
+static int timing(void)
+{
+    static union REGS regs;
+    unsigned char tod[5];
+    unsigned start, elapsed;
+    int second, i;
+
+    regs.x.cx = 12;
+    sysint(0xe0, &regs, &regs);
+    if (regs.h.ah & 5)
+    {
+        bdos(155, (int)tod);
+        second = tod[4];
+        for (i = 0; i < 128 && tod[4] == second; i++)
+        {
+            bdos(141, 1);
+            bdos(155, (int)tod);
+        }
+        CHECK(tod[4] != second);
+        second = tod[4];
+        napms(1500);
+        bdos(155, (int)tod);
+        CHECK(tod[4] != second);
+    }
+    else
+    {
+        start = peekw(0x6c, 0x40);
+        napms(1000);
+        elapsed = (unsigned)peekw(0x6c, 0x40) - start;
+        CHECK(elapsed >= 18 && elapsed <= 20);
+    }
+    return 0;
+}
+
 int main(void)
 {
     int error = startup();
     if (!error) error = windows();
     if (!error) error = pads();
     if (!error) error = formatted();
+    if (!error)
+    {
+        puts("PDCurses timing check");
+        error = timing();
+    }
     if (SP)
     {
         endwin();

@@ -271,6 +271,14 @@ void PDC_sync(WINDOW *win)
         wsyncup(win);
 }
 
+/* Check by subtraction so even a large positive origin or size cannot
+   wrap past the physical screen on a 16-bit host. */
+static bool fits_screen(int rows, int cols, int y, int x)
+{
+    return SP && y >= 0 && x >= 0 && y < SP->lines && x < SP->cols &&
+           rows > 0 && cols > 0 && rows <= SP->lines - y && cols <= SP->cols - x;
+}
+
 WINDOW *newwin(int nlines, int ncols, int begy, int begx)
 {
     WINDOW *win;
@@ -278,8 +286,7 @@ WINDOW *newwin(int nlines, int ncols, int begy, int begx)
     PDC_LOG(("newwin() - called:lines=%d cols=%d begy=%d begx=%d\n",
              nlines, ncols, begy, begx));
 
-    if (!SP || begy < 0 || begx < 0 ||
-        begy >= SP->lines || begx >= SP->cols)
+    if (begy < 0 || begx < 0)
         return NULL;
 
     if (!nlines)
@@ -287,7 +294,7 @@ WINDOW *newwin(int nlines, int ncols, int begy, int begx)
     if (!ncols)
         ncols  = COLS  - begx;
 
-    if (nlines > SP->lines - begy || ncols > SP->cols - begx)
+    if (!fits_screen(nlines, ncols, begy, begx))
         return (WINDOW *)NULL;
 
     win = PDC_makenew(nlines, ncols, begy, begx);
@@ -434,17 +441,21 @@ WINDOW *PDC_copywin_state(const WINDOW *src)
         src->_bmarg >= src->_maxy)
         return NULL;
 
-    if (is_pad(src))
-    {
-        dst = newpad(src->_maxy, src->_maxx);
-        if (dst)
-            dst->_pad = src->_pad;
-    }
-    else
-        dst = newwin(src->_maxy, src->_maxx, src->_begy, src->_begx);
+    if (!(src->_flags & (_PAD|_SUBPAD)) &&
+        !fits_screen(src->_maxy, src->_maxx, src->_begy, src->_begx))
+        return NULL;
+
+    dst = PDC_makenew(src->_maxy, src->_maxx, src->_begy, src->_begx);
+    if (dst)
+        dst = PDC_makelines(dst);
 
     if (dst)
     {
+        if (src->_flags & (_PAD|_SUBPAD))
+        {
+            dst->_flags = _PAD;
+            dst->_pad = src->_pad;
+        }
         dst->_cury = src->_cury;
         dst->_curx = src->_curx;
         dst->_attrs = src->_attrs;
@@ -520,8 +531,7 @@ WINDOW *resize_window(WINDOW *win, int nlines, int ncols)
             new_begx = win->_begx;
         }
 
-        if (!is_pad(win) && (nlines > SP->lines - new_begy ||
-                             ncols > SP->cols - new_begx))
+        if (!(win->_flags & _PAD) && !fits_screen(nlines, ncols, new_begy, new_begx))
             return NULL;
         new = PDC_makenew(nlines, ncols, new_begy, new_begx);
         if (!new)
