@@ -9,7 +9,9 @@ SUBDIRS4=edix focal setboot yacc ansi2kr res86 sd du sprolog
 
 SUBDIRS5=tinasm figforth modem9 blackjak foundry sheet sweep
 
-SUBDIRS=$(SUBDIRS1) $(SUBDIRS2) $(SUBDIRS3) $(SUBDIRS4) $(SUBDIRS5)
+SUBDIRS6=curses
+
+SUBDIRS=$(SUBDIRS1) $(SUBDIRS2) $(SUBDIRS3) $(SUBDIRS4) $(SUBDIRS5) $(SUBDIRS6)
 
 all:
 	for d in $(SUBDIRS); do \
@@ -32,6 +34,7 @@ cmds.kermit = kermibm
 cmds.arc = arc86 marc86
 cmds.cpu = vcpm 80x86 z80 cpuid
 cmds.figforth = forth
+cmds.curses = smoke firework ptest
 
 DATA1 = ndbm/ndbm.h ndbm/ndbm.lib
 DATA2 = $(addprefix tinybas/,a.bas hammurab.bas hurkle.bas lander.bas mandel.bas mugwump.bas tictacto.bas wumpus.bas) \
@@ -42,7 +45,9 @@ DATA3 = expr/tinyexpr.h expr/tinyexpr.lib cpu/samples/ver.com ladder/ladder.dat 
 DATA4 = focal/queens.foc focal/sieve.foc sprolog/sprolog.ini sprolog/examples/exampl1.spr
 DATA5 = figforth/examples/demo.blk sheet/budget.slk sheet/weekly.slk
 
-DISKS = 1 2 3 4 5
+DATA6 = curses/curses.h curses/panel.h curses/pdcurses.lib
+
+DISKS = 1 2 3 4 5 6
 IMAGES = $(foreach n,$(DISKS),cpmtest$(n).img)
 disk_files = $(foreach d,$(SUBDIRS$(1)),$(addprefix $(d)/,$(addsuffix .cmd,$(or $(cmds.$(d)),$(d))))) $(DATA$(1))
 
@@ -106,3 +111,8 @@ test-games-pce:
 test-rogue-pce:
 	$(MAKE) -C rogue
 	python3 tools/test-rogue-pce.py
+
+.PHONY: test-curses-pce
+test-curses-pce:
+	$(MAKE) -C curses
+	python3 tools/test-curses-pce.py

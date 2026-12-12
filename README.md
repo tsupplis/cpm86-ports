@@ -132,6 +132,7 @@ Ancillary goals:
 | Project | What | From | License |
 | --- | --- | --- | --- |
 | [ndbm](ndbm/) | Hashed key/value database library (ndbm) with `keydb` CLI tool (add, get, del, list) | 2.11BSD ndbm by UC Berkeley | BSD |
+| [PDCurses](curses/) | Text windows, keyboard input and screen updates for CP/M-86 | [PDCurses](https://pdcurses.org) | Public domain |
 | [expr](expr/) | Simple Expression Library and CLI | Lewis Van Winkle | zlib |
 
 ### Archeology
@@ -172,9 +173,9 @@ logical track order, `tools/pack_floppy_order.py` converts the disk to physical 
 ## Distribution images
 
 `make dist` produces `ports.zip` with the CP/M programs and companion files, and
-`disks.zip` with the same files on five 320 KiB CP/M-86 floppy images. The
+`disks.zip` with the same files on six 320 KiB CP/M-86 floppy images. The
 build also leaves each image in the repository as `cpmtest1.img` through
-`cpmtest5.img`. All files are in CP/M user area 0.
+`cpmtest6.img`. All files are in CP/M user area 0.
 
 | Image in disks.zip | Projects | Companion files |
 | --- | --- | --- |
@@ -183,6 +184,7 @@ build also leaves each image in the repository as `cpmtest1.img` through
 | `ports3.img` | trek, expr, arc, rogue, cpu, ladder, patcher, page, frag | TinyExpr header and library, Rogue overlays, `LADDER.DAT` and the CPU emulator sample `VER.COM` |
 | `ports4.img` | edix, focal, setboot, yacc, ansi2kr, res86, sd, du, sprolog | FOCAL examples, Small Prolog startup library and `EXAMPL1.SPR` |
 | `ports5.img` | tinasm, figforth, modem9, blackjak, foundry, sheet, sweep | fig-FORTH screens in `DEMO.BLK`, Sheet examples in `BUDGET.SLK` and `WEEKLY.SLK` |
+| `ports6.img` | PDCurses keyboard, fireworks and panel demos | `CURSES.H`, `PANEL.H` and `PDCURSES.LIB` |
 
 ## Cross-development environment
 
