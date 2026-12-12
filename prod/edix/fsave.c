@@ -1,19 +1,9 @@
-/* Same-drive replacement for CP/M-86. */
+/* Same-drive replacement for EDIX. */
 #include "fsave.h"
 #include <string.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <unistd.h>
-#include <cpm.h>
-
-/* Use the runtime's 8.3 identity, including its extension truncation. */
-static int fs_same(const char *a, const char *b)
-{
-    unsigned char first[36], second[36];
-    int user = fcbinit((char *)a, first);
-    return user >= 0 && user == fcbinit((char *)b, second) &&
-           !memcmp(first, second, 12); /* drive, basename, extension */
-}
 
 FILE *fs_create(char *name, size_t namesize, const char *destination)
 {
@@ -139,10 +129,10 @@ static int commit(const char *temporary, const char *destination, const char *ke
             goto failed;
         if (fclose(reserved) != 0 || unlink(backup) != 0)
             goto failed;
-        if (rename(destination, backup) != 0)
+        if (fs_move(destination, backup) != 0)
             goto failed;
         /* Compare the file actually moved aside, closing the race between
-         * inspection and backup. Concurrent CP/M rename refuses a taken name. */
+         * inspection and backup. The platform move must refuse an occupied destination. */
         if (expected) {
             if (!fs_stamp(backup, &observed))
                 goto restore;
@@ -154,7 +144,7 @@ static int commit(const char *temporary, const char *destination, const char *ke
             }
         }
     }
-    if (rename(temporary, destination) != 0)
+    if (fs_move(temporary, destination) != 0)
         goto restore;
     if (exists) {
         if (keep != (const char *)0) {
@@ -170,7 +160,7 @@ static int commit(const char *temporary, const char *destination, const char *ke
                     return 1;
                 }
             }
-            if (rename(backup, keep) != 0)
+            if (fs_move(backup, keep) != 0)
                 fprintf(stderr, "Backup retained at %s\n", backup);
         } else if (unlink(backup) != 0) {
             fprintf(stderr, "Backup retained at %s\n", backup);
@@ -178,7 +168,7 @@ static int commit(const char *temporary, const char *destination, const char *ke
     }
     return 1;
 restore:
-    if (exists && rename(backup, destination) != 0) {
+    if (exists && fs_move(backup, destination) != 0) {
         fprintf(stderr, "Previous file retained at %s\n", backup);
         status = 0;
     }

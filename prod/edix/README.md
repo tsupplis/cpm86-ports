@@ -1,9 +1,10 @@
-# EDIX for CP/M-86
+# EDIX for CP/M-86 and DOS 1.x
 
-Run `EDIX [filename]` on an 80-column VT52 console. A missing filename starts an
+Run `EDIX [filename]` on a CP/M-86 VT52 console or an IBM PC-compatible DOS text console. A missing filename starts an
 untitled document. A named file that does not exist starts empty. Use `EDIX /?`
-for command-line help. A filename can include a CP/M user area and drive,
-for example `3/B:NOTES.TXT` (user areas 0–15).
+for command-line help. Both builds accept drive-qualified names such as
+`B:NOTES.TXT`. CP/M also accepts a user area from 0 to 15, as in
+`3/B:NOTES.TXT`. DOS 1.x uses ASCII 8.3 filenames.
 
 EDIX descends from Salvatore Sanfilippo’s Kilo and the MS-DOS EDIT port.
 Its text model, editing commands and viewport are maintained in parallel with
@@ -41,7 +42,11 @@ systems it reads the active BDOS console. With a reported level of 3.0 or
 later, EDIX disables function-key expansion on entry and enables it on exit.
 Earlier Concurrent consoles supply expanded key sequences, so F1 depends on
 the console mapping. Ctrl-G in the document and Ctrl-L in Find or Replace
-also open help. Display output goes through the CP/M console in all cases.
+also open help. CP/M display output uses the 24-row VT52 console.
+
+On DOS, EDIX reads the IBM BIOS keyboard (INT 16h) and draws on the active
+BIOS text page (INT 10h). The DOS build uses 25 rows and keeps the same
+editing keys, including F1 for help.
 
 ## Files and recovery
 
@@ -49,7 +54,8 @@ EDIX reads through the first Ctrl-Z or the recorded end of file. Embedded NUL
 before that point rejects the load. A failed Open preserves the document and
 its undo history. On exact-length kernels, EDIX reads and writes the byte count
 of the final 128-byte record. An existing text terminator is preserved. On
-record-only systems the editor writes Ctrl-Z and leaves the runtime's padding.
+record-only CP/M systems the editor writes Ctrl-Z and leaves the runtime's padding.
+DOS stores the exact byte length and needs no final-record padding.
 
 Saving finishes a same-drive temporary before renaming the original. If the
 destination changed on disk, EDIX names the recovery copy and asks for a second
@@ -57,8 +63,14 @@ Ctrl-S to overwrite that version. Another change requires another confirmation.
 
 ## Building and maintaining the ports
 
-`make` builds EDIX.CMD with Aztec C. `make test` exercises the executable and
-the diagnostic builds under emu2.
+`make` builds both binaries with Aztec C. Use `make edix.cmd` for CP/M-86 or
+`make edix.com` for DOS 1.x. `make test` exercises the CP/M editor and runs
+the transactional save diagnostics against both runtimes under emu2.
+
+From the repository root, run `make test-edix-pce` to exercise the production
+DOS binary with PCE and mtools. It boots a temporary copy of
+`ref/pcdos-1.1.img`, opens and closes F1 help, edits a file, saves, quits to
+DOS and checks the exact bytes on the floppy.
 
 The following files are mirrored as ordinary source in both editor directories.
 
@@ -72,8 +84,11 @@ The following files are mirrored as ordinary source in both editor directories.
 Port a common change to both copies and test each checkout with its own tools.
 To check alignment, run `diff` or `cmp` on each pair of files. Neither build
 reads the other checkout. Local code in edix.c and profile.h supplies the
-entry point, help and key conventions. screen.c owns VT52 I/O. docfile.c,
-fsave.c, filelen.c and bdosver.asm implement CP/M file handling.
+entry point, help and key conventions. edkeys.c maps keys for both EDIX builds.
+The linker selects screen.c for CP/M and bios.c for DOS. docfile.c and
+fsave.c implement document loading and transactional saving on both systems.
+filelen.c and bdosver.asm supply the CP/M file operations. dosfile.c
+supplies DOS filename validation, length checks and same-drive FCB rename.
 
 The BSD two-clause license and original Kilo attribution are in LICENSE.md.
 
@@ -115,7 +130,7 @@ temporary on disk and reports its name. See [filelen.c](filelen.c),
 [docfile.c](docfile.c) and [fsave.c](fsave.c).
 
 **Tracing a CP/M key or redraw.** Start in `screenOpen` to see which
-keyboard encoding the console supplies. `readKey` decodes it, then the
+keyboard encoding the console supplies. `screenReadKey` decodes it, then the
 document or prompt reader interprets context-sensitive keys such as Ctrl-G.
 For a missing or scrolling Help title, count one title, 22 bindings and one
 footer. The editor uses rows 1–24, and disables terminal auto-wrap while

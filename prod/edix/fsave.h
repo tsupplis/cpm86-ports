@@ -10,6 +10,10 @@ typedef struct {
 } file_stamp;
 
 void fs_count(file_stamp *stamp, const char *data, size_t count);
+/* Platform filename identity and same-drive move. A move must never replace
+ * an occupied destination, including when restoring a backup. */
+int fs_same(const char *a, const char *b);
+int fs_move(const char *from, const char *to);
 /* Query kernel support for a byte count in the final 128-byte record. */
 int fs_exact(void);
 /* On success, length is a byte count or -1 for a record-only kernel.

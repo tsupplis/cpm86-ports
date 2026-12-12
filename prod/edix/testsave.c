@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "fsave.h"
 static int calls, failure;
 /* The first rename moves the original aside. The second installs the edit.
  * Mode 3 fails both installation and the attempt to restore the original. */
@@ -11,11 +12,11 @@ static int faulty_rename(const char *from, const char *to)
     calls++;
     if (calls == failure || (failure == 3 && calls == 2))
         return -1;
-    return rename(from, to);
+    return fs_move(from, to);
 }
-#define rename faulty_rename
+#define fs_move faulty_rename
 #include "fsave.c"
-#undef rename
+#undef fs_move
 
 static void need(int ok, char *message)
 {
@@ -33,6 +34,12 @@ int main(int argc, char **argv)
 
     need(argc == 2, "mode argument");
     failure = atoi(argv[1]);
+    if (failure == 6) {
+        /* Exercise the DOS backend itself, outside the fault injector. */
+        need(fs_move("B:BASE.DAT", "B:FS0000.TMP") < 0, "occupied destination");
+        puts("SAVE PASS");
+        return 0;
+    }
     f = fs_create(temp, sizeof(temp), "B:BASE.DAT");
     need(f != NULL && !strncmp(temp, "B:", 2), "same drive temporary");
     need(strcmp(temp, "B:FS0000.TMP"), "existing temporary preserved");

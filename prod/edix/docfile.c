@@ -4,34 +4,10 @@
 #include <string.h>
 #include <errno.h>
 #include <unistd.h>
-#include <cpm.h>
 #include "fsave.h"
 #include "screen.h"
 
 #include "editor.h"
-
-/* Aztec accepts [user/][drive:]name. A slash elsewhere is not a path
- * separator. Check the user range before Aztec packs it into one byte. */
-int validName(const char *name)
-{
-    unsigned char fcb[36];
-    const char *slash, *p;
-    int user = 0;
-
-    if (!*name || strlen(name) >= FS_NAME || strpbrk(name, "*?\""))
-        return 0;
-    slash = strchr(name, '/');
-    if (!slash)
-        return 1;
-    for (p = name; *p >= '0' && *p <= '9'; ++p) {
-        user = user * 10 + (*p - '0');
-        if (user > 15)
-            return 0;
-    }
-    if (p == name || p != slash || !slash[1] || strchr(slash + 1, '/'))
-        return 0;
-    return fcbinit((char *)name, fcb) == user && fcb[1] != ' ';
-}
 
 static const char *ending(int eol) { return eol == 2 ? "\r\n" : "\n"; }
 

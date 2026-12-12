@@ -70,3 +70,41 @@ int fs_setlength(const char *name, long length)
 {
     return !(length & 127) || fileLength(name, &length, 1);
 }
+
+/* Aztec accepts [user/][drive:]name. A slash elsewhere is not a path
+ * separator. Check the user range before Aztec packs it into one byte. */
+int validName(const char *name)
+{
+    unsigned char fcb[36];
+    const char *slash, *p;
+    int user = 0;
+
+    if (!*name || strlen(name) >= FS_NAME || strpbrk(name, "*?\""))
+        return 0;
+    slash = strchr(name, '/');
+    if (!slash)
+        return 1;
+    for (p = name; *p >= '0' && *p <= '9'; ++p) {
+        user = user * 10 + (*p - '0');
+        if (user > 15)
+            return 0;
+    }
+    if (p == name || p != slash || !slash[1] || strchr(slash + 1, '/'))
+        return 0;
+    return fcbinit((char *)name, fcb) == user && fcb[1] != ' ';
+}
+
+/* Use the runtime's 8.3 identity, including its extension truncation. */
+int fs_same(const char *a, const char *b)
+{
+    unsigned char first[36], second[36];
+    int user = fcbinit((char *)a, first);
+    return user >= 0 && user == fcbinit((char *)b, second) &&
+           !memcmp(first, second, 12); /* drive, basename, extension */
+}
+
+/* The CP/M runtime refuses to rename over an existing directory entry. */
+int fs_move(const char *from, const char *to)
+{
+    return rename(from, to);
+}

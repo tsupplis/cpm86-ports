@@ -1,4 +1,4 @@
-/* CP/M-86 startup and built-in keyboard help.
+/* EDIX startup and built-in keyboard help.
  * Derived from Kilo. Copyright (c) 2016 Salvatore Sanfilippo.
  * Copyright (c) 2026 tsupplis. See LICENSE.md. */
 
@@ -12,8 +12,7 @@
 
 #include "editor.h"
 
-/* Use exactly the 24 application rows: one title, 22 bindings and a
- * footer. The caller redraws the document or prompt after Help returns. */
+/* Leave the return hint on the last application row on either console. */
 void editorHelp(void)
 {
     static const char *lines[] = {"EDIX Help",
