@@ -38,7 +38,7 @@ class DisplayGuest(Guest):
 
 def make_disk(work, fat):
     """CDOS XM reads these commands from a 360K FAT data disk."""
-    programs = [ROOT / "curses" / (name + ".cmd") for name in ("smoke", "firework", "ptest", "apitest")]
+    programs = [ROOT / "libraries/curses" / (name + ".cmd") for name in ("smoke", "firework", "ptest", "apitest")]
     disk = work / "demos.img"
 
     def run(*args):

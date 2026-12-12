@@ -88,7 +88,7 @@ def main():
         logical = work / "logical.img"
         run(sys.executable, "tools/pack_floppy_320.py", logical, "--format", "cpm86-320",
             "--boot", "ref/bootsect.bin", "--loader", "ref/loader.bin")
-        run("cpmcp", "-f", "cpm86-320", logical, *(ROOT/g/(g+".cmd") for g in GAMES), "0:")
+        run("cpmcp", "-f", "cpm86-320", logical, *(ROOT/"games"/g/(g+".cmd") for g in GAMES), "0:")
         run(sys.executable, "tools/pack_floppy_order.py", "twist", logical, work/"games.img")
         displays = (("vga", 19), ("cga", 4), ("mda", 7), ("ega", 13))
         for system, boot, adapters in (

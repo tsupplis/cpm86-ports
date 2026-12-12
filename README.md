@@ -22,6 +22,7 @@ Further tools are available from companion projects:
 | vi editor | vi | [CP/M-86 VI](https://github.com/tsupplis/cpm86-vi) |
 | menus and submit orchestration | menu, msub | [CP/M-86 Menu](https://github.com/tsupplis/cpm86-menu) |
 | make build utility | make | [CP/M-86 Make](https://github.com/tsupplis/cpm86-make) |
+| ZIP archives | Info-ZIP and MiniZip sources | [CP/M-86 Info-ZIP](https://github.com/ravn/infozip-cpm86) |
 | microsoft basic | msbasic | [CP/M-86 MS-BASIC](https://github.com/tsupplis/cpm86-msbasic) |
 | vedit editor | vedit | [VEDIT Project](https://github.com/johnsonjh/VEDIT) |
 | rpn language and calculator | rpm | [RPN Calculator](https://github.com/tsupplis/rpn) |
@@ -49,98 +50,100 @@ Ancillary goals:
 
 ## Included projects
 
-### Unix-like tools
-
-| Project | What | From | License |
-| --- | --- | --- | --- |
-| [banner](banner/) | Print large-text banners | RetroBSD / Vadim Antonov, ported by Serge Vakulenko | Public domain |
-| [crc](crc/README.md) | Calculate 32-bit CRC checksums | RetroBSD / Gary S. Brown | BSD 3-Clause |
-| [dc](dc/README.md) | Arbitrary precision reverse Polish calculator | Plan 9 / Unix Research Edition | MIT |
-| [diff](diff/README.md) | Compare two files line by line | RetroBSD / BSD Unix | BSD 3-Clause |
-| [grep](grep/README.md) | Search text files for regular-expression matches | RetroBSD / DiscoBSD / Berkeley grep | BSD 3-Clause |
-| [edix](edix/README.md) | VT52 text editor with undo, search, replace, clipboard and kernel-aware file lengths | Salvatore Sanfilippo (antirez) Kilo | BSD 2-Clause |
-| [sed](sed/README.md) | Edit text using scripts | RetroBSD / BSD Unix | BSD 3-Clause |
-| [sort](sort/README.md) | Sort lines, merge sorted files, or check order | BSD Unix / DiscoBSD | BSD 3-Clause |
-| [tr](tr/README.md) | Translate, delete, or squeeze characters | BSD Unix / DiscoBSD | BSD 3-Clause |
-| [uniq](uniq/README.md) | Filter or count adjacent duplicate lines | BSD Unix / DiscoBSD | BSD 3-Clause |
-| [uudecode](uucp/) | Decode a uuencoded file | BSD Unix uudecode | BSD 3-Clause |
-| [uuencode](uucp/) | Encode a binary file for mail transfer | BSD Unix uuencode | BSD 3-Clause |
-
-
-### CP/M-80 culture
-
-| Project | What | From | License |
-| --- | --- | --- | --- |
-| [arc86](arc/README.md) | Create, list and extract ARC archives (`arc86.cmd`, `marc86.cmd`); archives are interchangeable with the CP/M-86 Classic freeware `ARC86.CMD` | Unix ARC 5.21 / Howard Chu, from MSDOS ARC by Thom Henderson, SEA Sources (https://github.com/ani6al/arc) | GPL |
-| [disk7](disk7/README.md) | DISK7, a full-screen file manager, translated from CP/M-80 with XLT86 | Frank Gaudé | Non-commercial (© 1984) |
-| [sweep](sweep/README.md) | Teletype file browser/manager with tagged and verified copies across drives and user areas | New | MIT |
-| [diskstat](diskstat/README.md) | DISKSTAT 1.2, display a disk drive's DPB, DPH and usage statistics (used / free blocks), translated from CP/M-80 with XLT86 | D. Powys-Lybbe, MML Systems (1983); 8086 conversion by John Elliott (2015) | Freeware / Abandonware |
-| [du](du/README.md) | Raw CP/M disk inspector/editor | Ward Christensen; CP/M-86 adaptations by H. M. Van Tassell and others | Historical attribution; terms unspecified |
-| [filer](filer/README.md) | VFILER, a full-screen file manager | ZCPR2 VFILER by Rich Conn, CP/M-86 translation by H. M. Van Tassell | Public domain / Abandonware |
-| [frag](frag/README.md) | Read-only CP/M directory extents and allocation maps; rejects DOS/FAT volumes | FILE-EXT / Kelly Smith; Charlie Godet-Ceraolo | Historical attribution; terms unspecified |
-| [fv](fv/README.md) | FileView, view and amend a file in hex and ASCII | Stephen Hunt | Public domain |
-| [lbr](lbr/) | LU library (.LBR) tools: lu86 manages libraries; lbrdir lists members, lbrtype displays them, and delbr extracts them | lu86 / Stephen C. Hemminger, Bill Bolton; lbrdir/lbrtype by Charlie Godet-Ceraolo; delbr by Jeff Martin | Public domain / Abandonware |
-| [modem9](modem9/README.md) | MODEM9 terminal and XMODEM-CRC file transfer, IBM PC COM2 | Irvin M. Hoff; Michael Mellinger, Bill Bolton, Dick Hill | Historical copyright notices; terms unspecified |
-| [page](page/README.md) | Small forward-only text pager with a plain [more] prompt | Bill Bolton; IBM adaptations by Kirk Lawrence | Copyright; terms unspecified |
-| [sd](sd/README.md) | Super Directory: sorted sizes, user areas, library members and listing output | SD / D 4.8C2; Van Tassell, Ratoff and Petersen | Historical attribution; terms unspecified |
-| [seemem](seemem/README.md) | Full-screen memory browser for CP/M-86 on the IBM PC | Frank Kotler and Kirk Lawrence | Freeware / Public domain |
-| [wash15](wash15/README.md) | WASH, a directory maintenance utility, translated from CP/M-80 with XLT86 | Michael J. Karas, Simon J. Ewins | Public domain, non-commercial |
-| [xsq](xsq/README.md) | sq, usq and sqtype: squeeze, unsqueeze and display squeezed (.?Q?) files | Richard Greenlaw, with Dick Greenlaw, Chuck Forsberg and W. Earnest | Public domain / Abandonware |
-| [kermit](kermit/README.md) | Kermit-86 v2.9 file transfer, IBM PC/XT port (COM1/COM2, 8250 UART, interrupt-driven) | Columbia University Kermit-86 v2.9 | Public domain |
-| [setboot](setboot/README.md)| Active boot partition setter for CP/M-86, CCP/M-86 and DOS, also showing how to create a unique binary for both DOS and CP/M | Local | MIT |
-
-
 ### Productivity
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
-| [Sheet](sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | New | MIT |
+| [edix](productivity/edix/README.md) | VT52 text editor with undo, search, replace, clipboard and kernel-aware file lengths | Salvatore Sanfilippo (antirez) Kilo | BSD 2-Clause |
+| [edlin](productivity/edlin/README.md) | Edlin line editor port from PC DOS 1.1 | Microsoft sources | MIT |
+| [Sheet](productivity/sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | New | MIT |
+
+### Development
+
+| Project | What | From | License | Notes |
+| --- | --- | --- | --- | --- |
+| [ansi2kr](development/ansi2kr/README.md) | ANSI C to K&R C converter for BDS C and MSX-C | masakioba / upstream ansi2kr sources | BSD 2-Clause | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
+| [cpu](development/cpu/README.md) | CPU tools: 80x86 (8080-to-8086 source translator), vcpm (V20 hardware 8080 emulator, CP/M-86 only, not safe with Concurrent OSes), z80 (software 8080/Z80 emulator) and cpuid (processor detection) | Harold V. McIntosh; Stephen Hunt; Pat Hester and Bill Earnest; Richard C. Leinecker and Kirk Lawrence | Mixed / Freeware | Preferably use CP/M-86 OS [Kernel replacements](#kernel-replacements-for-vcpm-and-z80) |
+| [figforth](development/figforth/README.md) | Native fig-FORTH 1.0 with file-backed block storage | Thomas Newman / Charlie Krajewski, CP/M-86 adapter | Public domain; retain FIG credit | |
+| [focal](development/focal/README.md) | FOCAL-81 interpretive language interpreter | Dave Conroy / Akira KIDA | Public domain | |
+| [patcher](development/patcher/README.md) | Build a dedicated binary patch installer with expected-byte verification | PATCHER 1.0 (8-Jan-2001) | Public domain | |
+| [ratfor](development/ratfor/README.md) | RATFOR v1.05 preprocessor — translates structured Fortran to standard Fortran 77; use `-u` for DR Fortran-77 compatible upper-case output | Brian Gaeke / UofA Ratfor C sources | Public domain | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
+| [res86](development/res86/README.md) | Interactive 8086 disassembler with symbols, comments and assembly listings | RESOURCE / RES86 2.4, Christensen, Etienne and Earnest | Historical copyright; no explicit license grant found | CP/M-86 CMD and COM images; hardened loading and annotation tables |
+| [sprolog](development/sprolog/README.md) | Small Prolog 2.0 interpreter | Henri de Feraudy | Public domain | [User manual](development/sprolog/MANUAL.md) |
+| [tinasm](development/tinasm/README.md) | NASM Assembler (reduced) | Oscar Toledo G. | BSD 2-Clause | |
+| [tinybas](development/tinybas/README.md) | Tiny BASIC interpreter | Classic Tiny BASIC sources | Public domain / Abandonware | |
+| [vtl2](development/vtl2/README.md) | VTL-2 interpreter; regression test for the XLT86 CP/M-80→86 translator | MITS VTL-2 source, adapted for CP/M | Public domain / Abandonware | |
+| [xlisp](development/xlisp/) | Lisp interpreter and runtime | David Betz | Public domain / Abandonware | |
+| [yacc](development/yacc/) | YACC-compatible parser generator | RetroBSD / original yacc sources | BSD-style | |
+
+### Comms
+
+| Project | What | From | License |
+| --- | --- | --- | --- |
+| [kermit](comms/kermit/README.md) | Kermit-86 v2.9 file transfer, IBM PC/XT port (COM1/COM2, 8250 UART, interrupt-driven) | Columbia University Kermit-86 v2.9 | Public domain |
+| [modem9](comms/modem9/README.md) | MODEM9 terminal and XMODEM-CRC file transfer, IBM PC COM2 | Irvin M. Hoff; Michael Mellinger, Bill Bolton, Dick Hill | Historical copyright notices; terms unspecified |
+| [uudecode](comms/uucp/) | Decode a uuencoded file | BSD Unix uudecode | BSD 3-Clause |
+| [uuencode](comms/uucp/) | Encode a binary file for mail transfer | BSD Unix uuencode | BSD 3-Clause |
+
+### System
+
+| Project | What | From | License |
+| --- | --- | --- | --- |
+| [disk7](system/disk7/README.md) | DISK7, a full-screen file manager, translated from CP/M-80 with XLT86 | Frank Gaudé | Non-commercial (© 1984) |
+| [diskstat](system/diskstat/README.md) | DISKSTAT 1.2, display a disk drive's DPB, DPH and usage statistics (used / free blocks), translated from CP/M-80 with XLT86 | D. Powys-Lybbe, MML Systems (1983); 8086 conversion by John Elliott (2015) | Freeware / Abandonware |
+| [du](system/du/README.md) | Raw CP/M disk inspector/editor | Ward Christensen; CP/M-86 adaptations by H. M. Van Tassell and others | Historical attribution; terms unspecified |
+| [filer](system/filer/README.md) | VFILER, a full-screen file manager | ZCPR2 VFILER by Rich Conn, CP/M-86 translation by H. M. Van Tassell | Public domain / Abandonware |
+| [frag](system/frag/README.md) | Read-only CP/M directory extents and allocation maps; rejects DOS/FAT volumes | FILE-EXT / Kelly Smith; Charlie Godet-Ceraolo | Historical attribution; terms unspecified |
+| [sd](system/sd/README.md) | Super Directory: sorted sizes, user areas, library members and listing output | SD / D 4.8C2; Van Tassell, Ratoff and Petersen | Historical attribution; terms unspecified |
+| [seemem](system/seemem/README.md) | Full-screen memory browser for CP/M-86 on the IBM PC | Frank Kotler and Kirk Lawrence | Freeware / Public domain |
+| [setboot](system/setboot/README.md)| Active boot partition setter for CP/M-86, CCP/M-86 and DOS, also showing how to create a unique binary for both DOS and CP/M | Local | MIT |
+| [sweep](system/sweep/README.md) | Teletype file browser/manager with tagged and verified copies across drives and user areas | New | MIT |
+| [wash15](system/wash15/README.md) | WASH, a directory maintenance utility, translated from CP/M-80 with XLT86 | Michael J. Karas, Simon J. Ewins | Public domain, non-commercial |
+
+### Unix
+
+| Project | What | From | License |
+| --- | --- | --- | --- |
+| [banner](unix/banner/) | Print large-text banners | RetroBSD / Vadim Antonov, ported by Serge Vakulenko | Public domain |
+| [crc](unix/crc/README.md) | Calculate 32-bit CRC checksums | RetroBSD / Gary S. Brown | BSD 3-Clause |
+| [dc](unix/dc/README.md) | Arbitrary precision reverse Polish calculator | Plan 9 / Unix Research Edition | MIT |
+| [diff](unix/diff/README.md) | Compare two files line by line | RetroBSD / BSD Unix | BSD 3-Clause |
+| [grep](unix/grep/README.md) | Search text files for regular-expression matches | RetroBSD / DiscoBSD / Berkeley grep | BSD 3-Clause |
+| [sed](unix/sed/README.md) | Edit text using scripts | RetroBSD / BSD Unix | BSD 3-Clause |
+| [sort](unix/sort/README.md) | Sort lines, merge sorted files, or check order | BSD Unix / DiscoBSD | BSD 3-Clause |
+| [tr](unix/tr/README.md) | Translate, delete, or squeeze characters | BSD Unix / DiscoBSD | BSD 3-Clause |
+| [uniq](unix/uniq/README.md) | Filter or count adjacent duplicate lines | BSD Unix / DiscoBSD | BSD 3-Clause |
+
+### Utilities
+
+| Project | What | From | License |
+| --- | --- | --- | --- |
+| [arc86](utilities/arc/README.md) | Create, list and extract ARC archives (`arc86.cmd`, `marc86.cmd`); archives are interchangeable with the CP/M-86 Classic freeware `ARC86.CMD` | Unix ARC 5.21 / Howard Chu, from MSDOS ARC by Thom Henderson, SEA Sources (https://github.com/ani6al/arc) | GPL |
+| [fv](utilities/fv/README.md) | FileView, view and amend a file in hex and ASCII | Stephen Hunt | Public domain |
+| [lbr](utilities/lbr/) | LU library (.LBR) tools: lu86 manages libraries; lbrdir lists members, lbrtype displays them, and delbr extracts them | lu86 / Stephen C. Hemminger, Bill Bolton; lbrdir/lbrtype by Charlie Godet-Ceraolo; delbr by Jeff Martin | Public domain / Abandonware |
+| [page](utilities/page/README.md) | Small forward-only text pager with a plain [more] prompt | Bill Bolton; IBM adaptations by Kirk Lawrence | Copyright; terms unspecified |
+| [xsq](utilities/xsq/README.md) | sq, usq and sqtype: squeeze, unsqueeze and display squeezed (.?Q?) files | Richard Greenlaw, with Dick Greenlaw, Chuck Forsberg and W. Earnest | Public domain / Abandonware |
 
 ### Games
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
-| [advent](advent/README.md) | Colossal Cave Adventure, the classic text exploration game | RetroBSD / DiscoBSD; C re-write by Jim Gillogly (1977) of the Crowther and Woods original | BSD 3-Clause |
-| [blackjak](blackjak/README.md) | Blackjack with VGA, CGA and text card tables, split hands, doubling and insurance | C implementation based on the house rules of a historical BASIC game | MIT |
-| [foundry](foundry/README.md) | Falling-block puzzle with seven shapes, row clears, cursor keys and stamped VGA or CGA tiles | Original C game | MIT |
-| [ladder](ladder/README.md) | ASCII platform game: climb ladders, dodge falling rocks and collect treasure | Turbo Pascal rewrite of Yahoo Software's Ladder | GPL-2.0-or-later |
-| [life](life/README.md) | Conway's Game of Life for VT52 terminals, 20×60 grid | Kevin Boone, May 2021 | Public domain |
-| [rogue](rogue/README.md) | Rogue 5.4, the classic dungeon exploration adventure | RetroBSD / DiscoBSD / Tim Stoehr | BSD 3-Clause |
-| [sokoban](sokoban/README.md) | Sokoban with VGA tiles, CGA and VT52 display options | CP/M-80 C sources | Freeware / Copyright |
-| [trek](trek/README.md) | Star Trek, the classic 1970s text-mode strategy game: hunt down the Klingon fleet before the stardate deadline (C port of the BASIC original) | Classic Star Trek BASIC game | Public domain / Abandonware |
-
-
-### Development tools and interpreters
-
-| Project | What | From | License | Notes |
-| --- | --- | --- | --- | --- |
-| [tinasm](tinasm/README.md) | NASM Assembler (reduced) | Oscar Toledo G. | BSD 2-Clause | |
-| [ansi2kr](ansi2kr/README.md) | ANSI C to K&R C converter for BDS C and MSX-C | masakioba / upstream ansi2kr sources | BSD 2-Clause | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
-| [cpu](cpu/README.md) | CPU tools: 80x86 (8080-to-8086 source translator), vcpm (V20 hardware 8080 emulator, CP/M-86 only, not safe with Concurrent OSes), z80 (software 8080/Z80 emulator) and cpuid (processor detection) | Harold V. McIntosh; Stephen Hunt; Pat Hester and Bill Earnest; Richard C. Leinecker and Kirk Lawrence | Mixed / Freeware | Preferably use CP/M-86 OS [Kernel replacements](#kernel-replacements-for-vcpm-and-z80) |
-| [figforth](figforth/README.md) | Native fig-FORTH 1.0 with file-backed block storage | Thomas Newman / Charlie Krajewski, CP/M-86 adapter | Public domain; retain FIG credit | |
-| [focal](focal/README.md) | FOCAL-81 interpretive language interpreter | Dave Conroy / Akira KIDA | Public domain | |
-| [patcher](patcher/README.md) | Build a dedicated binary patch installer with expected-byte verification | PATCHER 1.0 (8-Jan-2001) | Public domain | |
-| [ratfor](ratfor/README.md) | RATFOR v1.05 preprocessor — translates structured Fortran to standard Fortran 77; use `-u` for DR Fortran-77 compatible upper-case output | Brian Gaeke / UofA Ratfor C sources | Public domain | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
-| [res86](res86/README.md) | Interactive 8086 disassembler with symbols, comments and assembly listings | RESOURCE / RES86 2.4, Christensen, Etienne and Earnest | Historical copyright; no explicit license grant found | CP/M-86 CMD and COM images; hardened loading and annotation tables |
-| [sprolog](sprolog/README.md) | Small Prolog 2.0 interpreter | Henri de Feraudy | Public domain | [User manual](sprolog/MANUAL.md) |
-| [tinybas](tinybas/README.md) | Tiny BASIC interpreter | Classic Tiny BASIC sources | Public domain / Abandonware | |
-| [xlisp](xlisp/) | Lisp interpreter and runtime | David Betz | Public domain / Abandonware | |
-| [yacc](yacc/) | YACC-compatible parser generator | RetroBSD / original yacc sources | BSD-style | |
+| [advent](games/advent/README.md) | Colossal Cave Adventure, the classic text exploration game | RetroBSD / DiscoBSD; C re-write by Jim Gillogly (1977) of the Crowther and Woods original | BSD 3-Clause |
+| [blackjak](games/blackjak/README.md) | Blackjack with VGA, CGA and text card tables, split hands, doubling and insurance | C implementation based on the house rules of a historical BASIC game | MIT |
+| [foundry](games/foundry/README.md) | Falling-block puzzle with seven shapes, row clears, cursor keys and stamped VGA or CGA tiles | Original C game | MIT |
+| [ladder](games/ladder/README.md) | ASCII platform game: climb ladders, dodge falling rocks and collect treasure | Turbo Pascal rewrite of Yahoo Software's Ladder | GPL-2.0-or-later |
+| [life](games/life/README.md) | Conway's Game of Life for VT52 terminals, 20×60 grid | Kevin Boone, May 2021 | Public domain |
+| [rogue](games/rogue/README.md) | Rogue 5.4, the classic dungeon exploration adventure | RetroBSD / DiscoBSD / Tim Stoehr | BSD 3-Clause |
+| [sokoban](games/sokoban/README.md) | Sokoban with VGA tiles, CGA and VT52 display options | CP/M-80 C sources | Freeware / Copyright |
+| [trek](games/trek/README.md) | Star Trek, the classic 1970s text-mode strategy game: hunt down the Klingon fleet before the stardate deadline (C port of the BASIC original) | Classic Star Trek BASIC game | Public domain / Abandonware |
 
 ### Libraries
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
-| [ndbm](ndbm/) | Hashed key/value database library (ndbm) with `keydb` CLI tool (add, get, del, list) | 2.11BSD ndbm by UC Berkeley | BSD |
-| [PDCurses](curses/) | Text windows, keyboard input and screen updates for CP/M-86 | [PDCurses](https://pdcurses.org) | Public domain |
-| [expr](expr/) | Simple Expression Library and CLI | Lewis Van Winkle | zlib |
-
-### Archeology
-
-| Project | What | From | License |
-| --- | --- | --- | --- |
-| [edlin](edlin/README.md) | Edlin line editor port from PC DOS 1.1 | Microsoft sources | MIT |
-| [vtl2](vtl2/README.md) | VTL-2 interpreter; regression test for the XLT86 CP/M-80→86 translator | MITS VTL-2 source, adapted for CP/M | Public domain / Abandonware |
+| [expr](libraries/expr/) | Simple Expression Library and CLI | Lewis Van Winkle | zlib |
+| [ndbm](libraries/ndbm/) | Hashed key/value database library (ndbm) with `keydb` CLI tool (add, get, del, list) | 2.11BSD ndbm by UC Berkeley | BSD |
+| [pdcurses](libraries/curses/) | Text windows, keyboard input and screen updates for CP/M-86 | [pdcurses](https://pdcurses.org) | Public domain |
 
 ## Build notes
 
@@ -155,7 +158,7 @@ make cpm86test   # manual PCE session with the first three images
 make clean
 ```
 
-Each subdirectory typically contains its own Makefile and CP/M or DOS build artifacts.
+Projects live under the eight category directories listed above. Each project has its own Makefile. Shared headers and the prebuilt utility library live in the top-level `util/` directory.
 `make test` runs the projects listed in `TEST_SUBDIRS`, reports every failed suite,
 and returns failure if any fail. Projects without runnable suites are excluded.
 Archive round trips, multi-page binary database persistence, and XLISP behavior

@@ -3,7 +3,7 @@
 From the repository root, build SETBOOT and compare its DOS COM and CP/M-86 CMD files.
 
 ```sh
-make -C setboot
+make -C system/setboot
 python3 tools/setboot/test_setboot.py
 ```
 

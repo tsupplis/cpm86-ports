@@ -156,7 +156,7 @@ def suite(work, system, image):
     run(sys.executable, "tools/pack_floppy_320.py", logical, "--format", "cpm86-320",
         "--boot", "ref/bootsect.bin", "--loader", "ref/loader.bin")
     for name in PROGRAM:
-        copy_in(logical, ROOT / "rogue" / name, name)
+        copy_in(logical, ROOT / "games/rogue" / name, name)
     with boot(work, system, image) as guest:
         for i in range(2):
             dungeon = play(guest)

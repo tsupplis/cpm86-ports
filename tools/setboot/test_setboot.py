@@ -2,7 +2,7 @@
 """Check SETBOOT's COM payload and its CP/M-86 CMD wrapper."""
 from pathlib import Path
 
-PORT = Path(__file__).resolve().parents[2] / 'setboot'
+PORT = Path(__file__).resolve().parents[2] / 'system/setboot'
 com = (PORT / 'setboot.com').read_bytes()
 cmd = (PORT / 'setboot.cmd').read_bytes()
 

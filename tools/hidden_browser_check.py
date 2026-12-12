@@ -161,7 +161,7 @@ def classic_check():
         run(d, 'python3', R/'tools/pack_floppy_320.py', 'data.logical',
             '--format', 'cpm86-320', '--boot', R/'ref/bootsect.bin',
             '--loader', R/'ref/loader.bin')
-    run(d,'cpmcp','-f','cpm86-320','data.logical',str(R/args.tool/(args.tool+'.cmd')),'0:BROWSE.CMD')
+    run(d,'cpmcp','-f','cpm86-320','data.logical',str(R/'system'/args.tool/(args.tool+'.cmd')),'0:BROWSE.CMD')
     (d/'text').write_bytes(b'UNCHANGED\r\n\x1a')
     run(d,'cpmcp','-f','cpm86-320','data.logical','text','0:SYSTEM.TXT')
     b=bytearray((d/'data.logical').read_bytes())
@@ -193,7 +193,7 @@ if __name__ == '__main__':
         sys.exit(0)
     h=sys.modules[__name__]
     which=args.tool;d=h.fixture(which+'-hidden-operations-')
-    h.run(d,'mcopy','-i','fat.img',str(R/which/(which+".cmd")),'::BROWSE.CMD')
+    h.run(d,'mcopy','-i','fat.img',str(R/'system'/which/(which+".cmd")),'::BROWSE.CMD')
     before=h.entries(d/'fat.img')
     if which=='filer':
         a=h.session(d,[('b:browse b','edit','o| |r|NEW.TXT\r|d|y|q|y')])

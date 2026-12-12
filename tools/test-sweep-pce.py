@@ -187,7 +187,7 @@ def verify(profile, config, boot, fat):
                     "::",
                 )
                 if name == "src":
-                    for file in (ROOT / "sweep/sweep.cmd", work / "sample.dat", note):
+                    for file in (ROOT / "system/sweep/sweep.cmd", work / "sample.dat", note):
                         run("mcopy", "-i", image, file, "::")
                     run("mattrib", "-i", image, "+h", "+s", "+r", "::note.txt")
                     run("mattrib", "-i", image, "+r", "::sample.dat")
@@ -209,7 +209,7 @@ def verify(profile, config, boot, fat):
                         "-f",
                         "cpm86-320",
                         logical,
-                        ROOT / "sweep/sweep.cmd",
+                        ROOT / "system/sweep/sweep.cmd",
                         work / "sample.dat",
                         note,
                         "0:",

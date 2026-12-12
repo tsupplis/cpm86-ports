@@ -41,8 +41,8 @@ with tempfile.TemporaryDirectory() as work:
         "-f",
         "cpm86-320",
         d / "logical.img",
-        "sheet/sheet.cmd",
-        "sheet/budget.slk",
+        "productivity/sheet/sheet.cmd",
+        "productivity/sheet/budget.slk",
         "0:",
     )
     run(

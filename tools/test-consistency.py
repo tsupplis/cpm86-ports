@@ -19,7 +19,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def check_tool(tool):
-    root = REPO_ROOT / tool
+    root = REPO_ROOT / 'unix' / tool
     checks = 0
 
     def run(suffix, args, files, expected, status=0):

@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parent.parent
-folder = root / 'disk7'
+folder = root / 'system/disk7'
 
 
 def command(args, work, **kwargs):
