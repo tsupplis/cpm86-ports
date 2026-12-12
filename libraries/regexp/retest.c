@@ -39,6 +39,11 @@ int main()
     check(re_exec("a") == -1 && re_comp("") != 0, "no initial expression");
     matches("^$", "", 1);
     matches("^$", "a", 0);
+    matches(".*Z$", "first\nlastZ", 1);
+    matches(".*Z$", "Zlast", 0);
+    matches(".*$", "", 1);
+    matches(".*\\(a*\\)b\\1$", "prefixaabaa", 1);
+    matches("a*Z$", "prefixZ", 1);  /* Other starred atoms still need a search. */
     matches("a.$", "ba\n", 1);
     matches("a.$", "a", 0);
     matches("ab*", "A", 0);

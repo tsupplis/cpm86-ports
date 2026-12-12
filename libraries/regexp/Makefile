@@ -2,7 +2,7 @@ CC=aztec43_acc
 LD=aztec43_acc
 LIB=aztec43_lib
 CMDINFO=pcdev_cmdinfo
-CFLAGS=-I. -Ospeed -squeeze
+CFLAGS=-I. -Osize -squeeze
 CPM86_LDFLAGS=-target=cpm86
 DOS_LDFLAGS=-target=dos1
 

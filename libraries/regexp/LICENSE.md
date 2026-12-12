@@ -1,3 +1,7 @@
+Copyright (c) 1980 Regents of the University of California.
+All rights reserved.  The Berkeley software License Agreement
+specifies the terms and conditions for redistribution.
+
 Copyright (c) 2020-2026 DiscoBSD
 Copyright (c) 2014, RetroBSD
 All rights reserved.

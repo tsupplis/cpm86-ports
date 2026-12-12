@@ -15,6 +15,9 @@ enum { END = 1, LITERAL, DOT, CLASS, EOL, OPEN, CLOSE, BACK };
 #define STAR 128
 
 typedef unsigned char byte;
+/* Instruction widths indexed by the base opcode. */
+static const byte widths[] = { 0, 1, 2, 1, MAPSIZE + 1, 1, 2, 2, 2 };
+
 static byte code[ESIZE], anchored;
 static const byte *begin[NBRA], *end[NBRA];
 
@@ -32,20 +35,10 @@ const char *message;
     return message;
 }
 
-static int width(op)
-int op;
-{
-    switch (op) {
-    case CLASS: return MAPSIZE + 1;
-    case LITERAL: case OPEN: case CLOSE: case BACK: return 2;
-    default: return 1;
-    }
-}
-
 const char *re_comp(pattern)
 const char *pattern;
 {
-    const byte *p = (const byte *)pattern;
+    register const byte *p = (const byte *)pattern;
     int used = 0, last = -1, prev = NO_STAR;
     int c, op, arg = 0, first, high, neg, i;
     int depth = 0, groups = 0, closed = 0;
@@ -60,7 +53,7 @@ const char *pattern;
         if (c == '*' && last >= 0) {
             if (!(code[last] & STAR)) {
                 if (used + SLOTS >= ESIZE)
-                    return invalid("Regular expression too long");
+                    goto too_long;
                 code[last] |= STAR;
                 code[used] = prev & 255;
                 code[used + 1] = prev >> 8;
@@ -93,8 +86,8 @@ const char *pattern;
                 if (!(closed & (1 << arg))) return invalid("Invalid backreference");
             }
         }
-        if (used + width(op) >= ESIZE)
-            return invalid("Regular expression too long");
+        if (used + widths[op] >= ESIZE)
+            goto too_long;
         last = (op == OPEN || op == CLOSE || op == EOL) ? -1 : used;
         code[used++] = op;
         if (op == CLASS) {
@@ -119,12 +112,14 @@ const char *pattern;
             ++p;
             if (neg)
                 for (i = 0; i < MAPSIZE; ++i) map[i] ^= 255;
-        } else if (width(op) == 2)
+        } else if (widths[op] == 2)
             code[used++] = arg;
     }
     if (depth) return invalid("Unmatched open group");
     code[used] = END;
     return 0;
+too_long:
+    return invalid("Regular expression too long");
 }
 
 /* Return the next text position, or null on mismatch. Backreferences can
@@ -150,7 +145,8 @@ const byte *atom, *text;
 static int match(text)
 const byte *text;
 {
-    byte *pc = code, *slot;
+    register byte *pc = code;
+    byte *slot;
     const byte *low, *next;
     int retry = NO_STAR, op;
     unsigned step;
@@ -162,7 +158,7 @@ const byte *text;
             while ((next = consume(pc, text)) != 0 && next != text)
                 text = next;
             retry = pc - code;
-            slot = pc + width(op & ~STAR);
+            slot = pc + widths[op & ~STAR];
             memcpy(slot + 2, &low, sizeof(low));
             memcpy(slot + 2 + sizeof(low), &text, sizeof(text));
             pc = slot + SLOTS;
@@ -177,7 +173,7 @@ const byte *text;
         case CLOSE: end[pc[1]] = text; pc += 2; continue;
         default:
             next = consume(pc, text);
-            if (next) { text = next; pc += width(op); continue; }
+            if (next) { text = next; pc += widths[op]; continue; }
         }
 
         /* Shorten the most recent greedy run. Captures beyond that star
@@ -186,7 +182,7 @@ const byte *text;
             if (retry == NO_STAR) return 0;
             pc = code + retry;
             op = *pc & ~STAR;
-            slot = pc + width(op);
+            slot = pc + widths[op];
             memcpy(&low, slot + 2, sizeof(low));
             memcpy(&text, slot + 2 + sizeof(low), sizeof(text));
             if (text != low) {
@@ -206,9 +202,10 @@ const char *text;
 {
     const byte *p = (const byte *)text;
     if (!p || !code[0]) return -1;
+    /* Leading .* already tries every possible start of the suffix. */
+    if (anchored || code[0] == (DOT | STAR)) return match(p);
     do {
         if ((code[0] != LITERAL || *p == code[1]) && match(p)) return 1;
-        if (anchored) break;
     } while (*p++);
     return 0;
 }
