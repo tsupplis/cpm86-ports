@@ -13,8 +13,8 @@ Either `ROGUE -t` or `ROGUE -T` selects text explicitly.
 
 `make` builds the CP/M-86 VT52 console version. For a VT100/ANSI color
 terminal, use `make TERMINAL=VT100`; switch back with `make TERMINAL=VT52`.
-Switching recompiles the renderer and relinks the root and all three overlays.
-Keep `rogue.cmd`, `init.ovr`, `save.ovr`, and `score.ovr` from the same build.
+Switching recompiles the renderer and relinks the root and all four overlays.
+Keep `rogue.cmd`, `init.ovr`, `save.ovr`, `load.ovr`, and `score.ovr` from the same build.
 
 | Dungeon symbol | Color |
 | --- | --- |

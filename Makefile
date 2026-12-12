@@ -38,7 +38,7 @@ DATA2 = $(addprefix tinybas/,a.bas hammurab.bas hurkle.bas lander.bas mandel.bas
         $(addprefix vtl2/,ex0.vtl ex1.vtl ex2.vtl ex3.vtl ex4.vtl) \
         xlisp/demo.lsp xlisp/pt.lsp xlisp/t.lsp ratfor/fib.r advent/advent.dat
 DATA3 = expr/tinyexpr.h expr/tinyexpr.lib cpu/samples/ver.com ladder/ladder.dat \
-        rogue/init.ovr rogue/save.ovr rogue/score.ovr
+        rogue/init.ovr rogue/save.ovr rogue/load.ovr rogue/score.ovr
 DATA4 = focal/queens.foc focal/sieve.foc sprolog/sprolog.ini sprolog/examples/exampl1.spr
 DATA5 = figforth/examples/demo.blk sheet/budget.slk sheet/weekly.slk
 

@@ -144,7 +144,7 @@ with tempfile.TemporaryDirectory(prefix='rogue-colors-') as directory:
                           'LD='+shlex.join(CC)], wd).decode('latin1')
         assert ('-DVT52' if dialect == 'VT52' else '-DANSI') in output, output
         assert '-o rogue.cmd' in output, output
-        for overlay in ('init', 'save', 'score'):
+        for overlay in ('init', 'save', 'load', 'score'):
             assert '-o '+overlay+'.ovr' in output, output
             assert (wd/(overlay+'.ovr')).stat().st_size > 0
         images.append((wd/'rogue.cmd').read_bytes())

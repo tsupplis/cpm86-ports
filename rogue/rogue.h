@@ -317,6 +317,7 @@ extern struct id id_weapons[];
 extern struct id id_armors[];
 
 extern object mon_tab[];
+extern char *weapon_dice[WEAPONS];
 extern object level_monsters;
 
 #define MONSTERS 26
@@ -486,9 +487,10 @@ extern char *rest_file;
 extern char *press_space;
 extern char *save_file;
 extern short write_failed;
+int save_rename(char *from, char *to);
 extern char *you_can_move_again;
 extern char hit_message[];
-extern char hunger_str[];
+extern char hunger_str[8];
 extern char login_name[];
 extern long level_points[];
 extern char is_wood[];

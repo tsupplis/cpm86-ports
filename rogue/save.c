@@ -28,5 +28,13 @@ void
 restore(fname)
         char *fname;
 {
-	ovloader("save", 3, (void *) fname);
+	ovloader("load", 3, (void *) fname);
+}
+
+/* Aztec resolves overlay runtime calls against the resident executable. */
+int
+save_rename(from, to)
+	char *from, *to;
+{
+	return rename(from, to);
 }

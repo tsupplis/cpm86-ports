@@ -12,13 +12,13 @@ else
 $(error TERMINAL must be VT52 or VT100)
 endif
 LDFLAGS=-v -target=cpm86 -L.
-# SAVE is the largest code overlay (0xb5a); INIT uses 0x3d2 data bytes.
-ROOT_OVR_FLAGS=-overlay-root=b60,400
+# Reserve one shared slot for INIT, SAVE, LOAD, and SCORE.
+ROOT_OVR_FLAGS=-overlay-root=a00,400
 # Aztec accepts library paths in the current build directory.
 util.lib: ../util/util.lib
 	ln -sf ../util/util.lib $@
 
-all: rogue.cmd init.ovr save.ovr score.ovr
+all: rogue.cmd init.ovr save.ovr load.ovr score.ovr
 
 OBJS=fmt.o curses.o tiles.o skull.o video.o hit.o init.o invent.o level.o machdep.o main.o message.o \
 	monster.o move.o object.o pack.o play.o random.o ring.o room.o \
@@ -46,7 +46,7 @@ curses.o: curses.c rogue.h terminal.cfg
 
 # Also handle rapid switches on make/filesystems with coarse timestamps.
 ifneq ($(shell cat terminal.cfg 2>/dev/null),$(TERMINAL))
-curses.o rogue.cmd init.ovr save.ovr score.ovr: FORCE
+curses.o rogue.cmd init.ovr save.ovr load.ovr score.ovr: FORCE
 endif
 
 rogue.cmd rogue.rsm: $(OBJS) util.lib
@@ -57,6 +57,9 @@ init.ovr: initovr.o rogue.rsm
 	$(LD) -target=cpm86 -overlay=rogue.rsm $< -o $@
 
 save.ovr: saveovr.o rogue.rsm
+	$(LD) -target=cpm86 -overlay=rogue.rsm $< -o $@
+
+load.ovr: loadovr.o rogue.rsm
 	$(LD) -target=cpm86 -overlay=rogue.rsm $< -o $@
 
 score.ovr: scoreovr.o rogue.rsm

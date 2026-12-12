@@ -399,6 +399,12 @@ gr_potion(obj)
 	}
 }
 
+/* Resident strings are also used to rebuild weapon pointers on restore.
+ * The starting bow uses the arrow's 1d2 roll; generated bows use 1d1. */
+char *weapon_dice[WEAPONS] = {
+	"1d1", "1d1", "1d2", "1d3", "1d4", "2d3", "3d4", "4d5"
+};
+
 static void
 gr_weapon(obj, assign_wk)
         object *obj;
@@ -439,30 +445,7 @@ gr_weapon(obj, assign_wk)
 			}
 		}
 	}
-	switch(obj->which_kind) {
-	case BOW:
-	case DART:
-		obj->damage = "1d1";
-		break;
-	case ARROW:
-		obj->damage = "1d2";
-		break;
-	case DAGGER:
-		obj->damage = "1d3";
-		break;
-	case SHURIKEN:
-		obj->damage = "1d4";
-		break;
-	case MACE:
-		obj->damage = "2d3";
-		break;
-	case LONG_SWORD:
-		obj->damage = "3d4";
-		break;
-	case TWO_HANDED_SWORD:
-		obj->damage = "4d5";
-		break;
-	}
+	obj->damage = weapon_dice[obj->which_kind];
 }
 
 static void

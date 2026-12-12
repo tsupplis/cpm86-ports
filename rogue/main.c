@@ -17,7 +17,8 @@ main(argc, argv)
         int argc;
         char *argv[];
 {
-	if (init(argc, argv)) {		/* restored game */
+	if (init(argc, argv)) {		/* INIT has released the overlay slot. */
+		restore(rest_file);
 		goto PL;
 	}
 
