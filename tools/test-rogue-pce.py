@@ -140,10 +140,15 @@ def graphics_inventory(guest):
     raise AssertionError("closing inventory changed dungeon pixels")
 
 
-def cancel_and_rest(guest):
+def cancel_and_rest(guest, dungeon):
     guest.monitor("key +shift q -shift")
     guest.until("really quit")
-    guest.type("n.")
+    guest.type("n")
+    guest.until(r"\A *\n")
+    guest.type(".")
+    # Inventory is turn-free. Its open and close acknowledge that the game
+    # consumed the rest command before another shifted key is delivered.
+    inventory(guest, dungeon)
 
 
 def suite(work, system, image):
@@ -154,9 +159,9 @@ def suite(work, system, image):
         copy_in(logical, ROOT / "rogue" / name, name)
     with boot(work, system, image) as guest:
         for i in range(2):
-            play(guest)
+            dungeon = play(guest)
             if i == 1:
-                cancel_and_rest(guest)
+                cancel_and_rest(guest, dungeon)
             save(guest)
             guest.until(PROMPT)
     original = copy_out(logical, "rogue.sav", work / "original.sav")
