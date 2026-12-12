@@ -79,7 +79,7 @@ static void clear_destinations(const SheetEdit *e)
 static void move_cells(const SheetEdit *e, NumberFormats *formats)
 {
     Cell c;
-    int i, j, row, col, r, dest, style;
+    int i, j, row, col, r, dest;
     for (i = 0; i <= e->bottom - e->top; ++i) {
         row = e->dr > 0 ? e->bottom - i : e->top + i;
         r = row + e->dr;
@@ -91,11 +91,7 @@ static void move_cells(const SheetEdit *e, NumberFormats *formats)
                 cells_clear_rect(row, col, 1, 1);
                 cell_put(r, dest, &c);
             }
-            style = formats->cell[row][col];
-            if (!style && formats->column[col] != formats->column[dest])
-                style = format_at(formats, row, col);
-            formats->cell[r][dest] = style;
-            formats->cell[row][col] = FMT_INHERIT;
+            format_move_cell(formats, row, col, r, dest);
         }
     }
 }

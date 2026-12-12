@@ -16,9 +16,14 @@ int format_at(const NumberFormats *formats, int row, int col);
  * applies the new default to each selected column and clears its overrides. */
 const char *format_apply(NumberFormats *formats, int top, int left, int bottom, int right,
                          const char *arg);
+/* Move the effective source style across column defaults, then release the
+ * source override. The caller supplies distinct coordinates in overlap-safe order. */
+void format_move_cell(NumberFormats *formats, int row, int col, int destrow, int destcol);
 void format_delete(NumberFormats *formats, int at, int columns);
 void format_insert(NumberFormats *formats, int at, int columns);
 /* width is the number of printable positions excluding the gutter, 1..75.
  * out has width+1 bytes. An unrepresentable result occupies the field with #. */
 void format_number(char *out, int width, double value, int style);
+/* Write exactly width characters plus NUL. Width includes the cell gutter. */
+void format_cell(char *out, int width, int row, int col, const NumberFormats *formats);
 #endif

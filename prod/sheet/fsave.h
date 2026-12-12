@@ -9,6 +9,7 @@ typedef struct {
     unsigned long crc;
 } file_stamp;
 
+int fs_valid_name(const char *name);
 int fs_same(const char *a,const char *b);
 void fs_count(file_stamp *stamp, const char *data, size_t count);
 int fs_count_rest(file_stamp *stamp, FILE *fp);

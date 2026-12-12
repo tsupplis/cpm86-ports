@@ -409,6 +409,119 @@ def check_structural_move(root):
     assert (root / "full.slk").read_bytes() == (root / "noedit.slk").read_bytes()
 
 
+def report_pages(path):
+    """Read CP/M logical text, independent of trailing record padding."""
+    data = path.read_bytes().split(b"\x1a", 1)[0]
+    pages = []
+    for page in data.split(b"\f"):
+        assert page.endswith(b"\r\n"), page
+        lines = page[:-2].split(b"\r\n")
+        assert len(lines) <= 60 and all(len(line) <= 80 for line in lines)
+        pages.append(lines)
+    return pages
+
+
+def check_budget_report(root):
+    # The rate occupies the top-left title cell. Freeze at B2 so each
+    # horizontal page repeats it and the expense labels beneath it.
+    months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+    entries = ["0.075", "/format percent 2", "/goto A2", "'Net", "/goto A3", "'Total"]
+    for i, month in enumerate(months):
+        col = chr(ord("B") + i)
+        entries += [f"/goto {col}1", "'" + month, f"/goto {col}2", str(100 + i * 10)]
+    entries += ["/goto B2", "/freeze", "\x02/goto M3", "/format fixed 2",
+                "/goto B3", "=B2*(1+$A$1)", "\x02/goto M3", "/fillright",
+                "/save ANNUAL.SLK", "/quit"]
+    run(root, "\n".join(entries) + "\n")
+    # Change the rate after reopening. Export the unsaved recalculation and
+    # verify that neither the export nor its selection marks the edits saved.
+    out = run(root, "0.10\n/goto M3\n\x02/goto A1\n/print ANNUAL.PRN\n"
+              "/load ANNUAL.SLK\n/goto B3\n/quit!\n", "ANNUAL.SLK")
+    assert b"Report written" in out and b"Save first" in out
+    assert final_cell(out, 1, 0) == b"10.00%" and final_cell(out, 3, 1) == b"110.00"
+    expected = []
+    for start in (0, 6):
+        group = months[start:start + 6]
+        heading = "     10.00%" + "".join(f" {m:<10}" for m in group)
+        net = [100 + 10 * i for i in range(start, start + 6)]
+        expected.append([heading.rstrip().encode(),
+                         (" Net       " + "".join(f"{n:11.2f}" for n in net)).encode(),
+                         (" Total     " + "".join(f"{n * 1.1:11.2f}" for n in net)).encode()])
+    assert report_pages(root / "annual.prn") == expected
+
+
+def check_report_pagination(root):
+    # Two horizontal bands and two vertical pages, including an exact
+    # 80-column fit. Only headings that intersect the selection may repeat.
+    (root / "pages.slk").write_bytes(
+        b'ID;PSHEET2;ZFREEZE 1 1\r\nF;W1 4 20\r\nF;W5 5 20\r\n'
+        b'C;Y1;X1;K"Title"\r\nC;Y1;X4;K4\r\nC;Y1;X5;K5\r\n'
+        b'C;Y60;X1;K"Sixty"\r\nC;Y61;X1;K"Last"\r\nC;Y61;X5;K61\r\nE\r\n')
+    out = run(root, "\x02/goto E61\n/print BOTH.PRN\n/print AGAIN.PRN\n"
+              "\x02/goto D1\n\x02/goto E1\n/print HEAD.PRN\n/quit\n", "PAGES.SLK")
+    assert b"Report written" in out
+    pages = report_pages(root / "both.prn")
+    assert [len(p) for p in pages] == [60, 60, 2, 2]
+    assert len(pages[0][0]) == 80 and pages[0][0].endswith(b"4.000000")
+    assert pages[1][0].startswith(b" Title") and pages[1][0].endswith(b"5.000000")
+    assert pages[0][-1] == pages[1][-1] == b" Sixty"
+    assert pages[2] == [pages[0][0], b" Last"]
+    assert pages[3] == [pages[1][0], b" Last" + b" " * 27 + b"61.00000"]
+    assert report_pages(root / "again.prn") == pages
+    assert report_pages(root / "head.prn") == [[b" " * 12 + b"4.000000" + b" " * 12 + b"5.000000"]]
+
+    # The first horizontal page fits but the next column cannot fit beside
+    # the frozen title. The prior report must survive the failed export.
+    (root / "wide.slk").write_bytes(
+        b"ID;PSHEET2;ZFREEZE 0 1\r\nF;W1 1 20\r\nF;W3 3 65\r\nE\r\n")
+    out = run(root, "\x02/goto C1\n/print BOTH.PRN\n/print *.PRN\n"
+              "/print TOOLONG99.PRN\n/quit\n", "WIDE.SLK")
+    assert b"Frozen columns leave too little room" in out and out.count(b"Use /print FILE.PRN") == 2
+    assert report_pages(root / "both.prn") == pages and not list(root.glob("*.tmp"))
+    (root / "open.prn").write_bytes(b"ID;PSHEET2\r\nE\r\n")
+    out = run(root, "/print OPEN.PRN\n/quit\n", "OPEN.PRN")
+    assert b"different from the worksheet" in out
+    assert (root / "open.prn").read_bytes() == b"ID;PSHEET2\r\nE\r\n"
+
+
+def check_mixed_range_limits(root):
+    # The first copies fit. The final destination would put the relative
+    # endpoint beyond the fixed one, so even earlier destinations stay intact.
+    out = run(root, "/goto B2\n=SUM(A1:$B$1)\n/goto D2\n99\n/save BEFORE.SLK\n"
+              "/goto B2\n\x03/goto D2\n\x16/goto B2\n\x02/goto D2\n/fillright\n"
+              "/save AFTER.SLK\n/quit\n")
+    assert b"Formula exceeds paste limits" in out and b"Formula exceeds fill limits" in out
+    before = (root / "before.slk").read_bytes()
+    assert before == (root / "after.slk").read_bytes()
+    assert b"\n" not in before.split(b"\x1a", 1)[0].replace(b"\r\n", b"")
+
+    # A two-dimensional range works for SUM, but is a value error for NPV.
+    # Both translations must remain editable and survive a save and reload.
+    out = run(root, "10\n/goto B2\n=NPV(0,$A1:A3)\n\x03/goto C2\n\x16"
+              "/goto B4\n=SUM($A1:A1)\n\x03/goto C4\n\x16/save SERIES.SLK\n/quit!\n")
+    for frame in (out, run(root, "/quit\n", "SERIES.SLK")):
+        assert final_cell(frame, 2, 2) == b"#ERROR" and float(final_cell(frame, 4, 2)) == 10
+
+
+def check_file_identity(root):
+    old = b"ID;PSHEET2\r\nC;Y1;X1;K19\r\nE\r\n"
+    original = root / "forecast.slk"
+    original.write_bytes(old)
+    out = run(root, "42\n/save FORECAST2.SLK\n/save FORECAST.SLK2\n/save *.SLK\n/quit!\n")
+    assert out.count(b"Use /save FILE.SLK") == 3 and original.read_bytes() == old
+    # An omitted user area and the explicit current user name the same file.
+    current = root / "current.prn"
+    current.write_bytes(old)
+    out = run(root, "/print CURRENT.PRN\n/quit\n", "0/CURRENT.PRN")
+    assert b"different from the worksheet" in out and current.read_bytes() == old
+
+    # A different spelling of the active file must also honor the save stamp.
+    changed = old.replace(b"K19", b"K20")
+    out = run(root, "21\n/save 0/FORECAST.SLK\n/quit!\n", "FORECAST.SLK",
+              after_load=lambda: original.write_bytes(changed))
+    assert b"File changed on disk" in out and original.read_bytes() == changed
+
+
 def check_operations(root):
     for name in ("budget", "weekly"):
         source = cmd.with_name(name + ".slk")
@@ -716,10 +829,14 @@ if __name__ == "__main__":
         check_formula_baseline,
         check_conflict,
         check_reference_modes,
+        check_mixed_range_limits,
+        check_file_identity,
         check_fill,
         check_number_formats,
         check_structural_delete,
         check_structural_move,
+        check_budget_report,
+        check_report_pagination,
         check_operations,
         check_layout,
         check_selection_paint,

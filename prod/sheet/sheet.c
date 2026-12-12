@@ -10,6 +10,8 @@
 #include "clip.h"
 #include "sylk.h"
 #include "structur.h"
+#include "report.h"
+#include "fsave.h"
 
 #include "view.h"
 
@@ -54,23 +56,8 @@ static int cell_style(const Selection *s, int r, int c, int active)
 
 static void draw_cell(int r, int c, int width, int style)
 {
-    char field[80], part[80];
-    Cell cell;
-    cell_get(r, c, &cell);
-    if (cell.kind == NUMBER || cell.kind == FORMULA) {
-        if (cell.state == READY)
-            format_number(field, width - 1, cell.value, format_at(&formats, r, c));
-        else
-            strcpy(field, cell.state == CIRCLE        ? "#CYCLE"
-                          : cell.state == BADREF      ? LOST_REF
-                          : cell.state == UNAVAILABLE ? "#N/A"
-                                                      : "#ERROR");
-    } else
-        strcpy(field, cell.text);
-    if (strlen(field) >= width && cell.kind != LABEL)
-        memset(field, '#', width - 1);
-    field[width - 1] = 0;
-    sprintf(part, cell.kind == LABEL ? " %-*s" : " %*s", width - 1, field);
+    char part[MAX_WIDTH + 1];
+    format_cell(part, width, r, c, &formats);
     if (style == CURSOR_CELL)
         cputs(SELECTED);
     else if (style == RANGE_CELL)
@@ -332,6 +319,13 @@ static const char *apply_command(int id, char *arg)
     case CMD_DELCOL:
     case CMD_MOVE:
         return edit_structure(id, arg);
+    case CMD_PRINT: {
+        Selection s;
+        current_selection(&s);
+        error = print_range(arg, filename, &view.layout, &formats,
+                            s.top, s.left, s.bottom, s.right);
+        return error ? error : "Report written";
+    }
     case CMD_FILLDOWN:
     case CMD_FILLRIGHT: {
         Selection s;
@@ -377,7 +371,7 @@ static const char *apply_command(int id, char *arg)
     case CMD_LOAD:
         if (dirty)
             return "Save first, or quit and discard changes";
-        if (!*arg || strlen(arg) >= sizeof(filename))
+        if (strlen(arg) >= sizeof(filename) || !fs_valid_name(arg))
             return "Use /load FILE.SLK";
         error = load_sheet(arg, &view.layout, &formats);
         if (error)
@@ -389,7 +383,7 @@ static const char *apply_command(int id, char *arg)
     case CMD_SAVE:
         if (!*arg)
             arg = filename;
-        if (!*arg || strlen(arg) >= sizeof(filename))
+        if (strlen(arg) >= sizeof(filename) || !fs_valid_name(arg))
             return "Use /save FILE.SLK";
         error = save_sheet(arg, &view.layout, &formats);
         if (error)
@@ -417,8 +411,10 @@ int main(int argc, char **argv)
     }
     view_open(&view);
     if (argc > 1) {
-        if (strlen(argv[1]) >= sizeof(filename))
+        if (strlen(argv[1]) >= sizeof(filename) || !fs_valid_name(argv[1])) {
+            puts("Use a CP/M 8.3 worksheet name");
             return 1;
+        }
         strcpy(filename, argv[1]);
         message = load_sheet(filename, &view.layout, &formats);
         if (message) {
@@ -495,7 +491,8 @@ int main(int argc, char **argv)
                 break;
             /* Go to can set the opposite corner of a large selection.
              * Fill needs both corners and retains them on a failed check. */
-            if (id != CMD_GOTO && id != CMD_MOVE && id != CMD_FORMAT && id != CMD_FILLDOWN && id != CMD_FILLRIGHT)
+            if (id != CMD_GOTO && id != CMD_MOVE && id != CMD_FORMAT && id != CMD_PRINT &&
+                id != CMD_FILLDOWN && id != CMD_FILLRIGHT)
                 marking = 0;
             if (id != CMD_CANCEL) {
                 message = apply_command(id, line);

@@ -23,9 +23,9 @@ The row numbers use four screen positions, leaving 76 for columns. Dots at the r
 
 For a quick example, type `10` in A1 and press Enter. Press Down, type `15`, and press Enter. Press Right, then Up to select B1. Enter `=A1+A2` to see 25. Return to A1 and press Enter to edit the original 10.
 
-The menu provides **Go to**, **Save**, **Load**, **Clear**, **Quit**, **Row+**, **Col+**, **Range**, **View**, **FillDn**, **FillRt**, and **Format**. You can select an item or type a command such as `/goto Z255` and press Enter.
+The menu provides **Go to**, **Save**, **Load**, **Clear**, **Quit**, **Row+**, **Col+**, **Range**, **View**, **FillDn**, **FillRt**, **Format**, and **Print**. You can select an item or type a command such as `/goto Z255` and press Enter.
 
-**Saving and loading.** Save offers the current filename. Use `/save MYCOPY.SLK` to save under a different name. Sheet checks the file it opened or last saved before replacing it. If that file changed on disk, your edits stay in memory and you can save them under another name. If a formula or cell cannot be written to SYLK, Sheet identifies the cell to correct.
+**Saving and loading.** Save offers the current filename. Use `/save MYCOPY.SLK` to save under a different name. Use an 8.3 name without wildcards. Sheet rejects longer names before CP/M can truncate them. Sheet checks the file it opened or last saved before replacing it. If that file changed on disk, your edits stay in memory and you can save them under another name. If a formula or cell cannot be written to SYLK, Sheet identifies the cell to correct.
 
 `/load FILE.SLK` requires a worksheet with no unsaved changes. Save first to keep your work. To discard edits, choose **Quit** and confirm, or type `/quit!`.
 
@@ -33,7 +33,7 @@ A leading equals sign introduces a formula. Use an apostrophe to force a label, 
 
 In a copied formula, `B1` moves by the paste offset, `$B1` keeps column B,
 `B$1` keeps row 1, and `$B$1` keeps both. The same rules apply to each
-endpoint of a range. For example, copy `=B3*$B$1` one column right to
+endpoint of a range. If a translation would put the end before the start, Sheet leaves the whole paste or fill unapplied. For example, copy `=B3*$B$1` one column right to
 get `=C3*$B$1`. Cut preserves the formula text. Other cells that refer to the cut source keep their original addresses. A copy stays available for repeated pastes. The clipboard uses available program memory. An oversized selection leaves the previous clipboard and the sheet intact.
 
 Mark a rectangle with Ctrl-B and choose **FillDn** (`/filldown`) to repeat
@@ -86,6 +86,23 @@ full display. Paste and fill retain the destination's format.
 Sheet writes fixed and percentage formats as SYLK cell or column format
 records. It preserves its 1979 date epoch with the optional `ZDATE1979`
 field. A reader that ignores this field sees the numeric serial.
+
+### Printing a report
+
+Mark the rectangle with Ctrl-B and select **Print**, or type
+`/print BUDGET.PRN`. With no mark, Sheet prints the current cell.
+Use an 8.3 filename ending in `.PRN`, optionally with a drive prefix.
+The report includes unsaved edits. Export keeps the selection active.
+
+Pages hold up to 80 columns of text and 60 worksheet rows. Sheet prints
+whole worksheet columns at their saved widths, working across each band
+of rows before continuing down. Frozen rows and columns inside the
+selection repeat as headings. For example, freeze at B2 and select A1:M20
+to repeat row 1 and column A. If the headings leave too little room for a
+data column, narrow a column or reduce the frozen area and print again.
+
+Labels, amounts, dates and formula errors use the grid's display format.
+The file uses CRLF line endings and a form feed between pages.
 
 ## Included examples
 

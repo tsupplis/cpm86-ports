@@ -71,7 +71,8 @@ static const struct {
             {CMD_VIEW, "view", "View", "Sheet display"},
             {CMD_FILLDOWN, "filldown", "FillDn", "Fill selection from its top row"},
             {CMD_FILLRIGHT, "fillright", "FillRt", "Fill selection from its left column"},
-            {CMD_FORMAT, "format", "Format", "Format selected cells or columns"}};
+            {CMD_FORMAT, "format", "Format", "Format selected cells or columns"},
+            {CMD_PRINT, "print", "Print", "Write the selection to a PRN file"}};
 #define MENU_SIZE (sizeof(menu) / sizeof(menu[0]))
 
 /* Split the command name from its argument in the edit buffer. Only the
@@ -168,6 +169,8 @@ int command(char *arg, const char *filename, int dirty)
     c = menu[choice].id;
     if (c == CMD_VIEW)
         return view_menu(arg);
+    if (c == CMD_PRINT)
+        return edit(arg, 14, "Report file (.PRN): ") ? CMD_PRINT : CMD_CANCEL;
     if (c == CMD_FORMAT)
         return edit(arg, 24, "Format: ") ? CMD_FORMAT : CMD_CANCEL;
     if (c == CMD_GOTO || c == CMD_SAVE || c == CMD_LOAD) {

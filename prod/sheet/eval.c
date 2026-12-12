@@ -273,8 +273,7 @@ static double series(Parser *p, double arg, int id)
     int r, c, r2, c2, vertical, match_row = -1, match_col = 0;
     double factor = 1, sum = 0, offset = 1, *flows = NULL;
     int lookup = id == F_LOOKUP, count = 0;
-    if (!address(p, &r, &c) || !range_separator(p) || !address(p, &r2, &c2) || r > r2 ||
-        c > c2 || (r != r2 && c != c2)) {
+    if (!address(p, &r, &c) || !range_separator(p) || !address(p, &r2, &c2) || r > r2 || c > c2) {
         p->syntax_error = 1;
         return 0;
     }
@@ -287,7 +286,9 @@ static double series(Parser *p, double arg, int id)
     vertical = (c == c2);
     if (p->status != READY)
         return 0;
-    if ((id == F_NPV && arg <= -1) ||
+    /* Mixed-reference copies can widen a series into a rectangle. The
+     * expression still has valid SYLK syntax and can be saved and edited. */
+    if ((!vertical && r != r2) || (id == F_NPV && arg <= -1) ||
         (lookup &&
          (offset != floor(offset) || (vertical ? c + offset < 0 || c + offset >= COLS
                                                : r + offset < 0 || r + offset >= ROWS)))) {

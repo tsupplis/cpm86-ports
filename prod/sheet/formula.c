@@ -204,8 +204,8 @@ static int append_address(char **out, int *room, const Address *newpos, const Ad
     return append_text(out, room, text, strlen(text));
 }
 
-/* Share tokenization with clipboard copy and insertion. Only structural
- * moves/deletions need to decide the fate of a range as one object. */
+/* Treat both endpoints as one range. A mixed-reference copy can move
+ * one endpoint past the fixed endpoint even when both are on the sheet. */
 const char *formula_edit(const char *scan, char *out, const SheetEdit *e)
 {
     const char *start, *error;
@@ -218,7 +218,7 @@ const char *formula_edit(const char *scan, char *out, const SheetEdit *e)
             if (!formula_decimal(&scan, &value) && scan == start)
                 ++scan;
         } else if (scan_address(scan, &first)) {
-            pair = (e->kind == EDIT_MOVE || e->kind == EDIT_DELETE) && range_end(&first, &last);
+            pair = range_end(&first, &last);
             if (!pair)
                 last = first;
             a = first;
@@ -226,6 +226,8 @@ const char *formula_edit(const char *scan, char *out, const SheetEdit *e)
             error = map_targets(&a, &b, e);
             if (error)
                 return error;
+            if (pair && e->kind == EDIT_COPY && (a.row > b.row || a.col > b.col))
+                return "Copy would reverse a range";
             if (!append_address(&out, &room, &a, &first) ||
                 (pair && (!append_text(&out, &room, first.end, last.start - first.end) ||
                           !append_address(&out, &room, &b, &last))))

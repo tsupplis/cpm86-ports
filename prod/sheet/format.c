@@ -2,6 +2,7 @@
 #include <string.h>
 #include "format.h"
 #include "funcs.h"
+#include "formula.h"
 
 int format_at(const NumberFormats *formats, int row, int col)
 {
@@ -70,6 +71,15 @@ void format_insert(NumberFormats *formats, int at, int columns)
     }
 }
 
+void format_move_cell(NumberFormats *formats, int row, int col, int destrow, int destcol)
+{
+    int style = formats->cell[row][col];
+    if (!style && formats->column[col] != formats->column[destcol])
+        style = format_at(formats, row, col);
+    formats->cell[destrow][destcol] = style;
+    formats->cell[row][col] = FMT_INHERIT;
+}
+
 static void delete_column(unsigned char *styles, int at)
 {
     memmove(styles + at, styles + at + 1, COLS - at - 1);
@@ -130,4 +140,27 @@ void format_number(char *out, int width, double value, int style)
         memset(out, '#', width);
         out[width] = 0;
     }
+}
+
+/* Include the gutter and alignment in the shared field. Video attributes
+ * belong to the painter; report pagination only needs the printable bytes. */
+void format_cell(char *out, int width, int r, int c, const NumberFormats *formats)
+{
+    char field[MAX_WIDTH + 1];
+    Cell cell;
+    cell_get(r, c, &cell);
+    if (cell.kind == NUMBER || cell.kind == FORMULA) {
+        if (cell.state == READY)
+            format_number(field, width - 1, cell.value, format_at(formats, r, c));
+        else
+            strcpy(field, cell.state == CIRCLE        ? "#CYCLE"
+                          : cell.state == BADREF      ? LOST_REF
+                          : cell.state == UNAVAILABLE ? "#N/A"
+                                                      : "#ERROR");
+    } else
+        strcpy(field, cell.text);
+    if (strlen(field) >= width && cell.kind != LABEL)
+        memset(field, '#', width - 1);
+    field[width - 1] = 0;
+    sprintf(out, cell.kind == LABEL ? " %-*s" : " %*s", width - 1, field);
 }

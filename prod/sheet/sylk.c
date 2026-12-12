@@ -19,7 +19,7 @@ static void write_layout(FILE *f, const SheetLayout *layout)
     fputs("ID;PSHEET2", f);
     if (layout->frozen_rows || layout->frozen_cols)
         fprintf(f, ";ZFREEZE %d %d", layout->frozen_rows, layout->frozen_cols);
-    fputc('\n', f);
+    fputs("\n", f);
     for (first = 0; first < COLS; first = last + 1) {
         for (last = first; last + 1 < COLS && layout->width[last + 1] == layout->width[first]; ++last)
             ;
