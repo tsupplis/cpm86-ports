@@ -50,31 +50,31 @@ Ancillary goals:
 
 ## Included projects
 
-### Productivity
+### Prod
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
-| [edix](productivity/edix/README.md) | VT52 text editor with undo, search, replace, clipboard and kernel-aware file lengths | Salvatore Sanfilippo (antirez) Kilo | BSD 2-Clause |
-| [edlin](productivity/edlin/README.md) | Edlin line editor port from PC DOS 1.1 | Microsoft sources | MIT |
-| [Sheet](productivity/sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | New | MIT |
+| [edix](prod/edix/README.md) | VT52 text editor with undo, search, replace, clipboard and kernel-aware file lengths | Salvatore Sanfilippo (antirez) Kilo | BSD 2-Clause |
+| [edlin](prod/edlin/README.md) | Edlin line editor port from PC DOS 1.1 | Microsoft sources | MIT |
+| [Sheet](prod/sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | New | MIT |
 
-### Development
+### Devel
 
 | Project | What | From | License | Notes |
 | --- | --- | --- | --- | --- |
-| [ansi2kr](development/ansi2kr/README.md) | ANSI C to K&R C converter for BDS C and MSX-C | masakioba / upstream ansi2kr sources | BSD 2-Clause | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
-| [cpu](development/cpu/README.md) | CPU tools: 80x86 (8080-to-8086 source translator), vcpm (V20 hardware 8080 emulator, CP/M-86 only, not safe with Concurrent OSes), z80 (software 8080/Z80 emulator) and cpuid (processor detection) | Harold V. McIntosh; Stephen Hunt; Pat Hester and Bill Earnest; Richard C. Leinecker and Kirk Lawrence | Mixed / Freeware | Preferably use CP/M-86 OS [Kernel replacements](#kernel-replacements-for-vcpm-and-z80) |
-| [figforth](development/figforth/README.md) | Native fig-FORTH 1.0 with file-backed block storage | Thomas Newman / Charlie Krajewski, CP/M-86 adapter | Public domain; retain FIG credit | |
-| [focal](development/focal/README.md) | FOCAL-81 interpretive language interpreter | Dave Conroy / Akira KIDA | Public domain | |
-| [patcher](development/patcher/README.md) | Build a dedicated binary patch installer with expected-byte verification | PATCHER 1.0 (8-Jan-2001) | Public domain | |
-| [ratfor](development/ratfor/README.md) | RATFOR v1.05 preprocessor — translates structured Fortran to standard Fortran 77; use `-u` for DR Fortran-77 compatible upper-case output | Brian Gaeke / UofA Ratfor C sources | Public domain | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
-| [res86](development/res86/README.md) | Interactive 8086 disassembler with symbols, comments and assembly listings | RESOURCE / RES86 2.4, Christensen, Etienne and Earnest | Historical copyright; no explicit license grant found | CP/M-86 CMD and COM images; hardened loading and annotation tables |
-| [sprolog](development/sprolog/README.md) | Small Prolog 2.0 interpreter | Henri de Feraudy | Public domain | [User manual](development/sprolog/MANUAL.md) |
-| [tinasm](development/tinasm/README.md) | NASM Assembler (reduced) | Oscar Toledo G. | BSD 2-Clause | |
-| [tinybas](development/tinybas/README.md) | Tiny BASIC interpreter | Classic Tiny BASIC sources | Public domain / Abandonware | |
-| [vtl2](development/vtl2/README.md) | VTL-2 interpreter; regression test for the XLT86 CP/M-80→86 translator | MITS VTL-2 source, adapted for CP/M | Public domain / Abandonware | |
-| [xlisp](development/xlisp/) | Lisp interpreter and runtime | David Betz | Public domain / Abandonware | |
-| [yacc](development/yacc/) | YACC-compatible parser generator | RetroBSD / original yacc sources | BSD-style | |
+| [ansi2kr](devel/ansi2kr/README.md) | ANSI C to K&R C converter for BDS C and MSX-C | masakioba / upstream ansi2kr sources | BSD 2-Clause | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
+| [cpu](devel/cpu/README.md) | CPU tools: 80x86 (8080-to-8086 source translator), vcpm (V20 hardware 8080 emulator, CP/M-86 only, not safe with Concurrent OSes), z80 (software 8080/Z80 emulator) and cpuid (processor detection) | Harold V. McIntosh; Stephen Hunt; Pat Hester and Bill Earnest; Richard C. Leinecker and Kirk Lawrence | Mixed / Freeware | Preferably use CP/M-86 OS [Kernel replacements](#kernel-replacements-for-vcpm-and-z80) |
+| [figforth](devel/figforth/README.md) | Native fig-FORTH 1.0 with file-backed block storage | Thomas Newman / Charlie Krajewski, CP/M-86 adapter | Public domain; retain FIG credit | |
+| [focal](devel/focal/README.md) | FOCAL-81 interpretive language interpreter | Dave Conroy / Akira KIDA | Public domain | |
+| [patcher](devel/patcher/README.md) | Build a dedicated binary patch installer with expected-byte verification | PATCHER 1.0 (8-Jan-2001) | Public domain | |
+| [ratfor](devel/ratfor/README.md) | RATFOR v1.05 preprocessor — translates structured Fortran to standard Fortran 77; use `-u` for DR Fortran-77 compatible upper-case output | Brian Gaeke / UofA Ratfor C sources | Public domain | Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) |
+| [res86](devel/res86/README.md) | Interactive 8086 disassembler with symbols, comments and assembly listings | RESOURCE / RES86 2.4, Christensen, Etienne and Earnest | Historical copyright; no explicit license grant found | CP/M-86 CMD and COM images; hardened loading and annotation tables |
+| [sprolog](devel/sprolog/README.md) | Small Prolog 2.0 interpreter | Henri de Feraudy | Public domain | [User manual](devel/sprolog/MANUAL.md) |
+| [tinasm](devel/tinasm/README.md) | NASM Assembler (reduced) | Oscar Toledo G. | BSD 2-Clause | |
+| [tinybas](devel/tinybas/README.md) | Tiny BASIC interpreter | Classic Tiny BASIC sources | Public domain / Abandonware | |
+| [vtl2](devel/vtl2/README.md) | VTL-2 interpreter; regression test for the XLT86 CP/M-80→86 translator | MITS VTL-2 source, adapted for CP/M | Public domain / Abandonware | |
+| [xlisp](devel/xlisp/) | Lisp interpreter and runtime | David Betz | Public domain / Abandonware | |
+| [yacc](devel/yacc/) | YACC-compatible parser generator | RetroBSD / original yacc sources | BSD-style | |
 
 ### Comms
 
@@ -89,16 +89,21 @@ Ancillary goals:
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
+| [arc86](system/arc/README.md) | Create, list and extract ARC archives (`arc86.cmd`, `marc86.cmd`); archives are interchangeable with the CP/M-86 Classic freeware `ARC86.CMD` | Unix ARC 5.21 / Howard Chu, from MSDOS ARC by Thom Henderson, SEA Sources (https://github.com/ani6al/arc) | GPL |
 | [disk7](system/disk7/README.md) | DISK7, a full-screen file manager, translated from CP/M-80 with XLT86 | Frank Gaudé | Non-commercial (© 1984) |
 | [diskstat](system/diskstat/README.md) | DISKSTAT 1.2, display a disk drive's DPB, DPH and usage statistics (used / free blocks), translated from CP/M-80 with XLT86 | D. Powys-Lybbe, MML Systems (1983); 8086 conversion by John Elliott (2015) | Freeware / Abandonware |
 | [du](system/du/README.md) | Raw CP/M disk inspector/editor | Ward Christensen; CP/M-86 adaptations by H. M. Van Tassell and others | Historical attribution; terms unspecified |
 | [filer](system/filer/README.md) | VFILER, a full-screen file manager | ZCPR2 VFILER by Rich Conn, CP/M-86 translation by H. M. Van Tassell | Public domain / Abandonware |
 | [frag](system/frag/README.md) | Read-only CP/M directory extents and allocation maps; rejects DOS/FAT volumes | FILE-EXT / Kelly Smith; Charlie Godet-Ceraolo | Historical attribution; terms unspecified |
+| [fv](system/fv/README.md) | FileView, view and amend a file in hex and ASCII | Stephen Hunt | Public domain |
+| [lbr](system/lbr/) | LU library (.LBR) tools: lu86 manages libraries; lbrdir lists members, lbrtype displays them, and delbr extracts them | lu86 / Stephen C. Hemminger, Bill Bolton; lbrdir/lbrtype by Charlie Godet-Ceraolo; delbr by Jeff Martin | Public domain / Abandonware |
+| [page](system/page/README.md) | Small forward-only text pager with a plain [more] prompt | Bill Bolton; IBM adaptations by Kirk Lawrence | Copyright; terms unspecified |
 | [sd](system/sd/README.md) | Super Directory: sorted sizes, user areas, library members and listing output | SD / D 4.8C2; Van Tassell, Ratoff and Petersen | Historical attribution; terms unspecified |
 | [seemem](system/seemem/README.md) | Full-screen memory browser for CP/M-86 on the IBM PC | Frank Kotler and Kirk Lawrence | Freeware / Public domain |
 | [setboot](system/setboot/README.md)| Active boot partition setter for CP/M-86, CCP/M-86 and DOS, also showing how to create a unique binary for both DOS and CP/M | Local | MIT |
 | [sweep](system/sweep/README.md) | Teletype file browser/manager with tagged and verified copies across drives and user areas | New | MIT |
 | [wash15](system/wash15/README.md) | WASH, a directory maintenance utility, translated from CP/M-80 with XLT86 | Michael J. Karas, Simon J. Ewins | Public domain, non-commercial |
+| [xsq](system/xsq/README.md) | sq, usq and sqtype: squeeze, unsqueeze and display squeezed (.?Q?) files | Richard Greenlaw, with Dick Greenlaw, Chuck Forsberg and W. Earnest | Public domain / Abandonware |
 
 ### Unix
 
@@ -113,16 +118,6 @@ Ancillary goals:
 | [sort](unix/sort/README.md) | Sort lines, merge sorted files, or check order | BSD Unix / DiscoBSD | BSD 3-Clause |
 | [tr](unix/tr/README.md) | Translate, delete, or squeeze characters | BSD Unix / DiscoBSD | BSD 3-Clause |
 | [uniq](unix/uniq/README.md) | Filter or count adjacent duplicate lines | BSD Unix / DiscoBSD | BSD 3-Clause |
-
-### Utilities
-
-| Project | What | From | License |
-| --- | --- | --- | --- |
-| [arc86](utilities/arc/README.md) | Create, list and extract ARC archives (`arc86.cmd`, `marc86.cmd`); archives are interchangeable with the CP/M-86 Classic freeware `ARC86.CMD` | Unix ARC 5.21 / Howard Chu, from MSDOS ARC by Thom Henderson, SEA Sources (https://github.com/ani6al/arc) | GPL |
-| [fv](utilities/fv/README.md) | FileView, view and amend a file in hex and ASCII | Stephen Hunt | Public domain |
-| [lbr](utilities/lbr/) | LU library (.LBR) tools: lu86 manages libraries; lbrdir lists members, lbrtype displays them, and delbr extracts them | lu86 / Stephen C. Hemminger, Bill Bolton; lbrdir/lbrtype by Charlie Godet-Ceraolo; delbr by Jeff Martin | Public domain / Abandonware |
-| [page](utilities/page/README.md) | Small forward-only text pager with a plain [more] prompt | Bill Bolton; IBM adaptations by Kirk Lawrence | Copyright; terms unspecified |
-| [xsq](utilities/xsq/README.md) | sq, usq and sqtype: squeeze, unsqueeze and display squeezed (.?Q?) files | Richard Greenlaw, with Dick Greenlaw, Chuck Forsberg and W. Earnest | Public domain / Abandonware |
 
 ### Games
 
@@ -153,12 +148,12 @@ The root Makefile builds the subprojects in order:
 make
 make test        # available automated suites and build checks; no PCE
 make test-games-pce  # check game displays in disposable CP/M and Concurrent CP/M guests
-make dist        # build ports.zip, libs.zip and disks.zip
-make cpm86test   # manual PCE session with the first three images
+make dist        # build the release ZIPs and floppy images in dist/
+make cpm86test   # manual PCE session with Prod, System and Games disk 1
 make clean
 ```
 
-Projects live under the eight category directories listed above. Each project has its own Makefile. Shared headers and the prebuilt utility library live in the top-level `util/` directory.
+Projects live under the seven category directories listed above. Each project has its own Makefile. Shared headers and the prebuilt utility library live in the top-level `util/` directory.
 `make test` runs the projects listed in `TEST_SUBDIRS`, reports every failed suite,
 and returns failure if any fail. Projects without runnable suites are excluded.
 Archive round trips, multi-page binary database persistence, and XLISP behavior
@@ -175,20 +170,23 @@ logical track order, `tools/pack_floppy_order.py` converts the disk to physical 
 
 ## Distribution images
 
-`make dist` packages the CP/M programs and their runtime files in `ports.zip`.
-`libs.zip` contains the NDBM, TinyExpr and PDCurses libraries and their public
-headers. `disks.zip` contains both sets of files on six 320 KiB CP/M-86 floppy images. The
-build also leaves each image in the repository as `cpmtest1.img` through
-`cpmtest6.img`. All files are in CP/M user area 0.
+`make dist` writes seven flat category ZIPs to `dist/`. Each contains the commands,
+libraries, headers and runtime files shipped by that category. The eighth release archive, `disks.zip`,
+contains all nine 320 KiB floppy images listed below. The raw images are also
+available in `dist/` for PCE. All floppy files are in CP/M user area 0.
 
-| Image in disks.zip | Projects | Companion files |
-| --- | --- | --- |
-| `ports1.img` | filer, lbr, fv, seemem, disk7, wash15, xsq, uucp, grep, sed, diff, ndbm, life, kermit, crc, banner, tr, uniq, sort, dc | NDBM header and library |
-| `ports2.img` | tinybas, xlisp, vtl2, ratfor, diskstat, sokoban, edlin, advent | BASIC, Lisp, VTL and RATFOR examples, plus `ADVENT.DAT` |
-| `ports3.img` | trek, expr, arc, rogue, cpu, ladder, patcher, page, frag | TinyExpr header and library, Rogue overlays, `LADDER.DAT` and the CPU emulator sample `VER.COM` |
-| `ports4.img` | edix, focal, setboot, yacc, ansi2kr, res86, sd, du, sprolog | FOCAL examples, Small Prolog startup library and `EXAMPL1.SPR` |
-| `ports5.img` | tinasm, figforth, modem9, blackjak, foundry, sheet, sweep | fig-FORTH screens in `DEMO.BLK`, Sheet examples in `BUDGET.SLK` and `WEEKLY.SLK` |
-| `ports6.img` | PDCurses keyboard, fireworks and panel demos | `CURSES.H`, `PANEL.H` and `PDCURSES.LIB` |
+| Category archive | Floppy images |
+| --- | --- |
+| `prod.zip` | `prod-1.img` |
+| `devel.zip` | `devel-1.img`, `devel-2.img` |
+| `comms.zip` | `comms-1.img` |
+| `system.zip` | `system-1.img` |
+| `unix.zip` | `unix-1.img` |
+| `games.zip` | `games-1.img`, `games-2.img` |
+| `libs.zip` | `libs-1.img` |
+
+`make cpm86test` and `make ccpm86test` mount Prod on B:, System on C: and Games
+disk 1 on D:. The OS boots from A:.
 
 ## Cross-development environment
 

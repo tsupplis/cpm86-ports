@@ -1,22 +1,18 @@
-SUBDIRS1= system/filer utilities/lbr utilities/fv system/seemem system/disk7 system/wash15 \
-    utilities/xsq comms/uucp unix/grep unix/sed unix/diff libraries/ndbm games/life \
-    comms/kermit unix/crc unix/banner unix/tr unix/uniq unix/sort unix/dc
+# Each project and its companion files travel together on one volume.
+CATEGORIES = prod devel comms system unix games libs
+VOLUMES = prod-1 devel-1 devel-2 comms-1 system-1 unix-1 games-1 games-2 libs-1
 
-SUBDIRS2= development/tinybas development/xlisp development/vtl2 development/ratfor system/diskstat \
-    games/sokoban productivity/edlin games/advent
-    
-SUBDIRS3= games/trek libraries/expr utilities/arc games/rogue development/cpu games/ladder \
-    development/patcher utilities/page system/frag
+prod-1   = prod/edix prod/edlin prod/sheet
+devel-1  = $(addprefix devel/,figforth focal patcher sprolog tinasm tinybas xlisp yacc)
+devel-2  = $(addprefix devel/,ansi2kr cpu ratfor res86 vtl2)
+comms-1  = $(addprefix comms/,kermit modem9 uucp)
+system-1 = $(addprefix system/,arc disk7 diskstat du filer frag fv lbr page sd seemem setboot sweep wash15 xsq)
+unix-1   = $(addprefix unix/,banner crc dc diff grep sed sort tr uniq)
+games-1  = $(addprefix games/,advent ladder life rogue sokoban trek)
+games-2  = games/blackjak games/foundry
+libs-1   = libraries/curses libraries/expr libraries/ndbm
 
-SUBDIRS4= productivity/edix development/focal system/setboot development/yacc development/ansi2kr \
-    development/res86 system/sd system/du development/sprolog
-
-SUBDIRS5= development/tinasm development/figforth comms/modem9 games/blackjak games/foundry \
-    productivity/sheet system/sweep
-
-SUBDIRS6= libraries/curses
-
-SUBDIRS=$(SUBDIRS1) $(SUBDIRS2) $(SUBDIRS3) $(SUBDIRS4) $(SUBDIRS5) $(SUBDIRS6)
+SUBDIRS = $(foreach v,$(VOLUMES),$($(v)))
 
 all:
 	for d in $(SUBDIRS); do \
@@ -41,60 +37,64 @@ cmds.cpu = vcpm 80x86 z80 cpuid
 cmds.figforth = forth
 cmds.curses = smoke firework ptest
 
-DATA1 = libraries/ndbm/ndbm.h libraries/ndbm/ndbm.lib
-DATA2 = $(addprefix development/tinybas/,a.bas hammurab.bas hurkle.bas lander.bas mandel.bas mugwump.bas tictacto.bas wumpus.bas) \
-        $(addprefix development/vtl2/,ex0.vtl ex1.vtl ex2.vtl ex3.vtl ex4.vtl) \
-        development/xlisp/demo.lsp development/xlisp/pt.lsp development/xlisp/t.lsp development/ratfor/fib.r games/advent/advent.dat
-DATA3 = libraries/expr/tinyexpr.h libraries/expr/tinyexpr.lib development/cpu/samples/ver.com games/ladder/ladder.dat \
-        games/rogue/init.ovr games/rogue/save.ovr games/rogue/load.ovr games/rogue/score.ovr
-DATA4 = development/focal/queens.foc development/focal/sieve.foc development/sprolog/sprolog.ini development/sprolog/examples/exampl1.spr
-DATA5 = development/figforth/examples/demo.blk productivity/sheet/budget.slk productivity/sheet/weekly.slk
+data.ndbm = ndbm.h ndbm.lib
+data.tinybas = a.bas hammurab.bas hurkle.bas lander.bas mandel.bas mugwump.bas tictacto.bas wumpus.bas
+data.vtl2 = ex0.vtl ex1.vtl ex2.vtl ex3.vtl ex4.vtl
+data.xlisp = demo.lsp pt.lsp t.lsp
+data.ratfor = fib.r
+data.advent = advent.dat
+data.expr = tinyexpr.h tinyexpr.lib
+data.cpu = samples/ver.com
+data.ladder = ladder.dat
+data.rogue = init.ovr save.ovr load.ovr score.ovr
+data.focal = queens.foc sieve.foc
+data.sprolog = sprolog.ini examples/exampl1.spr
+data.figforth = examples/demo.blk
+data.sheet = budget.slk weekly.slk
+data.curses = curses.h panel.h pdcurses.lib
 
-DATA6 = libraries/curses/curses.h libraries/curses/panel.h libraries/curses/pdcurses.lib
+project_files = $(addprefix $(1)/,$(addsuffix .cmd,$(or $(cmds.$(notdir $(1))),$(notdir $(1)))) $(data.$(notdir $(1))))
+volume_files = $(foreach project,$($(1)),$(call project_files,$(project)))
+category_files = $(foreach volume,$(filter $(1)-%,$(VOLUMES)),$(call volume_files,$(volume)))
 
-DISKS = 1 2 3 4 5 6
-IMAGES = $(foreach n,$(DISKS),cpmtest$(n).img)
-disk_files = $(foreach d,$(SUBDIRS$(1)),$(addprefix $(d)/,$(addsuffix .cmd,$(or $(cmds.$(notdir $(d))),$(notdir $(d)))))) $(DATA$(1))
+ARCHIVES = $(addprefix dist/,$(addsuffix .zip,$(CATEGORIES)))
+IMAGES = $(addprefix dist/,$(addsuffix .img,$(VOLUMES)))
 
-DIST_FILES = $(foreach n,$(DISKS),$(call disk_files,$(n)))
+dist: $(ARCHIVES) dist/disks.zip
 
-dist: ports.zip libs.zip disks.zip
-
-ports.zip: archive_files = $(filter-out %.lib %.h,$(DIST_FILES))
-libs.zip: archive_files = $(filter %.lib %.h,$(DIST_FILES))
-
-ports.zip libs.zip: all
-	set -e; stage=$$(mktemp -d ./.ports.XXXXXXXX); \
+# Build in a private directory so an interrupted recipe preserves the last good file.
+$(ARCHIVES): dist/%.zip: all
+	mkdir -p dist
+	set -e; stage=$$(mktemp -d dist/.pack.XXXXXXXX); \
 	trap 'rm -rf "$$stage"' EXIT; \
-	zip -MM -j "$$stage/$@" $(archive_files); \
-	mv "$$stage/$@" "$@"
+	zip -MM -j "$$stage/$(@F)" $(call category_files,$*); \
+	mv "$$stage/$(@F)" "$@"
 
-$(IMAGES): cpmtest%.img: all ref/bootsect.bin ref/loader.bin diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py
-	set -e; stage=$$(mktemp -d ./.image.XXXXXXXX); \
+$(IMAGES): dist/%.img: all ref/bootsect.bin ref/loader.bin diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py
+	mkdir -p dist
+	set -e; stage=$$(mktemp -d dist/.pack.XXXXXXXX); \
 	trap 'rm -rf "$$stage"' EXIT; \
 	python3 tools/pack_floppy_320.py "$$stage/logical.img" --format cpm86-320 --boot ref/bootsect.bin --loader ref/loader.bin; \
-	cpmcp -f cpm86-320 "$$stage/logical.img" $(call disk_files,$*) 0:; \
-	python3 tools/pack_floppy_order.py twist "$$stage/logical.img" "$$stage/$@"; \
-	mv "$$stage/$@" "$@"
+	cpmcp -f cpm86-320 "$$stage/logical.img" $(call volume_files,$*) 0:; \
+	python3 tools/pack_floppy_order.py twist "$$stage/logical.img" "$$stage/$(@F)"; \
+	mv "$$stage/$(@F)" "$@"
 
-disks.zip: $(IMAGES)
-	set -e; stage=$$(mktemp -d ./.disks.XXXXXXXX); \
+dist/disks.zip: $(IMAGES)
+	set -e; stage=$$(mktemp -d dist/.pack.XXXXXXXX); \
 	trap 'rm -rf "$$stage"' EXIT; \
-	for n in $(DISKS); do cp "cpmtest$$n.img" "$$stage/ports$$n.img"; done; \
-	zip -MM -j "$$stage/$@" "$$stage"/ports*.img; \
-	mv "$$stage/$@" "$@"
-
+	zip -MM -j "$$stage/$(@F)" $(IMAGES); \
+	mv "$$stage/$(@F)" "$@"
 
 clean:
 	for d in $(SUBDIRS); do \
 		$(MAKE) -j1 -C $$d $@ || exit $$?; \
 	done
-	rm -f tmp.img $(IMAGES) ports.zip libs.zip disks.zip
+	rm -f tmp.img $(ARCHIVES) $(IMAGES) dist/disks.zip
 
-cpm86test: cpmtest1.img cpmtest2.img cpmtest3.img
+cpm86test: dist/prod-1.img dist/system-1.img dist/games-1.img
 	./cpm86 
 
-ccpm86test: cpmtest1.img cpmtest2.img cpmtest3.img
+ccpm86test: dist/prod-1.img dist/system-1.img dist/games-1.img
 	./ccpm86 
 
 .DELETE_ON_ERROR:
@@ -102,7 +102,7 @@ ccpm86test: cpmtest1.img cpmtest2.img cpmtest3.img
 
 .PHONY: test-sheet-pce
 test-sheet-pce:
-	$(MAKE) -C productivity/sheet
+	$(MAKE) -C prod/sheet
 	python3 tools/test-sheet-pce.py
 
 .PHONY: test-sweep-pce
