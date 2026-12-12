@@ -101,3 +101,8 @@ test-games-pce:
 	$(MAKE) -C foundry
 	$(MAKE) -C blackjak blackjak.cmd
 	python3 tools/test-games-pce.py
+
+.PHONY: test-rogue-pce
+test-rogue-pce:
+	$(MAKE) -C rogue
+	python3 tools/test-rogue-pce.py
