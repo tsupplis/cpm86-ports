@@ -89,6 +89,7 @@ const char *PDC_sysname(void);
 
 void    PDC_init_atrtab(void);
 WINDOW *PDC_makelines(WINDOW *);
+WINDOW *PDC_copywin_state(const WINDOW *);
 WINDOW *PDC_makenew(int, int, int, int);
 int     PDC_mouse_in_slk(int, int);
 void    PDC_slk_free(void);

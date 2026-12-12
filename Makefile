@@ -114,5 +114,5 @@ test-rogue-pce:
 
 .PHONY: test-curses-pce
 test-curses-pce:
-	$(MAKE) -C curses
+	$(MAKE) -C curses all apitest.cmd
 	python3 tools/test-curses-pce.py

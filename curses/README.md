@@ -1,6 +1,6 @@
 # PDCurses 3.9 for CP/M-86
 
-An 80-column, 24-row monochrome curses library for IBM PC compatibles. The last physical screen row is reserved for systems with a status line. The narrow-character backend displays printable ASCII, maps line drawing to ASCII, and supports reverse video. It has no mouse, clipboard, color or runtime resizing.
+An 80-column, 24-row monochrome curses library for IBM PC compatibles. The last physical screen row is reserved for systems with a status line. The narrow-character backend displays IBM PC text, maps ACS borders and junctions to CP437, and supports reverse video. It has no mouse, clipboard, color or runtime resizing.
 
 ## Build and link
 
@@ -16,7 +16,7 @@ The Aztec linker reads libraries in order. The second pass resolves circular ref
 
 | Command | What to try |
 | --- | --- |
-| `SMOKE` | Press the arrows, Home, End, PgUp and PgDn to see the decoded key. Q exits. |
+| `SMOKE` | Press the arrows, Home, End, PgUp and PgDn to see the decoded key beside a CP437 frame and junction sample. Q exits. |
 | `FIREWORK` | Watch the animated bursts. Any key exits after the current burst. |
 | `PTEST` | Press Space to step through overlapping, hiding and moving panels. Q exits. |
 

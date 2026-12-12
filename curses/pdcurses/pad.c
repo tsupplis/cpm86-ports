@@ -117,8 +117,8 @@ WINDOW *subpad(WINDOW *orig, int nlines, int ncols, int begy, int begx)
     /* make sure window fits inside the original one */
 
     if (begy < 0 || begx < 0 ||
-        (begy + nlines) > orig->_maxy ||
-        (begx + ncols)  > orig->_maxx)
+        nlines > orig->_maxy - begy ||
+        ncols > orig->_maxx - begx)
         return (WINDOW *)NULL;
 
     if (!nlines)
@@ -182,9 +182,8 @@ int pnoutrefresh(WINDOW *w, int py, int px, int sy1, int sx1, int sy2, int sx2)
     if (sx1 < 0)
         sx1 = 0;
 
-    if ((!w || !(w->_flags & (_PAD|_SUBPAD)) ||
-        (sy2 >= LINES) || (sx2 >= COLS)) ||
-        (sy2 < sy1) || (sx2 < sx1))
+    if (!is_pad(w) || py >= w->_maxy || px >= w->_maxx ||
+        sy2 >= LINES || sx2 >= COLS || sy2 < sy1 || sx2 < sx1)
         return ERR;
 
     sline = sy1;
@@ -192,23 +191,20 @@ int pnoutrefresh(WINDOW *w, int py, int px, int sy1, int sx1, int sy2, int sx2)
 
     num_cols = min((sx2 - sx1 + 1), (w->_maxx - px));
 
-    while (sline <= sy2)
+    while (sline <= sy2 && pline < w->_maxy)
     {
-        if (pline < w->_maxy)
-        {
-            memcpy(curscr->_y[sline] + sx1, w->_y[pline] + px,
-                   num_cols * sizeof(chtype));
+        memcpy(curscr->_y[sline] + sx1, w->_y[pline] + px,
+               num_cols * sizeof(chtype));
 
-            if ((curscr->_firstch[sline] == _NO_CHANGE)
-                || (curscr->_firstch[sline] > sx1))
-                curscr->_firstch[sline] = sx1;
+        if ((curscr->_firstch[sline] == _NO_CHANGE)
+            || (curscr->_firstch[sline] > sx1))
+            curscr->_firstch[sline] = sx1;
 
-            if (sx2 > curscr->_lastch[sline])
-                curscr->_lastch[sline] = sx2;
+        if (sx2 > curscr->_lastch[sline])
+            curscr->_lastch[sline] = sx2;
 
-            w->_firstch[pline] = _NO_CHANGE; /* updated now */
-            w->_lastch[pline] = _NO_CHANGE;  /* updated now */
-        }
+        w->_firstch[pline] = _NO_CHANGE; /* updated now */
+        w->_lastch[pline] = _NO_CHANGE;  /* updated now */
 
         sline++;
         pline++;
@@ -225,7 +221,7 @@ int pnoutrefresh(WINDOW *w, int py, int px, int sy1, int sx1, int sy2, int sx2)
        then don't move the cursor; if so, move it to the correct place */
 
     if (!w->_leaveit && w->_cury >= py && w->_curx >= px &&
-         w->_cury <= py + (sy2 - sy1) && w->_curx <= px + (sx2 - sx1))
+         w->_cury - py <= sy2 - sy1 && w->_curx - px <= sx2 - sx1)
     {
         curscr->_cury = (w->_cury - py) + sy1;
         curscr->_curx = (w->_curx - px) + sx1;
@@ -272,5 +268,5 @@ bool is_pad(const WINDOW *pad)
     if (!pad)
         return FALSE;
 
-    return (pad->_flags & _PAD) ? TRUE : FALSE;
+    return (pad->_flags & (_PAD|_SUBPAD)) ? TRUE : FALSE;
 }

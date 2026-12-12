@@ -1,5 +1,6 @@
 """Run the shipped PDCurses demos against the ports reference consoles."""
 import argparse
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -20,9 +21,24 @@ SYSTEMS = (
 )
 
 
+class DisplayGuest(Guest):
+    def screen(self):
+        # The VGA start register counts character cells. DOS Plus advances
+        # it when the shell scrolls, including after a fullscreen CMD exits.
+        state = self.monitor("s video")
+        start = int(re.search(rb"VGA: ADDR=([0-9A-Fa-f]+)", state)[1], 16)
+        if start == 0:
+            return super().screen()
+        self.monitor("save screen.bin bin b800:0 8000")
+        cells = (self.work / "screen.bin").read_bytes()[::2]
+        start %= len(cells)
+        visible = (cells + cells)[start:start + 2000].decode("cp437")
+        return "\n".join(visible[i:i + 80].rstrip() for i in range(0, 2000, 80))
+
+
 def make_disk(work, fat):
     """CDOS XM reads these commands from a 360K FAT data disk."""
-    programs = [ROOT / "curses" / (name + ".cmd") for name in ("smoke", "firework", "ptest")]
+    programs = [ROOT / "curses" / (name + ".cmd") for name in ("smoke", "firework", "ptest", "apitest")]
     disk = work / "demos.img"
 
     def run(*args):
@@ -41,15 +57,27 @@ def make_disk(work, fat):
 
 def check_demos(guest, name):
     guest.until(PROMPT)
+    guest.type("b:apitest\n")
+    screen = guest.until(r"PDCurses API (passed|failure)")
+    if "PDCurses API failure" in screen:
+        raise AssertionError(screen)
+    guest.until(PROMPT)
+    print(f"PASS {name} window, pad, formatting and startup regressions", flush=True)
+
     guest.type("b:smoke\n")
-    guest.until(r"^\+-{78}\+$[\s\S]*Press Q to exit")
+    screen = guest.until(r"^└─{78}┘$")
+    rows = screen.splitlines()
+    assert rows[0] == "┌" + "─" * 78 + "┐", screen
+    assert rows[23] == "└" + "─" * 78 + "┘", screen
+    assert all(row.startswith("│") and row.endswith("│") for row in rows[1:23]), screen
+    assert [row[38:41] for row in rows[12:15]] == ["┌┬┐", "├┼┤", "└┴┘"], screen
     for key in KEYS:
         guest.monitor("key " + key)
-        guest.until(r"^\|    " + key.upper() + r" +\|$")
+        guest.until(r"^│    " + key.upper() + r" +│$")
     guest.type("q")
     guest.until("PDCurses smoke passed")
     guest.until(PROMPT)
-    print(f"PASS {name} keyboard and border (8 navigation keys)", flush=True)
+    print(f"PASS {name} CP437 border and junctions, 8 navigation keys", flush=True)
 
     guest.type("b:firework\n")
     guest.until(r"-\+\-|\+\#\+|## ##")
@@ -79,7 +107,7 @@ def check_system(profile, boot):
         (work / "test.cfg").write_text(base.replace("sdl:lowpass=5000", "null") +
             'disk { drive=0 type="auto" file="boot.img" }\n'
             'disk { drive=1 type="auto" file="demos.img" }\n')
-        guest = Guest(work)
+        guest = DisplayGuest(work)
         try:
             check_demos(guest, boot.stem)
         finally:

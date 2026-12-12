@@ -44,21 +44,45 @@ printw
 
 **man-end****************************************************************/
 
-#include <string.h>
+#include <stdlib.h>
 
-int vwprintw(WINDOW *win, const char *fmt, va_list varglist)
+int vwprintw(WINDOW *win, const char *fmt, va_list args)
 {
-    char printbuf[513];
-    int len;
+    char local[128], *buf = local;
+    int len, result;
+    va_list first;
 
     PDC_LOG(("vwprintw() - called\n"));
 
-#ifdef HAVE_VSNPRINTF
-    len = vsnprintf(printbuf, 512, fmt, varglist);
+    /* Aztec passes va_list as a stack pointer. Keep the original argument
+       position for a second formatting pass when the local buffer fills. */
+#ifdef __CPM86__
+    first = args;
 #else
-    len = vsprintf(printbuf, fmt, varglist);
+    va_copy(first, args);
 #endif
-    return (waddstr(win, printbuf) == ERR) ? ERR : len;
+    len = vsnprintf(local, sizeof(local), fmt, first);
+    va_end(first);
+    if (len < 0)
+        return ERR;
+
+    if ((size_t)len >= sizeof(local))
+    {
+        size_t size = (size_t)len + 1;
+        buf = malloc(size);
+        if (!buf)
+            return ERR;
+        if (vsnprintf(buf, size, fmt, args) != len)
+        {
+            free(buf);
+            return ERR;
+        }
+    }
+
+    result = waddstr(win, buf);
+    if (buf != local)
+        free(buf);
+    return result == ERR ? ERR : len;
 }
 
 int printw(const char *fmt, ...)

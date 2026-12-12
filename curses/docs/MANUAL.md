@@ -1263,8 +1263,8 @@ initscr
 
    initscr() should be the first curses routine called. It will
    initialize all curses data structures, and arrange that the first
-   call to refresh() will clear the screen. In case of error, initscr()
-   will write a message to standard error and end the program.
+   call to refresh() will clear the screen. If initialization fails, initscr()
+   releases its allocations, restores the console and returns NULL.
 
    endwin() should be called before exiting or escaping from curses mode
    temporarily. It will restore tty modes, move the cursor to the lower

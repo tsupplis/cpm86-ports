@@ -3,12 +3,19 @@
 
 int main(void)
 {
-    int key;
+    static const chtype grid[][3] = {
+        {ACS_ULCORNER, ACS_TTEE, ACS_URCORNER},
+        {ACS_LTEE, ACS_PLUS, ACS_RTEE},
+        {ACS_LLCORNER, ACS_BTEE, ACS_LRCORNER}
+    };
+    int key, row;
     if (!initscr())
         return 1;
     noecho();
     keypad(stdscr, (bool)TRUE);
     box(stdscr, (chtype)0, (chtype)0);
+    for (row = 0; row < 3; ++row)
+        mvaddchnstr(12 + row, 38, grid[row], 3);
     mvaddstr(3, 5, "PDCurses on CP/M-86");
     mvaddstr(5, 5, "Press Q to exit");
     mvaddstr(7, 5, "Try the arrows, Home, End, PgUp and PgDn");

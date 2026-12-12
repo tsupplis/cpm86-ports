@@ -28,8 +28,8 @@ initscr
 
    initscr() should be the first curses routine called. It will
    initialize all curses data structures, and arrange that the first
-   call to refresh() will clear the screen. In case of error, initscr()
-   will write a message to standard error and end the program.
+   call to refresh() will clear the screen. If initialization fails, initscr()
+   releases its allocations, restores the console and returns NULL.
 
    endwin() should be called before exiting or escaping from curses mode
    temporarily. It will restore tty modes, move the cursor to the lower
@@ -120,12 +120,16 @@ extern char linesrippedoff;
 
 WINDOW *initscr(void)
 {
-    int i;
+    WINDOW *ripped[5];
+    int i, nripped = 0;
 
     PDC_LOG(("initscr() - called\n"));
 
     if (SP && SP->alive)
         return NULL;
+
+    if (SP)
+        delscreen(SP);
 
     SP = calloc(1, sizeof(SCREEN));
     if (!SP)
@@ -133,8 +137,8 @@ WINDOW *initscr(void)
 
     if (PDC_scr_open() == ERR)
     {
-        fprintf(stderr, "initscr(): Unable to create SP\n");
-        exit(8);
+        delscreen(SP);
+        return NULL;
     }
 
     SP->autocr = TRUE;       /* cr -> lf by default */
@@ -164,30 +168,22 @@ WINDOW *initscr(void)
     COLS = SP->cols = PDC_get_columns();
 
     if (LINES < 2 || COLS < 2)
-    {
-        fprintf(stderr, "initscr(): LINES=%d COLS=%d: too small.\n",
-                LINES, COLS);
-        exit(4);
-    }
+        goto failed;
 
     curscr = newwin(LINES, COLS, 0, 0);
     if (!curscr)
-    {
-        fprintf(stderr, "initscr(): Unable to create curscr.\n");
-        exit(2);
-    }
+        goto failed;
 
     SP->lastscr = newwin(LINES, COLS, 0, 0);
     if (!SP->lastscr)
-    {
-        fprintf(stderr, "initscr(): Unable to create SP->lastscr.\n");
-        exit(2);
-    }
+        goto failed;
 
     wattrset(SP->lastscr, (chtype)(-1));
     werase(SP->lastscr);
 
     PDC_slk_initialize();
+    if (SP->slklines && !SP->slk_winptr)
+        goto failed;
     LINES -= SP->slklines;
 
     /* We have to sort out ripped off lines here, and reduce the height
@@ -195,24 +191,18 @@ WINDOW *initscr(void)
 
     for (i = 0; i < linesrippedoff; i++)
     {
-        if (linesripped[i].line < 0)
-            (*linesripped[i].init)(newwin(1, COLS, LINES - 1, 0), COLS);
-        else
-            (*linesripped[i].init)(newwin(1, COLS,
-                                   SP->linesrippedoffontop++, 0), COLS);
-
+        int row = linesripped[i].line < 0 ? LINES - 1 : SP->linesrippedoffontop++;
+        ripped[i] = newwin(1, COLS, row, 0);
+        if (!ripped[i])
+            goto failed;
+        nripped++;
         SP->linesrippedoff++;
         LINES--;
     }
 
-    linesrippedoff = 0;
-
     stdscr = newwin(LINES, COLS, SP->linesrippedoffontop, 0);
     if (!stdscr)
-    {
-        fprintf(stderr, "initscr(): Unable to create stdscr.\n");
-        exit(1);
-    }
+        goto failed;
 
     wclrtobot(stdscr);
 
@@ -230,7 +220,7 @@ WINDOW *initscr(void)
 
     SP->atrtab = calloc(PDC_COLOR_PAIRS, sizeof(PDC_PAIR));
     if (!SP->atrtab)
-        return NULL;
+        goto failed;
     PDC_init_atrtab();  /* set up default colors */
 
     MOUSE_X_POS = MOUSE_Y_POS = -1;
@@ -247,17 +237,30 @@ WINDOW *initscr(void)
 
     SP->c_buffer = malloc(_INBUFSIZ * sizeof(int));
     if (!SP->c_buffer)
-        return NULL;
+        goto failed;
     SP->c_pindex = 0;
     SP->c_gindex = 1;
 
     SP->c_ungch = malloc(NUNGETCH * sizeof(int));
     if (!SP->c_ungch)
-        return NULL;
+        goto failed;
     SP->c_ungind = 0;
     SP->c_ungmax = NUNGETCH;
 
+    /* Transfer each reserved line to its caller only after all allocations
+       have succeeded. Until this point the initializer owns every window. */
+    for (i = 0; i < nripped; i++)
+        (*linesripped[i].init)(ripped[i], COLS);
+    linesrippedoff = 0;
     return stdscr;
+
+failed:
+    while (nripped)
+        delwin(ripped[--nripped]);
+    PDC_scr_close();
+    delscreen(SP);
+    LINES = COLS = 0;
+    return NULL;
 }
 
 #ifdef XCURSES

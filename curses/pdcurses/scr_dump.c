@@ -94,67 +94,25 @@ int putwin(WINDOW *win, FILE *filep)
 
 WINDOW *getwin(FILE *filep)
 {
-    WINDOW *win;
+    WINDOW header, *win;
     char marker[4];
-    int i, nlines, ncols;
+    int i;
 
     PDC_LOG(("getwin() - called\n"));
 
-    win = malloc(sizeof(WINDOW));
-    if (!win)
-        return (WINDOW *)NULL;
-
-    /* check for the marker, and load the WINDOW struct */
-
     if (!filep || !fread(marker, 4, 1, filep) || strncmp(marker, "PDC", 3)
-        || marker[3] != DUMPVER || !fread(win, sizeof(WINDOW), 1, filep))
-    {
-        free(win);
-        return (WINDOW *)NULL;
-    }
+        || marker[3] != DUMPVER || !fread(&header, sizeof(header), 1, filep))
+        return NULL;
 
-    nlines = win->_maxy;
-    ncols = win->_maxx;
-
-    /* allocate the line pointer array */
-
-    win->_y = malloc(nlines * sizeof(chtype *));
-    if (!win->_y)
-    {
-        free(win);
-        return (WINDOW *)NULL;
-    }
-
-    /* allocate the minchng and maxchng arrays */
-
-    win->_firstch = malloc(nlines * sizeof(int));
-    if (!win->_firstch)
-    {
-        free(win->_y);
-        free(win);
-        return (WINDOW *)NULL;
-    }
-
-    win->_lastch = malloc(nlines * sizeof(int));
-    if (!win->_lastch)
-    {
-        free(win->_firstch);
-        free(win->_y);
-        free(win);
-        return (WINDOW *)NULL;
-    }
-
-    /* allocate the lines */
-
-    win = PDC_makelines(win);
+    win = PDC_copywin_state(&header);
     if (!win)
-        return (WINDOW *)NULL;
+        return NULL;
 
     /* read them */
 
-    for (i = 0; i < nlines; i++)
+    for (i = 0; i < win->_maxy; i++)
     {
-        if (!fread(win->_y[i], ncols * sizeof(chtype), 1, filep))
+        if (!fread(win->_y[i], win->_maxx * sizeof(chtype), 1, filep))
         {
             delwin(win);
             return (WINDOW *)NULL;

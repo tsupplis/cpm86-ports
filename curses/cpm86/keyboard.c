@@ -2,9 +2,10 @@
 #include <curspriv.h>
 #include <cpm.h>
 #include <regs.h>
+#include <x86.h>
 #include "cpm86/keymode.h"
 
-static int concurrent, pending;
+static int concurrent, pending, ticks_per_second;
 static union REGS regs;
 
 /* On Concurrent systems the console belongs to a task. ESC 6 bypasses
@@ -17,6 +18,14 @@ void cpm_key_mode(int program)
     pending = 0;
     if (concurrent)
     {
+        if (program)
+        {
+            /* S_SYSDAT returns the segment in ES. The scheduler frequency
+               is the byte at offset 51h of the Concurrent system data. */
+            regs.x.cx = 154;
+            sysint(0xe0, &regs, &regs);
+            ticks_per_second = peekb(0x51, regs.x.es) & 255;
+        }
         bdos(2, 27);
         bdos(2, program ? '6' : '7');
     }
@@ -95,9 +104,10 @@ void PDC_napms(int ms)
     unsigned start, elapsed, ticks;
     if (ms <= 0)
         return;
-    if (concurrent)
+    if (concurrent && ticks_per_second)
     {
-        bdos(141, (int)(((long)ms + 49) / 50));
+        ticks = ((long)ms * ticks_per_second + 999) / 1000;
+        bdos(141, ticks);
         return;
     }
     regs.x.ax = 0;

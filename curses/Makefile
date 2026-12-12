@@ -1,7 +1,7 @@
 CC = aztec43_acc
 LIB = aztec43_lib
 ORD = aztec43_ord
-CFLAGS = -target=cpm86 -Ospeed -squeeze -I. -DHAVE_VSNPRINTF
+CFLAGS = -target=cpm86 -Ospeed -squeeze -I.
 
 CORE = $(patsubst pdcurses/%.c,%.o,$(wildcard pdcurses/*.c))
 OBJS = $(CORE) console.o keyboard.o
@@ -36,7 +36,10 @@ ptest.cmd: panel.h
 $(DEMOS): %.cmd: demos/%.c pdcurses.lib
 	$(CC) $(CFLAGS) -o $@ $< pdcurses.lib pdcurses.lib
 
+apitest.cmd: tests/apitest.c pdcurses.lib
+	$(CC) $(CFLAGS) -o $@ $< pdcurses.lib pdcurses.lib
+
 clean:
-	$(RM) $(OBJS) pdc.bld pdc.ord newpdc.lib pdcurses.lib $(DEMOS)
+	$(RM) $(OBJS) pdc.bld pdc.ord newpdc.lib pdcurses.lib $(DEMOS) apitest.cmd
 
 .PHONY: all demos clean

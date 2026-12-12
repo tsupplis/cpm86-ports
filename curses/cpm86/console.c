@@ -3,24 +3,25 @@
 #include <cpm.h>
 #include "cpm86/keymode.h"
 
-/* Printable fallbacks for terminals without a line-drawing font. */
+/* VT100 ACS selectors index this IBM PC character map. Control-byte
+ * pictograms use printable substitutes so the XIOS will not execute them. */
 chtype acs_map[128] = {
     0, 1, 2, 3, 4, 5, 6, 7,
     8, 9, 10, 11, 12, 13, 14, 15,
     16, 17, 18, 19, 20, 21, 22, 23,
     24, 25, 26, 27, 28, 29, 30, 31,
     32, 33, 34, 35, 36, 37, 38, 39,
-    40, 41, 42, 43, 44, 45, 46, 47,
-    48, 49, 50, 51, 52, 53, 54, 55,
+    40, 41, 42, '>', '<', '^', 'v', 47,
+    0xdb, 49, 50, 51, 52, 53, 54, 55,
     56, 57, 58, 59, 60, 61, 62, 63,
     64, 65, 66, 67, 68, 69, 70, 71,
     72, 73, 74, 75, 76, 77, 78, 79,
     80, 81, 82, 83, 84, 85, 86, 87,
     88, 89, 90, 91, 92, 93, 94, 95,
-    '.', '#', 98, 99, 100, 101, ':', '<',
-    104, 105, '+', '+', '+', '+', '+', '-',
-    '-', '-', '-', '-', '+', '+', '+', '+',
-    '|', '>', '!', '#', 'L', 125, '*', 127
+    '*', 0xb1, 98, 99, 100, 101, 0xf8, 0xf1,
+    0xb0, '#', 0xd9, 0xbf, 0xda, 0xc0, 0xc5, '-',
+    '-', 0xc4, '-', '-', 0xc3, 0xb4, 0xc1, 0xc2,
+    0xb3, 0xf3, 0xf2, 0xe3, '!', 0x9c, 0xf9, 127
 };
 
 static int early, reversed;
@@ -54,7 +55,10 @@ void PDC_transform_line(int row, int col, int count, const chtype *cells)
         }
         if ((cell & A_ALTCHARSET) && ch < 128)
             ch = acs_map[ch];
-        bdos(6, ch >= 32 && ch <= 126 ? ch : '?');
+        if (ch < 32 || ch > 255)
+            ch = '?';
+        /* FD..FF select input operations in direct console I/O. */
+        bdos(ch >= 0xfd ? 2 : 6, (int)ch);
     }
 }
 

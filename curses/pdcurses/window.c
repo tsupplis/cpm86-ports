@@ -150,6 +150,7 @@ window
 **man-end****************************************************************/
 
 #include <stdlib.h>
+#include <string.h>
 
 WINDOW *PDC_makenew(int nlines, int ncols, int begy, int begx)
 {
@@ -157,6 +158,13 @@ WINDOW *PDC_makenew(int nlines, int ncols, int begy, int begx)
 
     PDC_LOG(("PDC_makenew() - called: lines %d cols %d begy %d begx %d\n",
              nlines, ncols, begy, begx));
+
+    /* Each allocation must fit one size_t in the small memory model. */
+    if (nlines <= 0 || ncols <= 0 ||
+        (size_t)nlines > (size_t)-1 / sizeof(chtype *) ||
+        (size_t)nlines > (size_t)-1 / sizeof(int) ||
+        (size_t)ncols > (size_t)-1 / sizeof(chtype))
+        return NULL;
 
     /* allocate the window structure itself */
 
@@ -270,12 +278,16 @@ WINDOW *newwin(int nlines, int ncols, int begy, int begx)
     PDC_LOG(("newwin() - called:lines=%d cols=%d begy=%d begx=%d\n",
              nlines, ncols, begy, begx));
 
+    if (!SP || begy < 0 || begx < 0 ||
+        begy >= SP->lines || begx >= SP->cols)
+        return NULL;
+
     if (!nlines)
         nlines = LINES - begy;
     if (!ncols)
         ncols  = COLS  - begx;
 
-    if (!SP || begy + nlines > SP->lines || begx + ncols > SP->cols)
+    if (nlines > SP->lines - begy || ncols > SP->cols - begx)
         return (WINDOW *)NULL;
 
     win = PDC_makenew(nlines, ncols, begy, begx);
@@ -316,8 +328,8 @@ int mvwin(WINDOW *win, int y, int x)
 {
     PDC_LOG(("mvwin() - called\n"));
 
-    if (!win || (y + win->_maxy > LINES || y < 0)
-             || (x + win->_maxx > COLS || x < 0))
+    if (!win || (y < 0 || y > LINES - win->_maxy)
+             || (x < 0 || x > COLS - win->_maxx))
         return ERR;
 
     win->_begy = y;
@@ -337,13 +349,13 @@ WINDOW *subwin(WINDOW *orig, int nlines, int ncols, int begy, int begx)
 
     /* make sure window fits inside the original one */
 
-    if (!orig || (begy < orig->_begy) || (begx < orig->_begx) ||
-        (begy + nlines) > (orig->_begy + orig->_maxy) ||
-        (begx + ncols) > (orig->_begx + orig->_maxx))
+    if (!orig || (begy < orig->_begy) || (begx < orig->_begx))
         return (WINDOW *)NULL;
 
     j = begy - orig->_begy;
     k = begx - orig->_begx;
+    if (nlines > orig->_maxy - j || ncols > orig->_maxx - k)
+        return NULL;
 
     if (!nlines)
         nlines = orig->_maxy - j;
@@ -379,6 +391,8 @@ WINDOW *subwin(WINDOW *orig, int nlines, int ncols, int begy, int begx)
 
 WINDOW *derwin(WINDOW *orig, int nlines, int ncols, int begy, int begx)
 {
+    if (!orig || begy < 0 || begx < 0 || begy >= orig->_maxy || begx >= orig->_maxx)
+        return NULL;
     return subwin(orig, nlines, ncols, begy + orig->_begy, begx + orig->_begx);
 }
 
@@ -392,8 +406,8 @@ int mvderwin(WINDOW *win, int pary, int parx)
 
     mypar = win->_parent;
 
-    if (pary < 0 || parx < 0 || (pary + win->_maxy) > mypar->_maxy ||
-                                (parx + win->_maxx) > mypar->_maxx)
+    if (pary < 0 || parx < 0 || pary > mypar->_maxy - win->_maxy ||
+        parx > mypar->_maxx - win->_maxx)
         return ERR;
 
     j = pary;
@@ -407,62 +421,57 @@ int mvderwin(WINDOW *win, int pary, int parx)
     return OK;
 }
 
+/* Duplicates and disk restores own their rows, even for a saved child.
+   Copy scalar state only. The source pointers may belong to a past run. */
+WINDOW *PDC_copywin_state(const WINDOW *src)
+{
+    WINDOW *dst;
+
+    if (!src || src->_maxy <= 0 || src->_maxx <= 0 ||
+        src->_cury < 0 || src->_cury >= src->_maxy ||
+        src->_curx < 0 || src->_curx >= src->_maxx ||
+        src->_tmarg < 0 || src->_bmarg < src->_tmarg ||
+        src->_bmarg >= src->_maxy)
+        return NULL;
+
+    if (is_pad(src))
+    {
+        dst = newpad(src->_maxy, src->_maxx);
+        if (dst)
+            dst->_pad = src->_pad;
+    }
+    else
+        dst = newwin(src->_maxy, src->_maxx, src->_begy, src->_begx);
+
+    if (dst)
+    {
+        dst->_cury = src->_cury;
+        dst->_curx = src->_curx;
+        dst->_attrs = src->_attrs;
+        dst->_bkgd = src->_bkgd;
+        dst->_clear = src->_clear;
+        dst->_leaveit = src->_leaveit;
+        dst->_scroll = src->_scroll;
+        dst->_nodelay = src->_nodelay;
+        dst->_immed = src->_immed;
+        dst->_sync = src->_sync;
+        dst->_use_keypad = src->_use_keypad;
+        dst->_delayms = src->_delayms;
+        dst->_tmarg = src->_tmarg;
+        dst->_bmarg = src->_bmarg;
+    }
+    return dst;
+}
+
 WINDOW *dupwin(WINDOW *win)
 {
-    WINDOW *new;
-    chtype *ptr, *ptr1;
-    int nlines, ncols, begy, begx, i;
+    WINDOW *copy = PDC_copywin_state(win);
+    int row;
 
-    if (!win)
-        return (WINDOW *)NULL;
-
-    nlines = win->_maxy;
-    ncols = win->_maxx;
-    begy = win->_begy;
-    begx = win->_begx;
-
-    new = PDC_makenew(nlines, ncols, begy, begx);
-    if (new)
-        new = PDC_makelines(new);
-
-    if (!new)
-        return (WINDOW *)NULL;
-
-    /* copy the contents of win into new */
-
-    for (i = 0; i < nlines; i++)
-    {
-        for (ptr = new->_y[i], ptr1 = win->_y[i];
-             ptr < new->_y[i] + ncols; ptr++, ptr1++)
-            *ptr = *ptr1;
-
-        new->_firstch[i] = 0;
-        new->_lastch[i] = ncols - 1;
-    }
-
-    new->_curx = win->_curx;
-    new->_cury = win->_cury;
-    new->_maxy = win->_maxy;
-    new->_maxx = win->_maxx;
-    new->_begy = win->_begy;
-    new->_begx = win->_begx;
-    new->_flags = win->_flags;
-    new->_attrs = win->_attrs;
-    new->_clear = win->_clear;
-    new->_leaveit = win->_leaveit;
-    new->_scroll = win->_scroll;
-    new->_nodelay = win->_nodelay;
-    new->_delayms = win->_delayms;
-    new->_use_keypad = win->_use_keypad;
-    new->_tmarg = win->_tmarg;
-    new->_bmarg = win->_bmarg;
-    new->_parx = win->_parx;
-    new->_pary = win->_pary;
-    new->_parent = win->_parent;
-    new->_bkgd = win->_bkgd;
-    new->_flags = win->_flags;
-
-    return new;
+    if (copy)
+        for (row = 0; row < win->_maxy; row++)
+            memcpy(copy->_y[row], win->_y[row], win->_maxx * sizeof(chtype));
+    return copy;
 }
 
 WINDOW *wgetparent(const WINDOW *win)
@@ -511,6 +520,9 @@ WINDOW *resize_window(WINDOW *win, int nlines, int ncols)
             new_begx = win->_begx;
         }
 
+        if (!is_pad(win) && (nlines > SP->lines - new_begy ||
+                             ncols > SP->cols - new_begx))
+            return NULL;
         new = PDC_makenew(nlines, ncols, new_begy, new_begx);
         if (!new)
             return (WINDOW *)NULL;
