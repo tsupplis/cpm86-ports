@@ -45,7 +45,7 @@ void PDC_transform_line(int row, int col, int count, const chtype *cells)
     {
         chtype cell = *cells++;
         int reverse = (cell & A_REVERSE) != 0;
-        int ch = cell & A_CHARTEXT;
+        unsigned ch = (unsigned)(cell & A_CHARTEXT);
 
         if (reverse != reversed)
         {

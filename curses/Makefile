@@ -8,7 +8,9 @@ OBJS = $(CORE) console.o keyboard.o
 
 all: pdcurses.lib demos
 
-demos: smoke.cmd firework.cmd
+DEMOS = smoke.cmd firework.cmd ptest.cmd
+
+demos: $(DEMOS)
 
 pdcurses.lib: $(OBJS)
 	# The Aztec linker reads an archive once, in member order.
@@ -28,13 +30,13 @@ keyboard.o console.o: cpm86/keymode.h
 %.o: cpm86/%.c curses.h curspriv.h Makefile
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-smoke.cmd: cpm86/smoke.c pdcurses.lib
-	$(CC) $(CFLAGS) -o $@ $^ pdcurses.lib
+ptest.cmd: panel.h
 
-firework.cmd: demos/firework.c pdcurses.lib
-	$(CC) $(CFLAGS) -o $@ $^ pdcurses.lib
+# A second archive scan resolves cycles between upstream curses modules.
+$(DEMOS): %.cmd: demos/%.c pdcurses.lib
+	$(CC) $(CFLAGS) -o $@ $< pdcurses.lib pdcurses.lib
 
 clean:
-	$(RM) $(OBJS) pdc.bld pdc.ord newpdc.lib pdcurses.lib smoke.cmd firework.cmd
+	$(RM) $(OBJS) pdc.bld pdc.ord newpdc.lib pdcurses.lib $(DEMOS)
 
 .PHONY: all demos clean
