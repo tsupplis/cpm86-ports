@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from test import fixture, verify
+from test import PAD_NAMES, verify, write_inputs
 
 PROJECT = Path(__file__).resolve().parent
 ROOT = PROJECT.parents[1]
@@ -24,19 +24,20 @@ def run(*cmd):
 def check(profile, boot, wd):
     shutil.copytree(ROOT / 'rom', wd / 'rom')
     shutil.copyfile(boot, wd / 'boot.img')
-    src = wd / 'input.dbf'
-    src.write_bytes(fixture())
+    write_inputs(wd)
+    inputs = [wd / name for name in ('input.dbf', *PAD_NAMES)]
     raw, disk = wd / 'logical.img', wd / 'data.img'
     fat = profile == 'cdos62'
     if fat:
         run('mformat', '-C', '-i', disk, '-f', '360', '::')
-        run('mcopy', '-i', disk, PROJECT / 'dbftest.cmd', src, '::')
+        run('mcopy', '-i', disk, PROJECT / 'dbftest.cmd', *inputs, '::')
     else:
         run(sys.executable, 'tools/pack_floppy_320.py', raw, '--format', 'cpm86-320',
             '--boot', 'ref/bootsect.bin', '--loader', 'ref/loader.bin')
-        run('cpmcp', '-f', 'cpm86-320', raw, PROJECT / 'dbftest.cmd', src, '0:')
+        run('cpmcp', '-f', 'cpm86-320', raw, PROJECT / 'dbftest.cmd', *inputs, '0:')
         run(sys.executable, 'tools/pack_floppy_order.py', 'twist', raw, disk)
-    src.unlink()
+    for src in inputs:
+        src.unlink()
     config = (ROOT / (profile + '.cfg')).read_text().split('disk {', 1)[0]
     (wd / 'test.cfg').write_text(config.replace('sdl:lowpass=5000', 'null') +
         'disk { drive=0 type="auto" file="boot.img" }\n'
@@ -55,7 +56,7 @@ def check(profile, boot, wd):
         guest.close()
     if not fat:
         run(sys.executable, 'tools/pack_floppy_order.py', 'untwist', disk, raw)
-    for name in ('input.dbf', 'new.dbf'):
+    for name in ('input.dbf', 'new.dbf', *PAD_NAMES):
         if fat:
             run('mcopy', '-i', disk, '::' + name, wd / name)
         else:

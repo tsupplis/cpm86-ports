@@ -41,7 +41,7 @@ Accepts version 03 tables, up to 128 fields, ten-byte field names and a
 4,000-byte record including the deletion marker. File positions use checked
 signed 32-bit arithmetic. Logical length comes from the DBF header so CP/M
 filesystem padding does not add records. Memo versions, unsupported field
-types and tables flagged as indexed return `DBF_TYPE`. Standalone index
+types and tables flagged as encrypted, mid-transaction or indexed return `DBF_TYPE`. Standalone index
 files are never maintained. Use one writer and exclusive access for updates.
 Writes are in place; a disk error should be reported to the caller. The
 library preserves the existing header date on update and leaves it unset on

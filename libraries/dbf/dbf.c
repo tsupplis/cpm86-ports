@@ -79,7 +79,10 @@ int i;
 const dbf_field_t *f;
 {
     int w = f->width, d = f->decimals;
-    if (!f->name[0] || f->name[10] || !w || w + db->width > MAX_RECORD)
+    int len = 0;
+    while (len < sizeof(f->name) && f->name[len])
+        ++len;
+    if (!len || len == sizeof(f->name) || !w || w + db->width > MAX_RECORD)
         return DBF_RANGE;
     switch (f->type) {
     case 'C':
@@ -116,6 +119,18 @@ long off;
     return lseek(db->fd, off, 0) == off;
 }
 
+/* During open, a short read is a truncated table. A failed read is an
+ * operating-system error, even if it happens while inspecting metadata. */
+static int read_exact(fd, buf, size)
+int fd, size;
+byte *buf;
+{
+    int n = read(fd, buf, size);
+    if (n < 0)
+        return DBF_IO;
+    return n == size ? DBF_OK : DBF_FORMAT;
+}
+
 int dbf_open(out, path, writable)
 dbf_t **out;
 const char *path;
@@ -124,15 +139,18 @@ int writable;
     byte h[32];
     dbf_field_t f;
     dbf_t *db;
-    int fd, n, len, width, i, rc = DBF_FORMAT;
+    int fd, n, len, width, i, rc;
     long count;
     *out = 0;
     fd = open(path, writable ? O_RDWR : O_RDONLY);
     if (fd < 0)
         return DBF_IO;
-    if (read(fd, h, 32) != 32)
+    rc = read_exact(fd, h, 32);
+    if (rc)
         goto bad_header;
-    if (h[0] != 3 || h[28]) {
+    rc = DBF_FORMAT;
+    /* Version 03 can also carry transaction, encryption or production-index flags. */
+    if (h[0] != 3 || h[14] == 1 || h[15] == 1 || h[28]) {
         rc = DBF_TYPE;
         goto bad_header;
     }
@@ -157,24 +175,33 @@ int writable;
     db->count = count;
     db->writable = writable;
     for (i = 0; i < n; ++i) {
-        if (read(fd, h, 32) != 32)
+        rc = read_exact(fd, h, 32);
+        if (rc)
             goto bad;
-        memcpy(f.name, h, 10);
-        f.name[10] = 0;
-        if (h[10])
-            goto bad;
+        memcpy(f.name, h, sizeof(f.name));
         f.type = h[11];
         f.width = h[16];
         f.decimals = h[17];
         rc = column(db, i, &f);
         if (rc)
             goto bad;
-        rc = DBF_FORMAT;
     }
-    if (db->width != width || read(fd, h, 1) != 1 || *h != 13)
+    rc = read_exact(fd, h, 1);
+    if (rc)
         goto bad;
-    if (count && (!position(db, len + count * width - 1) || read(fd, h, 1) != 1))
+    if (db->width != width || *h != 13) {
+        rc = DBF_FORMAT;
         goto bad;
+    }
+    if (count) {
+        if (!position(db, len + count * width - 1)) {
+            rc = DBF_IO;
+            goto bad;
+        }
+        rc = read_exact(fd, h, 1);
+        if (rc)
+            goto bad;
+    }
     db->row = (char *)malloc(width);
     if (!db->row) {
         rc = DBF_MEMORY;

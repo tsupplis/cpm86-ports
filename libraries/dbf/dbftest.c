@@ -15,6 +15,26 @@ static dbf_field_t fields[] = {{"NAME", 'C', 100, 0},
         }                                                                            \
     } while (0)
 
+/* The host supplies three one-record tables with physical CP/M padding. */
+static int padding_cases()
+{
+    static char name[] = "pad0.dbf";
+    char value[64];
+    dbf_t *db;
+    int i;
+    for (i = 0; i < 3; ++i) {
+        name[3] = '0' + i;
+        CHECK(dbf_open(&db, name, 1) == DBF_OK);
+        CHECK(dbf_count(db) == 1 && dbf_load(db, 1L) == DBF_RANGE);
+        CHECK(dbf_load(db, 0L) == DBF_OK && dbf_get(db, 0, value, sizeof(value)) == DBF_OK);
+        CHECK(memcmp(value, "A\032B", 3) == 0);
+        dbf_blank(db);
+        CHECK(dbf_put(db, 0, "NEXT") == DBF_OK && dbf_save(db, 1L) == DBF_OK);
+        CHECK(dbf_close(db) == DBF_OK);
+    }
+    return 0;
+}
+
 int main()
 {
     dbf_t *db, *other;
@@ -36,10 +56,13 @@ int main()
     CHECK(dbf_open(&db, "input.dbf", 0) == 0 && dbf_count(db) == 601);
     CHECK(dbf_load(db, 600L) == 0 && dbf_deleted(db) == 1);
     CHECK(dbf_save(db, 600L) == DBF_RDONLY && dbf_close(db) == 0);
+    /* Only the first NUL matters; callers need not clear unused name bytes. */
+    fields[0].name[10] = 'X';
     CHECK(dbf_create(&db, "new.dbf", fields, 4) == 0);
     CHECK(dbf_put(db, 0, "NEW") == 0 && dbf_put(db, 2, "20261212") == 0);
     CHECK(dbf_save(db, 0L) == 0 && dbf_close(db) == 0);
     CHECK(dbf_create(&other, "new.dbf", fields, 4) != 0);
+    CHECK(padding_cases() == 0);
     puts("DBF tests passed");
     return 0;
 }
