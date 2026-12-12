@@ -1,69 +1,29 @@
-PDCurses
-========
+# PDCurses 3.9 for CP/M-86
 
-Stable: [v3.9]  
-Current: [See git repository][git]
+An 80-column, 24-row monochrome curses library for IBM PC compatibles. The last physical screen row is reserved for systems with a status line. The narrow-character backend displays printable ASCII, maps line drawing to ASCII, and supports reverse video. It has no mouse, clipboard, color or runtime resizing.
 
-PDCurses is a public domain curses library for [DOS], [OS/2], [Windows]
-console, [X11] and [SDL], implementing most of the functions available in
-[X/Open] and System V R4 curses, and supporting a variety of compilers for
-these platforms. The X11 and SDL ports let you recompile existing
-text-mode curses programs to produce GUI applications.
+## Build and link
 
-PDCurses is distributed mainly as source code, but some pre-compiled
-libraries may be available.
+Run `make` here with the Aztec C 4.3 tools on PATH. The build uses speed optimization and squeezes each object. It produces `pdcurses.lib` and three CP/M commands. Programs include `curses.h`, and panel users also include `panel.h`.
 
-The latest version can be found at:
+```sh
+aztec43_acc -target=cpm86 -Ospeed -squeeze -I. -o hello.cmd hello.c pdcurses.lib pdcurses.lib
+```
 
-   <https://pdcurses.org/>
+The Aztec linker reads libraries in order. The second pass resolves circular references between core modules. Applications that call `scanw` also need `-mfloat=auto -lm` for the upstream numeric scanner.
 
-For changes, see the [History] file. The main documentation is now in the
-[docs] directory.
+## Demos
 
+| Command | What to try |
+| --- | --- |
+| `SMOKE` | Press the arrows, Home, End, PgUp and PgDn to see the decoded key. Q exits. |
+| `FIREWORK` | Watch the animated bursts. Any key exits after the current burst. |
+| `PTEST` | Press Space to step through overlapping, hiding and moving panels. Q exits. |
 
-Other links
------------
+From the ports repository root, `make test-curses-pce` runs the demos in disposable PCE guests. The distribution packages them with the library and public headers on `ports6.img`.
 
-* [Docs][docs]
-* [GitHub Page][git]
-* [SourceForge Page]
-* Old mailing list [archive]
-* [X/Open] curses
+## Console and keyboard
 
+Display updates use BDOS direct console output and VT52 positioning. Direct output preserves pending keystrokes while a screen is being painted. CP/M-86 and DOS Plus use IBM BIOS keyboard scan codes. Concurrent CP/M and Concurrent DOS use the process's logical console and temporarily disable function-key expansion. Call `keypad(stdscr, TRUE)` to receive curses navigation codes and `endwin()` to restore shell console mode.
 
-Legal Stuff
------------
-
-The core package and most ports are in the public domain, but a few files
-in the [demos] and [X11][xstatus] directories are subject to copyright
-under licenses described there.
-
-This software is provided AS IS with NO WARRANTY whatsoever.
-
-
-Maintainer
-----------
-
-[William McBrine]
-
-
-[v3.9]: https://github.com/wmcbrine/PDCurses/releases/tag/3.9
-[git]: https://github.com/wmcbrine/PDCurses
-
-[History]: docs/HISTORY.md
-[docs]: docs/README.md
-
-[SourceForge Page]: https://sourceforge.net/projects/pdcurses
-[archive]: https://www.mail-archive.com/pdcurses-l@lightlink.com/
-[X/Open]: https://pubs.opengroup.org/onlinepubs/007908799/cursesix.html
-
-[DOS]: dos/README.md
-[OS/2]: os2/README.md
-[SDL]: sdl2/README.md
-[Windows]: wincon/README.md
-[X11]: x11/README.md
-
-[demos]: demos/README.md#distribution-status
-[xstatus]: x11/README.md#distribution-status
-
-[William McBrine]: https://wmcbrine.com/
+The portable core lives in `pdcurses/`, with the IBM PC backend in `cpm86/`. The library and selected demos are public domain. Upstream notices remain in the sources. The software is provided as is, without warranty. [Upstream PDCurses](https://pdcurses.org) · [API manual](docs/MANUAL.md)
