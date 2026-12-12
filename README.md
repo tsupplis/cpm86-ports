@@ -43,6 +43,9 @@ Ancillary goals:
 <img src="images/foundry.png" alt="Foundry VGA gameplay" width="48%">
 <img src="images/sokoban.png" alt="Sokoban VGA gameplay" width="48%">
 <br><sub>foundry &nbsp;·&nbsp; sokoban</sub><br>
+<img src="images/ladder.png" alt="Ladder gameplay on Easy Street" width="48%">
+<img src="images/rogue_death.png" alt="Rogue death screen" width="48%">
+<br><sub>ladder (Easy Street) &nbsp;·&nbsp; rogue (death screen)</sub><br>
 <img src="images/xlisp.png" alt="xlisp" width="48%">
 <img src="images/seemem.png" alt="SEEMEM memory browser" width="48%">
 <br><sub>xlisp &nbsp;·&nbsp; seemem (memory browser)</sub>
@@ -56,7 +59,7 @@ Ancillary goals:
 | --- | --- | --- | --- |
 | [edix](prod/edix/README.md) | VT52 text editor with undo, search, replace, clipboard and kernel-aware file lengths | Salvatore Sanfilippo (antirez) Kilo | BSD 2-Clause |
 | [edlin](prod/edlin/README.md) | Edlin line editor port from PC DOS 1.1 | Microsoft sources | MIT |
-| [Sheet](prod/sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | New | MIT |
+| [sheet](prod/sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | New | MIT |
 
 ### Devel
 
