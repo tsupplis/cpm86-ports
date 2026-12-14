@@ -1,120 +1,130 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include <ctype.h>
 #include <string.h>
 #include "sheet.h"
 #include "sylk.h"
 #include "fsave.h"
+#include "overlay.h"
 
 /* Remember the last successful load or save. The baseline describes the
  * file on disk at that point, even after the in-memory cells are edited. */
-static char watched[16], save_error[60];
+static char watched[16];
 static file_stamp baseline;
 
-static void write_layout(FILE *f, const SheetLayout *layout)
+/* Only the extension selects an interchange format. Preserve the user's
+ * spelling and drive prefix when deriving the native worksheet name. */
+static int text_type(const char *name)
 {
-    int first, last;
-    fputs("ID;PSHEET2", f);
-    if (layout->frozen_rows || layout->frozen_cols)
-        fprintf(f, ";ZFREEZE %d %d", layout->frozen_rows, layout->frozen_cols);
-    fputs("\n", f);
-    for (first = 0; first < COLS; first = last + 1) {
-        for (last = first; last + 1 < COLS && layout->width[last + 1] == layout->width[first]; ++last)
-            ;
-        if (layout->width[first] != DEFAULT_WIDTH)
-            fprintf(f, "F;W%d %d %d\n", first + 1, last + 1, layout->width[first]);
-    }
+    const char *ext = strchr(name, '.');
+    if (!ext || strlen(ext) != 4 || toupper(ext[2]) != 'S' || toupper(ext[3]) != 'V')
+        return 0;
+    if (toupper(ext[1]) == 'C')
+        return ',';
+    return toupper(ext[1]) == 'T' ? '\t' : 0;
 }
 
-/* SYLK fixed and percent formats use their native decimal count. For a
- * VisiCalc date, retain the serial and mark the epoch in a Sheet extension.
- * A reader ignoring that field can still recover the original number. */
-static void write_style(FILE *f, int style)
+/* The command editor supplies a writable, space-separated argument.
+ * Only option names are folded. File names never contain spaces. */
+static char *options(char *arg)
 {
-    if (style == FMT_DATE)
-        fputs("FG0G;ZDATE1979\n", f);
-    else if (style == FMT_GENERAL)
-        fputs("FG0G\n", f);
-    else if (style >= FMT_PERCENT)
-        fprintf(f, "F%%%dG\n", style - FMT_PERCENT);
-    else
-        fprintf(f, "FF%dG\n", style - FMT_FIXED);
+    char *p = strchr(arg, ' '), *start;
+    if (!p)
+        return NULL;
+    *p++ = 0;
+    while (*p == ' ')
+        ++p;
+    start = p;
+    while (*p) {
+        *p = tolower(*p);
+        ++p;
+    }
+    return start;
 }
 
-static void write_formats(FILE *f, const NumberFormats *formats)
+static int delimiter_option(const char *option)
 {
-    int r, c;
-    for (c = 0; c < COLS; ++c) {
-        if (formats->column[c]) {
-            fprintf(f, "F;C%d;", c + 1);
-            write_style(f, formats->column[c]);
-        }
-    }
-    for (r = 0; r < ROWS; ++r)
-        for (c = 0; c < COLS; ++c) {
-            if (formats->cell[r][c]) {
-                fprintf(f, "F;Y%d;X%d;", r + 1, c + 1);
-                write_style(f, formats->cell[r][c]);
-            }
-        }
+    if (!strcmp(option, "comma"))
+        return ',';
+    if (!strcmp(option, "semicolon"))
+        return ';';
+    if (!strcmp(option, "tab"))
+        return '\t';
+    return 0;
 }
 
-static int write_cells(FILE *f)
+/* Exports are independent snapshots. Never publish a worksheet name,
+ * change its disk stamp or clear the application's dirty flag here. */
+const char *export_sheet(char *arg, const NumberFormats *formats,
+                         int top, int left, int bottom, int right)
 {
-    int row;
-    unsigned cursor;
-    char expr[512], decoded[TEXTLEN + 1], *p;
-    Cell c;
-    for (row = 0; row < ROWS; row++) {
-        cursor = 0;
-        while (cell_next(row, &cursor, &c)) {
-            fprintf(f, "C;Y%d;X%d;", row + 1, c.col + 1);
-            if (c.kind == FORMULA) {
-                /* Also try the return trip: an expanded SYLK expression
-                 * must still fit a Sheet cell when this file is reopened. */
-                if (!formula_syntax(c.text) ||
-                    !convert_expr(c.text, expr, sizeof(expr), SYLK_WRITE, row, c.col) ||
-                    !convert_expr(expr, decoded, sizeof(decoded), SYLK_READ, row, c.col)) {
-                    sprintf(save_error, "Cannot save formula in %c%d", 'A' + c.col, row + 1);
-                    return 0;
-                }
-                fprintf(f, "E%s", expr);
-            } else if (c.kind == NUMBER)
-                fprintf(f, "K%s", c.text);
-            else {
-                fputs("K\"", f);
-                for (p = c.text; *p; p++) {
-                    if (*p == ';' || *p == '"')
-                        fputc(*p, f);
-                    fputc(*p, f);
-                }
-                fputc('"', f);
-            }
-            fputs("\n", f);
-        }
+    char tmp[FS_NAME], *option = options(arg), *next;
+    const char *error;
+    ExportRequest request;
+    int delimiter = text_type(arg);
+    if (!delimiter || !fs_valid_name(arg))
+        return "Use /export FILE.CSV or FILE.TSV";
+    request.mode = CSV_VALUES;
+    request.delimiter = delimiter;
+    while (option && *option) {
+        next = options(option);
+        if (!strcmp(option, "formulas"))
+            request.mode = CSV_FORMULAS;
+        else if (!strcmp(option, "formatted"))
+            request.mode = CSV_FORMATTED;
+        else if (!strcmp(option, "values"))
+            request.mode = CSV_VALUES;
+        else if ((delimiter = delimiter_option(option)) != 0)
+            request.delimiter = delimiter;
+        else
+            return "Use values/formulas/formatted or comma/semicolon/tab";
+        option = next;
     }
-    fputs("E\n", f);
-    return !ferror(f);
+    request.formats = formats;
+    request.top = top;
+    request.left = left;
+    request.bottom = bottom;
+    request.right = right;
+    request.file = fs_create(tmp, sizeof(tmp), arg);
+    if (!request.file)
+        return "Cannot create export file";
+    error = run_overlay(WRITE_CSV, &request);
+    if (fclose(request.file) != 0 || error) {
+        remove(tmp);
+        return error ? error : "Cannot finish export";
+    }
+    if (fs_commit(tmp, arg, NULL, NULL) != 1)
+        return "Cannot install export";
+    return NULL;
 }
 
 const char *save_sheet(char *name, const SheetLayout *layout, const NumberFormats *formats)
 {
     char tmp[FS_NAME];
-    FILE *f = fs_create(tmp, sizeof(tmp), name);
+    FILE *f;
     int ok;
+    WriteRequest request;
+    const char *error;
     file_stamp written;
-    const file_stamp *expected = watched[0] && fs_same(name, watched) ? &baseline : NULL;
+    const file_stamp *expected = NULL;
+    if (text_type(name))
+        return "Use /save FILE.SLK or /export";
+    /* An import has no native version to replace. Until the first save
+     * succeeds, require a new destination even for an explicit Save As. */
+    if (baseline.size < 0 || (watched[0] && fs_same(name, watched)))
+        expected = &baseline;
+    f = fs_create(tmp, sizeof(tmp), name);
     if (!f)
         return "Cannot create temporary file";
-    save_error[0] = 0;
-    write_layout(f, layout);
-    write_formats(f, formats);
-    ok = write_cells(f);
-    if (fclose(f) != 0 || !ok) {
+    request.file = f;
+    request.layout = layout;
+    request.formats = formats;
+    error = run_overlay(WRITE_SYLK, &request);
+    if (fclose(f) != 0 || error) {
         remove(tmp);
-        return save_error[0] ? save_error : "Cannot write worksheet";
+        return error ? error : "Cannot write worksheet";
     }
     if (!fs_stamp(tmp, &written)) {
         remove(tmp);
@@ -132,224 +142,39 @@ const char *save_sheet(char *name, const SheetLayout *layout, const NumberFormat
     return NULL;
 }
 
-static int coordinate(char *s, int limit)
-{
-    int n = 0;
-    if (!isdigit(*s))
-        return -1;
-    while (isdigit(*s)) {
-        n = n * 10 + (*s++ - '0');
-        if (n > limit)
-            return -1;
-    }
-    return *s ? -1 : n - 1;
-}
-
-/* Compact doubled field separators before interpreting the field. */
-static char *field(char **next)
-{
-    char *start = *next, *src = start, *dst = start;
-    while (*src) {
-        if (*src == ';') {
-            src++;
-            if (*src != ';')
-                break;
-        }
-        *dst++ = *src++;
-    }
-    *dst = 0;
-    *next = src;
-    return start;
-}
-
-static int record(char *line, int *row, int *col, int mode)
-{
-    char *item, *val = NULL, *expr = NULL, *p;
-    int n = 0;
-    Cell c;
-    memset(&c, 0, sizeof(c));
-    while (*line) {
-        item = field(&line);
-        switch (*item) {
-        case 'X':
-            *col = coordinate(item + 1, COLS);
-            break;
-        case 'Y':
-            *row = coordinate(item + 1, ROWS);
-            break;
-        case 'K':
-            val = item + 1;
-            break;
-        case 'E':
-            expr = item + 1;
-            break;
-        default:
-            return 0;
-        }
-    }
-    if (*row < 0 || *col < 0)
-        return 0;
-    if (expr) {
-        c.kind = FORMULA;
-        if (!convert_expr(expr, c.text, sizeof(c.text), mode, *row, *col))
-            return 0;
-    } else if (val && *val == '"') {
-        c.kind = LABEL;
-        for (p = val + 1; *p; p++) {
-            if (*p == '"') {
-                if (!p[1])
-                    break;
-                if (*++p != '"')
-                    return 0;
-            }
-            if (n == TEXTLEN)
-                return 0;
-            c.text[n++] = *p;
-        }
-        if (*p != '"')
-            return 0;
-    } else if (val && strlen(val) <= TEXTLEN && number(val, &c.value)) {
-        c.kind = NUMBER;
-        strcpy(c.text, val);
-    } else
-        return !val;
-    return cell_put(*row, *col, &c);
-}
-
-/* Ignore optional geometry outside the supported range, including numbers
- * too large for the target int. It must never prevent recovery of cells. */
-static int layout_numbers(const char *s, int *values, int count)
-{
-    int i, n;
-    for (i = 0; i < count; ++i) {
-        if (i && *s != ' ')
-            return 0;
-        while (*s == ' ')
-            ++s;
-        if (!isdigit(*s))
-            return 0;
-        n = 0;
-        while (isdigit(*s)) {
-            if (n > 999)
-                return 0;
-            n = n * 10 + (*s++ - '0');
-        }
-        values[i] = n;
-    }
-    return !*s;
-}
-
-/* Only interpret the number formats the painter supports. Other formats
- * can still carry X/Y coordinates for the following cell record. */
-static int read_style(const char *s)
-{
-    if (strlen(s) != 3 || !strchr("CDGLRX-", s[2]) || s[1] < '0' || s[1] > '6')
-        return FMT_INHERIT;
-    if (*s == 'F')
-        return FMT_FIXED + s[1] - '0';
-    if (*s == '%')
-        return FMT_PERCENT + s[1] - '0';
-    return *s == 'G' ? FMT_GENERAL : FMT_INHERIT;
-}
-
-/* F and C share a current cell. Width ranges do not move it. Keep an
- * invalid coordinate invalid until replaced, so an implicit C cannot
- * accidentally write to the previous cell. */
-static void read_format(char *line, SheetLayout *layout, NumberFormats *formats, int *row, int *col)
-{
-    int v[3], i, style = FMT_INHERIT, date = 0, column = -1, cell = 0;
-    char *item;
-    while (*line) {
-        item = field(&line);
-        if (*item == 'X') {
-            *col = coordinate(item + 1, COLS);
-            cell = 1;
-        } else if (*item == 'Y') {
-            *row = coordinate(item + 1, ROWS);
-            cell = 1;
-        } else if (*item == 'C')
-            column = coordinate(item + 1, COLS);
-        else if (*item == 'F')
-            style = read_style(item + 1);
-        else if (!strcmp(item, "ZDATE1979"))
-            date = 1;
-        else if (*item == 'W' && layout_numbers(item + 1, v, 3) && v[0] >= 1 &&
-                 v[2] >= MIN_WIDTH && v[2] <= MAX_WIDTH) {
-            for (i = v[0]; i <= v[1] && i <= COLS; ++i)
-                layout->width[i - 1] = v[2];
-        }
-    }
-    if (date)
-        style = FMT_DATE;
-    if (style) {
-        if (column >= 0)
-            formats->column[column] = style;
-        else if (cell && *row >= 0 && *col >= 0)
-            formats->cell[*row][*col] = style;
-    }
-}
-
-static const char *read_sheet(char *name, SheetLayout *layout, NumberFormats *formats)
+static const char *read_sheet(char *name, SheetLayout *layout, NumberFormats *formats,
+                              int delimiter)
 {
     FILE *f = fopen(name, "r");
-    char line[600], *end;
-    int header = 0, done = 0, row = 0, col = 0, mode = SYLK_READ;
+    ReadRequest request;
+    const char *error;
     file_stamp loaded;
     /* Stage the small layout locally. Cells must stream directly into the
      * one EXTRA segment, so load_sheet backs them up before calling here. */
     SheetLayout pending;
-    int freeze[2];
     loaded.size = 0;
     loaded.crc = ~0UL;
     if (!f)
         return "Cannot open worksheet";
     /* fgets translates CP/M text line endings. Stamp the original stream
      * with the same block reader that checks the renamed file at commit. */
-    if (!fs_count_rest(&loaded, f) || fseek(f, 0L, SEEK_SET) != 0) {
+    if (!delimiter && (!fs_count_rest(&loaded, f) || fseek(f, 0L, SEEK_SET) != 0)) {
         fclose(f);
         return "Cannot verify worksheet";
     }
-    layout_defaults(&pending);
-    while (fgets(line, sizeof(line), f)) {
-        end = strpbrk(line, "\r\n\032");
-        if (end)
-            *end = 0;
-        else if (!feof(f))
-            break;
-        if (!header) {
-            char *fields = line + 3;
-            if (strncmp(line, "ID;", 3))
-                break;
-            /* Old Sheet saved every coordinate as RnCn, including references
-             * that moved on copy. Only its exact producer ID uses that rule. */
-            if (!strcmp(field(&fields), "PSHEET"))
-                mode = SYLK_READ_LEGACY;
-            while (*fields) {
-                char *item = field(&fields);
-                if (!strncmp(item, "ZFREEZE ", 8) && layout_numbers(item + 8, freeze, 2) &&
-                    freeze[0] < ROWS && freeze[1] < COLS) {
-                    pending.frozen_rows = freeze[0];
-                    pending.frozen_cols = freeze[1];
-                }
-            }
-            header = 1;
-        } else if (!strcmp(line, "E")) {
-            done = 1;
-            break;
-        } else if (!strncmp(line, "C;", 2)) {
-            if (!record(line + 2, &row, &col, mode))
-                break;
-        } else if (!strncmp(line, "F;", 2)) {
-            read_format(line + 2, &pending, formats, &row, &col);
-        } else if (strncmp(line, "B;", 2) && strncmp(line, "P;", 2))
-            break;
-    }
-    if (ferror(f))
-        done = 0;
+    request.file = f;
+    request.layout = &pending;
+    request.formats = formats;
+    request.delimiter = delimiter < 0 ? 0 : delimiter;
+    error = run_overlay(delimiter ? READ_CSV : READ_SYLK, &request);
     fclose(f);
-    if (!done) {
+    if (error) {
         cells_clear();
-        return "Invalid or unsupported SYLK worksheet";
+        return error;
+    }
+    if (delimiter) {
+        strcpy(strchr(name, '.') + 1, "SLK");
+        loaded.size = -1;
     }
     strcpy(watched, name);
     *layout = pending;
@@ -358,14 +183,15 @@ static const char *read_sheet(char *name, SheetLayout *layout, NumberFormats *fo
     return NULL;
 }
 
-static const char *load_cells(char *name, SheetLayout *layout, NumberFormats *formats)
+static const char *load_cells(char *name, SheetLayout *layout, NumberFormats *formats,
+                              int delimiter)
 {
     FILE *f;
     char tmp[FS_NAME];
     const char *error;
     int ok, fd;
     if (!cells_used())
-        return read_sheet(name, layout, formats);
+        return read_sheet(name, layout, formats, delimiter);
     f = fs_create(tmp, sizeof(tmp), name);
     if (!f)
         return "Cannot reserve rollback file";
@@ -379,7 +205,7 @@ static const char *load_cells(char *name, SheetLayout *layout, NumberFormats *fo
         return "Cannot back up worksheet";
     }
     cells_clear();
-    error = read_sheet(name, layout, formats);
+    error = read_sheet(name, layout, formats, delimiter);
     if (error) {
         fd = open(tmp, O_RDONLY);
         ok = fd >= 0 && cells_restore(fd);
@@ -399,13 +225,38 @@ static const char *load_cells(char *name, SheetLayout *layout, NumberFormats *fo
  * worksheet with styled blank cells. Stage them off the 16-bit stack. */
 const char *load_sheet(char *name, SheetLayout *layout, NumberFormats *formats)
 {
-    NumberFormats *pending = calloc(1, sizeof(NumberFormats));
+    char *option = options(name);
+    int delimiter = text_type(name);
+    NumberFormats *pending;
     const char *error;
+    if (strlen(name) >= sizeof(watched) || !fs_valid_name(name))
+        return "Use /load FILE.SLK, FILE.CSV or FILE.TSV";
+    if (option) {
+        if (!delimiter || !(delimiter = delimiter_option(option)))
+            return "Use comma, semicolon or tab with CSV or TSV";
+    } else if (delimiter == ',')
+        delimiter = -1; /* CSV auto-detection. Zero denotes native SYLK. */
+    pending = calloc(1, sizeof(NumberFormats));
     if (!pending)
         return "Cannot reserve worksheet formats";
-    error = load_cells(name, layout, pending);
+    error = load_cells(name, layout, pending, delimiter);
     if (!error)
         memcpy(formats, pending, sizeof(NumberFormats));
     free(pending);
     return error;
+}
+
+/* The Aztec linker resolves overlay library calls through the root.
+ * Consume one complete CP/M text record, rejecting overlong input. */
+int sheet_line(char *line, int capacity, FILE *file)
+{
+    char *end;
+    if (!fgets(line, capacity, file))
+        return 0;
+    end = strpbrk(line, "\r\n\032");
+    if (end)
+        *end = 0;
+    else if (!feof(file))
+        return 0;
+    return 1;
 }

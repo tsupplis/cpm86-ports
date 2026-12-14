@@ -8,7 +8,6 @@
 #include <string.h>
 #include "cmdseg.h"
 #include "sheet.h"
-#include "formula.h"
 
 enum { REC_COLUMN, REC_KIND, REC_LENGTH, REC_STATE, REC_HEADER_SIZE };
 
@@ -254,38 +253,9 @@ void cells_close_axis(int at, int columns)
     }
 }
 
-/* A structural insert only moves coordinates towards the edge. Check every
- * affected formula and the final packed size before changing any records. */
-const char *insert_axis(int at, int columns)
+void cells_open_axis(int at, int columns)
 {
-    int r, pass, delta;
-    unsigned cursor;
-    unsigned long bytes = cells_used();
-    Cell c;
-    char expr[TEXTLEN + 1];
-    for (pass = 0; pass < 2; pass++) {
-        for (r = 0; r < ROWS; r++) {
-            cursor = 0;
-            while (cell_next(r, &cursor, &c)) {
-                if ((columns && c.col == COLS - 1) || (!columns && r == ROWS - 1))
-                    return "Insert would discard an occupied cell";
-                if (c.kind == FORMULA) {
-                    if (!formula_insert(c.text, expr, at, columns))
-                        return "Insert would exceed a formula limit";
-                    delta = (int)strlen(expr) - (int)strlen(c.text);
-                    if (!pass)
-                        bytes += delta;
-                    else if (strcmp(expr, c.text)) {
-                        strcpy(c.text, expr);
-                        cell_put(r, c.col, &c);
-                        cursor += delta;
-                    }
-                }
-            }
-        }
-        if (bytes > CELL_BYTES)
-            return "Worksheet full";
-    }
+    int r;
     if (columns)
         shift_columns(at, 1);
     else {
@@ -294,5 +264,4 @@ const char *insert_axis(int at, int columns)
         for (r = ROWS; r > at; r--)
             start[r] = start[r - 1];
     }
-    return NULL;
 }

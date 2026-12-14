@@ -2,7 +2,7 @@
 CATEGORIES = prod devel comms system unix games libs
 VOLUMES = prod-1 devel-1 devel-2 comms-1 system-1 unix-1 games-1 games-2 libs-1 libs-2
 
-prod-1   = prod/edix prod/edlin prod/sheet
+prod-1   = prod/dbunk prod/edix prod/edlin prod/sheet
 devel-1  = $(addprefix devel/,figforth focal patcher sprolog tinasm tinybas xlisp yacc)
 devel-2  = $(addprefix devel/,ansi2kr cpu ratfor res86 vtl2)
 comms-1  = $(addprefix comms/,kermit modem9 uucp)
@@ -21,7 +21,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter $(addprefix %/,ladder dbf uzlib regexp expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
+TEST_SUBDIRS=$(filter $(addprefix %/,dbunk ladder dbf uzlib regexp expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
@@ -41,6 +41,7 @@ cmds.cpu = vcpm 80x86 z80 cpuid
 cmds.figforth = forth
 cmds.curses = smoke firework ptest
 
+data.dbunk = dbunklic.txt
 data.dbf = dbf.lib dbf.h dbflic.txt
 data.regexp = regexp.h regexp.lib LICENSE.md
 data.ndbm = ndbm.h ndbm.lib
@@ -56,7 +57,7 @@ data.rogue = init.ovr save.ovr load.ovr score.ovr
 data.focal = queens.foc sieve.foc
 data.sprolog = sprolog.ini examples/exampl1.spr
 data.figforth = examples/demo.blk
-data.sheet = budget.slk weekly.slk
+data.sheet = shsylk.ovr shedit.ovr shutil.ovr budget.slk weekly.slk
 data.curses = curses.h panel.h pdcurses.lib
 
 # An explicitly empty command list denotes a library-only project.

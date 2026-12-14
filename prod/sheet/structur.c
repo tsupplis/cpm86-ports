@@ -1,7 +1,7 @@
 /* Structural edits operate on original coordinates until every surviving
  * formula has been rewritten. Cell movement then changes locations only. */
 #include <string.h>
-#include "structur.h"
+#include "overlay.h"
 
 static int inside(const SheetEdit *e, int row, int col)
 {
@@ -96,7 +96,7 @@ static void move_cells(const SheetEdit *e, NumberFormats *formats)
     }
 }
 
-const char *structural_edit(const SheetEdit *e, NumberFormats *formats)
+const char *apply_edit(const SheetEdit *e, NumberFormats *formats)
 {
     long bytes;
     const char *error;
@@ -121,5 +121,41 @@ const char *structural_edit(const SheetEdit *e, NumberFormats *formats)
         cells_close_axis(at, e->dc != 0);
         format_delete(formats, at, e->dc != 0);
     }
+    return NULL;
+}
+
+/* A structural insert only moves coordinates towards the edge. Check every
+ * affected formula and the final packed size before changing any records. */
+const char *apply_insert(int at, int columns)
+{
+    int r, pass, delta;
+    unsigned cursor;
+    unsigned long bytes = cells_used();
+    Cell c;
+    char expr[TEXTLEN + 1];
+    for (pass = 0; pass < 2; pass++) {
+        for (r = 0; r < ROWS; r++) {
+            cursor = 0;
+            while (cell_next(r, &cursor, &c)) {
+                if ((columns && c.col == COLS - 1) || (!columns && r == ROWS - 1))
+                    return "Insert would discard an occupied cell";
+                if (c.kind == FORMULA) {
+                    if (!formula_insert(c.text, expr, at, columns))
+                        return "Insert would exceed a formula limit";
+                    delta = (int)strlen(expr) - (int)strlen(c.text);
+                    if (!pass)
+                        bytes += delta;
+                    else if (strcmp(expr, c.text)) {
+                        strcpy(c.text, expr);
+                        cell_put(r, c.col, &c);
+                        cursor += delta;
+                    }
+                }
+            }
+        }
+        if (bytes > CELL_BYTES)
+            return "Worksheet full";
+    }
+    cells_open_axis(at, columns);
     return NULL;
 }

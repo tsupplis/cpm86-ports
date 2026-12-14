@@ -1,18 +1,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sheet.h"
-#include "formula.h"
+#include "overlay.h"
 #include "clip.h"
 
 /* Store only occupied cells, with offsets relative to the selection's top
  * left. The saved width and height also describe the blank part of a range,
  * so pasting an empty source cell can clear a populated destination. */
-typedef struct Item {
-    struct Item *next;
-    int row;
-    Cell cell;
-} Item;
-
 static Item *items;
 static int height, width, origin_r, origin_c, moving;
 
@@ -44,15 +38,18 @@ const char *clip_take(int top, int left, int bottom, int right, int cut)
         while (cell_next(r, &cursor, &cell)) {
             if (cell.col < left || cell.col > right)
                 continue;
-            item = malloc(sizeof(Item));
+            item = malloc(sizeof(Item) + strlen(cell.text) + 1);
             if (!item) {
                 release(fresh);
                 return "Clipboard memory full";
             }
             item->next = fresh;
             item->row = r - top;
-            item->cell = cell;
-            item->cell.col -= left;
+            item->col = cell.col - left;
+            item->kind = cell.kind;
+            item->state = cell.state;
+            item->value = cell.value;
+            strcpy((char *)(item + 1), cell.text);
             fresh = item;
         }
     }
@@ -70,44 +67,19 @@ const char *clip_take(int top, int left, int bottom, int right, int cut)
     return NULL;
 }
 
-static int pasted_cell(Item *item, Cell *cell, int row, int col)
-{
-    *cell = item->cell;
-    return moving || cell->kind != FORMULA ||
-           formula_copy(item->cell.text, cell->text, row - origin_r, col - origin_c);
-}
-
+/* The list stays resident. Paste borrows it only for this call. */
 const char *clip_paste(int row, int col)
 {
-    Item *item;
-    Cell cell;
-    unsigned cursor;
-    unsigned long bytes = cells_used();
-    int r;
+    PasteRequest r;
     if (!height)
         return "Clipboard empty";
-    if (row + height > ROWS || col + width > COLS)
-        return "Range exceeds worksheet";
-    /* Budget the final rectangle before clearing it. A translated reference
-     * such as A9 -> A10 can increase the packed size of a copied formula. */
-    for (r = row; r < row + height; r++) {
-        cursor = 0;
-        while (cell_next(r, &cursor, &cell))
-            if (cell.col >= col && cell.col < col + width)
-                bytes -= cell_bytes(&cell);
-    }
-    for (item = items; item; item = item->next) {
-        if (!pasted_cell(item, &cell, row, col))
-            return "Formula exceeds paste limits";
-        bytes += cell_bytes(&cell);
-    }
-    if (bytes > CELL_BYTES)
-        return "Worksheet full";
-    /* Remove overwritten records first so intermediate sizes also fit. */
-    cells_clear_rect(row, col, height, width);
-    for (item = items; item; item = item->next) {
-        pasted_cell(item, &cell, row, col);
-        cell_put(row + item->row, col + cell.col, &cell);
-    }
-    return NULL;
+    r.items = items;
+    r.height = height;
+    r.width = width;
+    r.row = row;
+    r.col = col;
+    r.dr = row - origin_r;
+    r.dc = col - origin_c;
+    r.moving = moving;
+    return run_overlay(PASTE_RANGE, &r);
 }

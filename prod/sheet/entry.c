@@ -4,6 +4,7 @@
 #include "keys.h"
 #include "screen.h"
 #include "entry.h"
+#include "sheet.h"
 
 void footer(int y, const char *s)
 {
@@ -62,17 +63,18 @@ static const struct {
     const char *name, *label, *hint;
 } menu[] = {{CMD_GOTO, "goto", "Go to", "Select a cell by address"},
             {CMD_SAVE, "save", "Save", "Write a SYLK worksheet"},
-            {CMD_LOAD, "load", "Load", "Open a saved worksheet"},
+            {CMD_LOAD, "load", "Load", "Open SYLK, CSV or TSV"},
             {CMD_CLEAR, "clear", "Clear", "Erase the selected cell"},
             {CMD_QUIT, "quit", "Quit", "Leave the worksheet"},
             {CMD_ROW, "insrow", "Row+", "Insert a row above"},
             {CMD_COL, "inscol", "Col+", "Insert a column to the left"},
             {CMD_RANGE, "range", "Range", "Mark a block of cells"},
             {CMD_VIEW, "view", "View", "Sheet display"},
-            {CMD_FILLDOWN, "filldown", "FillDn", "Fill selection from its top row"},
-            {CMD_FILLRIGHT, "fillright", "FillRt", "Fill selection from its left column"},
-            {CMD_FORMAT, "format", "Format", "Format selected cells or columns"},
-            {CMD_PRINT, "print", "Print", "Write the selection to a PRN file"}};
+            {CMD_FILLDOWN, "filldown", "FillD", "Fill selection from its top row"},
+            {CMD_FILLRIGHT, "fillright", "FillR", "Fill selection from its left column"},
+            {CMD_FORMAT, "format", "Fmt", "Format selected cells or columns"},
+            {CMD_PRINT, "print", "Print", "Write a PRN report"},
+            {CMD_EXPORT, "export", "Export", "Write CSV or TSV"}};
 #define MENU_SIZE (sizeof(menu) / sizeof(menu[0]))
 
 /* Split the command name from its argument in the edit buffer. Only the
@@ -169,6 +171,8 @@ int command(char *arg, const char *filename, int dirty)
     c = menu[choice].id;
     if (c == CMD_VIEW)
         return view_menu(arg);
+    if (c == CMD_EXPORT)
+        return edit(arg, 45, "Export file (.CSV/.TSV): ") ? CMD_EXPORT : CMD_CANCEL;
     if (c == CMD_PRINT)
         return edit(arg, 14, "Report file (.PRN): ") ? CMD_PRINT : CMD_CANCEL;
     if (c == CMD_FORMAT)
@@ -177,7 +181,7 @@ int command(char *arg, const char *filename, int dirty)
         if (c == CMD_SAVE)
             strcpy(arg, filename);
         footer(22, "COMMAND   Enter accept   Esc cancel");
-        if (!edit(arg, c == CMD_GOTO ? 4 : 15,
+        if (!edit(arg, c == CMD_GOTO ? ADDRESS_LEN : 15,
                   c == CMD_GOTO   ? "Go to: "
                   : c == CMD_SAVE ? "Save as: "
                                   : "Load: "))

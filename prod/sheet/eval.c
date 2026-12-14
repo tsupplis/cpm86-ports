@@ -191,8 +191,10 @@ static double aggregate(Parser *p, int id)
     const char *start;
     Cell cell;
     unsigned cursor;
-    int r, c, r2, c2, count = 0;
-    int nonzero = 0;
+    int r, c, r2, c2;
+    /* A list may count the same range repeatedly. Its total can exceed
+     * 32767 even though each individual rectangle fits a 16-bit int. */
+    long count = 0, nonzero = 0;
     double sum = 0, lo = 0, hi = 0, v;
     do {
         spaces(p);

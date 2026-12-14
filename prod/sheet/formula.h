@@ -20,8 +20,15 @@ int formula_decimal(const char **at, double *value);
 /* Consume a colon or VisiCalc's three-dot range separator. */
 int formula_range(const char **at);
 
-/* Format an in-range A1 reference. Allow seven bytes including the NUL. */
+/* Write A..AZ and return the column name length. Allow three bytes
+ * including the NUL. The caller supplies an in-range column. */
+int formula_column(char *out, int col);
+
+/* Allow eight bytes including the NUL for a fixed address such as $AZ$255. */
 void formula_write_address(char *out, int row, int col, int fixed);
+/* Preserve a source row's minimum digit count. Rewriting may need TEXTLEN+2
+ * bytes when a padded address crosses Z/AA before the final length check. */
+void formula_write_padded(char *out, int row, int col, int fixed, int digits);
 
 /* Translate into a separate TEXTLEN+1 buffer. Discard its contents on
  * failure (a displaced reference or the resulting formula exceeded a limit).

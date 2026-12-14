@@ -1,4 +1,3 @@
-#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,8 +9,10 @@
 #include "clip.h"
 #include "sylk.h"
 #include "structur.h"
+#include "formula.h"
 #include "report.h"
 #include "fsave.h"
+#include "overlay.h"
 
 #include "view.h"
 
@@ -69,15 +70,16 @@ static void draw_cell(int r, int c, int width, int style)
 
 static int draw_heading(const Pane *p)
 {
-    int c, width, spare = p->span - ROW_HEADER;
-    char part[VIEW_COLS];
+    int c, width, len, spare = p->span - ROW_HEADER;
+    char part[VIEW_COLS], name[3];
     cputs(HEADER);
     cputs("    ");
     for (c = 0; c < p->count; ++c) {
         width = p->widths[c];
         spare -= width;
         memset(part, ' ', width);
-        part[width / 2] = 'A' + p->cols[c];
+        len = formula_column(name, p->cols[c]);
+        memcpy(part + (width - len + 1) / 2, name, len);
         part[width] = 0;
         cputs(part);
     }
@@ -165,17 +167,11 @@ static void grid(int full)
 
 static int cell_address(const char *s, int *rout, int *cout)
 {
-    int c = toupper(*s++) - 'A', r = 0;
-    if (c < 0 || c >= COLS || !isdigit(*s))
+    int r, c, fixed;
+    /* Commit both coordinates only after validating the whole command. */
+    if (!formula_address(&s, &r, &c, &fixed) || fixed || *s)
         return 0;
-    while (isdigit(*s)) {
-        r = r * 10 + (*s++ - '0');
-        if (r > ROWS)
-            return 0;
-    }
-    if (*s || r < 1)
-        return 0;
-    *rout = r - 1;
+    *rout = r;
     *cout = c;
     return 1;
 }
@@ -242,7 +238,7 @@ static const char *edit_structure(int id, const char *arg)
     int r = row, c = col;
     if (id == CMD_MOVE) {
         if (!cell_address(arg, &r, &c))
-            return "Use /move A1 through Z255";
+            return "Use /move A1 through AZ255";
         current_selection(&s);
         e.kind = EDIT_MOVE;
         e.top = s.top;
@@ -319,6 +315,12 @@ static const char *apply_command(int id, char *arg)
     case CMD_DELCOL:
     case CMD_MOVE:
         return edit_structure(id, arg);
+    case CMD_EXPORT: {
+        Selection s;
+        current_selection(&s);
+        error = export_sheet(arg, &formats, s.top, s.left, s.bottom, marking ? s.right : -1);
+        return error ? error : "Exported";
+    }
     case CMD_PRINT: {
         Selection s;
         current_selection(&s);
@@ -350,7 +352,7 @@ static const char *apply_command(int id, char *arg)
         break;
     case CMD_GOTO:
         if (!cell_address(arg, &row, &col))
-            return "Use /goto A1 through Z255";
+            return "Use /goto A1 through AZ255";
         break;
     case CMD_LEFT:
         if (col)
@@ -371,8 +373,6 @@ static const char *apply_command(int id, char *arg)
     case CMD_LOAD:
         if (dirty)
             return "Save first, or quit and discard changes";
-        if (strlen(arg) >= sizeof(filename) || !fs_valid_name(arg))
-            return "Use /load FILE.SLK";
         error = load_sheet(arg, &view.layout, &formats);
         if (error)
             return error;
@@ -380,10 +380,15 @@ static const char *apply_command(int id, char *arg)
         strcpy(filename, arg);
         row = col = 0;
         return "Loaded";
-    case CMD_SAVE:
+    case CMD_SAVE: {
+        const char *ext;
         if (!*arg)
             arg = filename;
         if (strlen(arg) >= sizeof(filename) || !fs_valid_name(arg))
+            return "Use /save FILE.SLK";
+        /* Protect the program and overlays, including drive/user aliases. */
+        ext = strchr(arg, '.');
+        if (ext && (fs_same(ext + 1, "CMD") || fs_same(ext + 1, "OVR")))
             return "Use /save FILE.SLK";
         error = save_sheet(arg, &view.layout, &formats);
         if (error)
@@ -392,6 +397,7 @@ static const char *apply_command(int id, char *arg)
             strcpy(filename, arg);
         dirty = 0;
         return "Saved";
+    }
     default:
         return "Unknown command. Press / to choose.";
     }
@@ -403,8 +409,11 @@ int main(int argc, char **argv)
     char line[128], *s;
     const char *message = "";
     int ch, redraw = 1, prompts = 1, editing, id;
-    char info[80], original[TEXTLEN + 2];
+    char info[80], original[TEXTLEN + 2], address[ADDRESS_LEN + 1], anchor[ADDRESS_LEN + 1];
     Cell cell;
+    /* Aztec shares DATA between the heap and stack. Its default 2 KiB
+     * margin can be exhausted by SYLK I/O after a large clipboard copy. */
+    rsvstk(8192);
     if (!cells_open()) {
         puts("SHEET requires its reserved EXTRA group");
         return 1;
@@ -415,6 +424,7 @@ int main(int argc, char **argv)
             puts("Use a CP/M 8.3 worksheet name");
             return 1;
         }
+        overlay_init(argv[1]);
         strcpy(filename, argv[1]);
         message = load_sheet(filename, &view.layout, &formats);
         if (message) {
@@ -430,13 +440,13 @@ int main(int argc, char **argv)
         grid(redraw);
         prompts = prompts || redraw;
         cell_get(row, col, &cell);
-        sprintf(info, "%c%d  %s%s", 'A' + col, row + 1, cell.kind == FORMULA ? "=" : "",
-                cell.text);
+        formula_write_address(address, row, col, 0);
+        sprintf(info, "%s  %s%s", address, cell.kind == FORMULA ? "=" : "", cell.text);
         status_line(21, info, prompts);
         status_line(22, message && *message ? message : ready_hint, prompts);
         if (marking) {
-            sprintf(info, "Range %c%d:%c%d   Ctrl-C copy   Ctrl-X cut   Esc cancel",
-                    'A' + anchor_c, anchor_r + 1, 'A' + col, row + 1);
+            formula_write_address(anchor, anchor_r, anchor_c, 0);
+            sprintf(info, "Range %s:%s   Ctrl-C copy   Ctrl-X cut   Esc cancel", anchor, address);
             status_line(23, info, prompts);
         } else
             status_line(23, "Ready", prompts);
@@ -492,7 +502,7 @@ int main(int argc, char **argv)
             /* Go to can set the opposite corner of a large selection.
              * Fill needs both corners and retains them on a failed check. */
             if (id != CMD_GOTO && id != CMD_MOVE && id != CMD_FORMAT && id != CMD_PRINT &&
-                id != CMD_FILLDOWN && id != CMD_FILLRIGHT)
+                id != CMD_EXPORT && id != CMD_FILLDOWN && id != CMD_FILLRIGHT)
                 marking = 0;
             if (id != CMD_CANCEL) {
                 message = apply_command(id, line);

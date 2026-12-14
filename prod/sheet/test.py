@@ -7,6 +7,7 @@ import os
 import pty
 import subprocess
 import select
+import shutil
 import time
 import termios
 import tty
@@ -38,6 +39,8 @@ READY = b"Ready\x1b[em]"
 
 
 def run(folder, commands, *args, after_load=None, until_saved=False, steps=()):
+    for overlay in ("shsylk.ovr", "shedit.ovr", "shutil.ovr"):
+        shutil.copyfile(cmd.with_name(overlay), folder / overlay)
     master, slave = pty.openpty()
     try:
         tty.setraw(slave)
@@ -73,13 +76,13 @@ def run(folder, commands, *args, after_load=None, until_saved=False, steps=()):
 
 
 def check_layout(folder):
-    frames = run(folder, "/goto A20\n/down\n/goto Z255\n/help\n/quit\n").split(
+    frames = run(folder, "/goto A20\n/down\n/goto AZ255\n/help\n/quit\n").split(
         GRID_ORIGIN
     )[1:]
     expected = [
         (1, 1, "A"),
         (2, 21, "A"),
-        (236, 255, "Z"),
+        (236, 255, "AZ"),
     ]
     header = b"\x1bb@\x1bcB"
     normal = b"\x1bbG\x1bc@"
@@ -97,31 +100,31 @@ def check_layout(folder):
             fields, body = body.split(b"\x1bY", 1)
             body = b"\x1bY" + body
             if first + offset == active:
-                index = 5 if col == "Z" else 0
+                index = 5 if col == "AZ" else 0
                 assert fields[11 * index :].startswith(selected + b" " * 11 + normal)
             assert fields.replace(selected, b"").replace(normal, b"") == b" " * 76
         assert body.startswith(b"\x1bY5 \x1bK" + f"{col}{active}  ".encode())
         assert b"\x1bY6 \x1bKArrows move" in body
         assert b"\x1bY7 \x1bKReady" in body
     formula = "=" + "1+" * 34 + "10"
-    out = run(folder, f"/goto Z255\n{formula}\n/quit!\n")
-    assert b"\x1bY5 \x1bKZ255  " + formula.encode() in out
+    out = run(folder, f"/goto AZ255\n{formula}\n/quit!\n")
+    assert b"\x1bY5 \x1bKAZ255  " + formula.encode() in out
     assert len("Edit: " + formula) < 80
 
 
 def check_views(root):
     # Freeze row 1 and column A, then jump to the opposite corner.
-    out = run(root, "/width 15\n/goto B2\n/freeze\n/goto Z255\n/quit!\n")
+    out = run(root, "/width 15\n/goto B2\n/freeze\n/goto AZ255\n/quit!\n")
     frame = out.rsplit(GRID_ORIGIN, 1)[1]
     header = frame.split(b"\x1bY", 1)[0].split(b"\x1bcB", 1)[1]
-    assert header.split() == [b"A", b"V", b"W", b"X", b"Y", b"Z"]
+    assert header.split() == [b"A", b"AV", b"AW", b"AX", b"AY", b"AZ"]
     assert header.index(b"A") == 11
     assert b"\x1bcB  1 " in frame and b"\x1bcB255 " in frame
 
     # An independent second pane stays at A1. Linked movement preserves
     # the pane offset. Both modes keep the active address on line 22.
     for mode, keys, address, pane_origin, cursor in [
-        ("h", "/goto Z255\n/pane\n", "A1", (42, 32), (43, 36)),
+        ("h", "/goto AZ255\n/pane\n", "A1", (42, 32), (43, 36)),
         ("v", "/sync on\n/goto F6\n/pane\n", "F6", (32, 72), (38, 98)),
     ]:
         out = run(root, f"/split {mode}\n{keys}/quit\n")
@@ -194,26 +197,26 @@ def check_saved_view(root):
     out = run(root, "/width 15\n/goto B2\n/freeze\n/load OLD.SLK\n/save VIEW.SLK\n/quit\n")
     assert b"Save first, or quit and discard changes" in out
     (root / "old.slk").write_bytes(cmd.with_name("budget.slk").read_bytes())
-    (root / "broken.slk").write_bytes(b"ID;PSHEET\r\nF;W1 26 75\r\nBAD\r\n")
+    (root / "broken.slk").write_bytes(b"ID;PSHEET\r\nF;W1 52 75\r\nBAD\r\n")
 
-    # Read the rendered grid at Z255. Only a restored freeze leaves A and
+    # Read the rendered grid at AZ255. Only a restored freeze leaves A and
     # row 1 in view. Its header position also measures the restored width.
     for path, commands in [
         ("VIEW.SLK", ""),
         ("OLD.SLK", "/load VIEW.SLK\n"),
         ("VIEW.SLK", "/load BROKEN.SLK\n"),
     ]:
-        out = run(root, commands + "/goto Z255\n/quit\n", path)
+        out = run(root, commands + "/goto AZ255\n/quit\n", path)
         if "BROKEN" in commands:
             assert b"Invalid or unsupported" in out
         frame = out.rsplit(GRID_ORIGIN, 1)[1]
         heading = frame.split(b"\x1bcB", 1)[1].split(b"\x1bY", 1)[0]
-        assert heading.index(b"A") == 11 and heading.split()[-1] == b"Z"
+        assert heading.index(b"A") == 11 and heading.split()[-1] == b"AZ"
         assert b"\x1bcB  1 " in frame and b"\x1bcB255 " in frame
 
-    out = run(root, "/load OLD.SLK\n/goto Z255\n/quit\n", "VIEW.SLK")
+    out = run(root, "/load OLD.SLK\n/goto AZ255\n/quit\n", "VIEW.SLK")
     frame = out.rsplit(GRID_ORIGIN, 1)[1]
-    assert b"\x1bcB236 " in frame and b"     U          V" in frame
+    assert b"\x1bcB236 " in frame and b"     AU         AV" in frame
 
 
 def check_load_origin(root):
@@ -222,7 +225,7 @@ def check_load_origin(root):
         b"ID;PSHEET;ZFREEZE 1 1\r\nC;Y1;X2;K\"Amount\"\r\nE\r\n"
     )
     cold = run(root, "/quit\n", "VIEW.SLK")
-    loaded = run(root, "/goto Z255\n/load VIEW.SLK\n/quit\n")
+    loaded = run(root, "/goto AZ255\n/load VIEW.SLK\n/quit\n")
 
     def grid(output):
         return output.rsplit(GRID_ORIGIN, 1)[1].split(b"\x1bY5 ", 1)[0]
@@ -231,7 +234,7 @@ def check_load_origin(root):
     assert grid(loaded) == grid(cold)
 
     # In a split session both panes belong to the newly opened worksheet.
-    out = run(root, "/split v\n/goto Z255\n/pane\n/goto Y254\n/sync on\n"
+    out = run(root, "/split v\n/goto AZ255\n/pane\n/goto AY254\n/sync on\n"
                     "/load VIEW.SLK\n/pane\n/quit\n")
     frame = out.rsplit(GRID_ORIGIN, 1)[1]
     assert frame.count(b"Amount") == 2 and b"\x1bY5 \x1bKA1  " in frame
@@ -252,9 +255,91 @@ def check_format_coordinates(root):
     records = (root / "copy.slk").read_bytes().splitlines()
     assert b"C;Y3;X2;ERC[1]+1" in records
     # An out-of-bounds inherited address must trigger rollback.
-    (root / "badpos.slk").write_bytes(b"ID;PTEST\r\nF;X27;Y1;P0\r\nC;K99\r\nE\r\n")
+    (root / "badpos.slk").write_bytes(b"ID;PTEST\r\nF;X53;Y1;P0\r\nC;K99\r\nE\r\n")
     out = run(root, "/load BADPOS.SLK\n/quit\n", "COPY.SLK")
     assert b"Invalid or unsupported" in out and final_cell(out, 2, 1) == b"20.00000"
+
+
+def check_wide_references(root):
+    # The menu accepts all five characters. Invalid destinations leave the
+    # cursor on AZ255, so the subsequent edit must land there too.
+    out = run(root, "/\naz255\n/goto BA1\n/goto AA256\n/goto A1x\n/right\n"
+              "11\n/goto Z1\n5\n/goto AA1\n7\n/goto Z2\n=$Z1+Z$1\n"
+              "\x02/goto AA2\n/fillright\n/goto A1\n=SUM(Z2:AA2)+$AZ$255\n"
+              "/save WIDE.SLK\n/quit!\n")
+    assert out.count(b"Use /goto A1 through AZ255") == 3
+    assert b"Range Z2:AA2" in out and b"AA2  =$Z1+AA$1" in out
+    records = (root / "wide.slk").read_bytes().splitlines()
+    assert b"C;Y255;X52;K11" in records and b"C;Y2;X27;ER[-1]C26+R1C" in records
+    out = run(root, "/goto AA2\n/goto Z2\n\x02/goto AA2\n/print EDGE.PRN\n/quit\n", "WIDE.SLK")
+    assert b"AA2  =$Z1+AA$1" in out
+    assert report_pages(root / "edge.prn") == [[b"   10.00000   12.00000"]]
+    assert float(final_cell(run(root, "/quit\n", "WIDE.SLK"), 1, 0)) == 33
+
+    # Changing the number of column letters must preserve padded row digits.
+    out = run(root, "=Z009\n\x03/right\n\x16\x03/left\n\x16/goto AZ255\n=1+\n"
+              "/save BAD.SLK\n/quit!\n")
+    assert b"B1  =AA009" in out and b"A1  =Z009" in out
+    assert b"Cannot save formula in AZ255" in out
+
+
+def check_wide_edits(root):
+    # Insert, delete and move across the boundary with an external dependent.
+    out = run(root, "/goto Z1\n3\n/format fixed 2\n/goto AA1\n4\n"
+              "/goto A1\n=$Z$1+AA1\n/goto Z1\n/inscol\n/goto A1\n"
+              "/goto Z1\n/delcol\n/goto A1\n/goto Z1\n\x02/goto AA1\n"
+              "/move AA1\n/goto A1\n/save MOVED.SLK\n/quit\n")
+    # Check the formula after each edit, independent of status-line redraws.
+    formulas = re.findall(rb"\x1bY5 \x1bKA1  =([^\x1b]+)", out)
+    assert formulas[:4] == [b"$Z$1+AA1", b"$AA$1+AB1", b"$Z$1+AA1", b"$AA$1+AB1"]
+    records = (root / "moved.slk").read_bytes().splitlines()
+    assert b"F;Y1;X27;FF2G" in records and b"C;Y1;X28;K4" in records
+    assert float(final_cell(run(root, "/quit\n", "MOVED.SLK"), 1, 0)) == 7
+
+    # One extra column letter would overflow the cell, even with row padding.
+    expr = "Z" + "0" * 68 + "1"
+    out = run(root, f"={expr}\n/save PRE.SLK\n/inscol\n/save POST.SLK\n/quit!\n")
+    assert b"Insert would exceed a formula limit" in out
+    assert (root / "pre.slk").read_bytes() == (root / "post.slk").read_bytes()
+
+
+def check_large_count(root):
+    # This 70-character formula counts 4,160 entries eight times. A signed
+    # 16-bit accumulator wraps to -32,256 on the last range.
+    records = [f"C;Y{r};X{c};K1" for r in range(1, 81) for c in range(1, 53)]
+    data = "\r\n".join(["ID;PSHEET2", *records, "E", ""])
+    (root / "many.slk").write_bytes(data.encode())
+    expr = "COUNT(" + ",".join(["A1:AZ80"] * 8) + ")"
+    run(root, f"/goto A81\n={expr}\n/format fixed 0\n/print TOTAL.PRN\n/quit!\n", "MANY.SLK")
+    assert report_pages(root / "total.prn") == [[b"      33280"]]
+
+
+def check_wide_load(root):
+    # Keep ten populated rows on the clipboard through both a successful
+    # load and a rollback. The active sheet and staged formats coexist here.
+    records = [f"C;Y{r};X{c};K{100*r+c}" for r in range(1, 11) for c in range(1, 53)]
+    (root / "source.slk").write_bytes(("ID;PSHEET2\r\n" + "\r\n".join(records) + "\r\nE\r\n").encode())
+    (root / "target.slk").write_bytes(b"ID;PSHEET2\r\nF;C52;FF2G\r\nC;Y255;X52;K9\r\nE\r\n")
+    (root / "bad.slk").write_bytes(b"ID;PSHEET2\r\nF;C52;FF4G\r\nC;Y255;X53;K8\r\nE\r\n")
+    out = run(root, "\x02/goto AZ10\n\x03/load TARGET.SLK\n/load BAD.SLK\n"
+              "\x16/save RESULT.SLK\n/quit!\n", "SOURCE.SLK")
+    assert b"Loaded" in out and b"Invalid or unsupported" in out and b"Pasted" in out
+    expected = ["ID;PSHEET2", "F;C52;FF2G", *records, "C;Y255;X52;K9", "E"]
+    assert (root / "result.slk").read_bytes().split(b"\x1a", 1)[0].decode().splitlines() == expected
+
+
+    # Long labels exhaust the clipboard. A failed cut must preserve the
+    # source and previous copy, and leave enough stack to load and save.
+    label = "x" * 70
+    labels = [f'C;Y{r};X{c};K"{label}"' for r in range(1, 11) for c in range(1, 53)]
+    original = ("ID;PSHEET2\r\n" + "\r\n".join(labels) + "\r\nE\r\n").encode()
+    (root / "long.slk").write_bytes(original)
+    out = run(root, "\x03\x02/goto AZ10\n\x18/save INTACT.SLK\n/load TARGET.SLK\n"
+              "\x16/save AGAIN.SLK\n/quit!\n", "LONG.SLK")
+    assert b"Clipboard memory full" in out and b"Loaded" in out and b"Pasted" in out
+    assert (root / "intact.slk").read_bytes().split(b"\x1a", 1)[0] == original
+    saved = (root / "again.slk").read_bytes().splitlines()
+    assert labels[0].encode() in saved and b"C;Y255;X52;K9" in saved
 
 
 def check_reference_modes(root):
@@ -311,7 +396,7 @@ def check_fill(root):
 
     # Translation fails only at the last destination. Saving the sheet again
     # must reproduce its original bytes, including already-visited cells.
-    out = run(root, "1\n/goto A2\n=Y1\n/goto B1\n7\n/save BEFORE.SLK\n"
+    out = run(root, "1\n/goto A2\n=AY1\n/goto B1\n7\n/save BEFORE.SLK\n"
               "/goto A1\n\x02/goto C2\n/fillright\n/save AFTER.SLK\n/quit\n")
     assert b"Formula exceeds fill limits" in out
     assert (root / "after.slk").read_bytes() == (root / "before.slk").read_bytes()
@@ -398,7 +483,7 @@ def check_structural_move(root):
 
     # Partial intersection, out-of-bounds destination, and expansion past
     # TEXTLEN must each fail before overwriting values or formats.
-    out = run(root, "/goto A1\n/move D2\n\x02/goto B2\n/move Z255\n"
+    out = run(root, "/goto A1\n/move D2\n\x02/goto B2\n/move AZ255\n"
               "/save SAME.SLK\n/quit\n", "BACK.SLK")
     assert b"Move crosses a referenced range" in out and b"Move exceeds worksheet" in out
     assert (root / "same.slk").read_bytes() == (root / "back.slk").read_bytes()
@@ -503,12 +588,126 @@ def check_mixed_range_limits(root):
         assert final_cell(frame, 2, 2) == b"#ERROR" and float(final_cell(frame, 4, 2)) == 10
 
 
+def check_csv_open(root):
+    # No Ctrl-Z or final newline. The final CP/M record has zero padding.
+    original = (b'\xef\xbb\xbf"Description, size";ID;Price;Note\r\n'
+                b'"Nut, ""large""";001;2.5;"42"\n'
+                b'Bolt;;-1.2e3;=A1')
+    source = root / "sales.csv"
+    source.write_bytes(original)
+    out = run(root, "/save SALES.CSV\n/save\n/quit!\n", "SALES.CSV")
+    assert b"Use /save FILE.SLK" in out and source.read_bytes() == original
+    native = (root / "sales.slk").read_bytes()
+    assert native.startswith(b"ID;PSHEET2")
+    for record in (b'C;Y1;X1;K"Description, size"', b'C;Y2;X1;K"Nut, ""large"""',
+                   b'C;Y2;X2;K"001"', b'C;Y2;X3;K2.5', b'C;Y2;X4;K"42"',
+                   b'C;Y3;X3;K-1.2e3', b'C;Y3;X4;K"=A1"'):
+        assert record in native, native
+    assert b"C;Y3;X2;" not in native
+
+    # A partial byte-order mark belongs to the first field in an 8-bit file.
+    (root / "local.csv").write_bytes(b"\xef\xbbX,2\r\n")
+    out = run(root, "/load LOCAL.CSV\n/export LOCAL.TSV\n/quit!\n")
+    assert b"Loaded" in out
+    assert (root / "local.tsv").read_bytes().rstrip(b"\x1a") == b'"\xef\xbbX"\t2\r\n'
+
+    # An existing native file must survive both default and explicit Save.
+    out = run(root, "/load sales.csv\n99\n/save\n/save SALES.SLK\n"
+              "/save COPY.SLK\n88\n/save\n/quit!\n")
+    assert out.count(b"save under another name") == 2, out[-500:]
+    assert (root / "sales.slk").read_bytes() == native and source.read_bytes() == original
+    assert b"C;Y1;X1;K88" in (root / "copy.slk").read_bytes()
+
+    (root / "tabs.tsv").write_bytes(b'First, last\t"X\tY"\r\nA;B\t3\x1agarbage')
+    out = run(root, "/load TABS.TSV\n/save\n/export COPY.TSV\n/quit!\n")
+    assert (root / "copy.tsv").read_bytes().rstrip(b"\x1a") == (
+        b'"First, last"\t"X\tY"\r\n"A;B"\t3\r\n')
+    assert (root / "tabs.slk").read_bytes().startswith(b"ID;PSHEET2")
+    (root / "mix.csv").write_bytes(b"First, last;Price\n")
+    run(root, "/load MIX.CSV SEMICOLON\n/export MIX.TSV\n/quit\n")
+    assert (root / "mix.tsv").read_bytes().rstrip(b"\x1a") == b'"First, last"\t"Price"\r\n'
+
+
+def check_csv_export(root):
+    # Export must preserve the dirty flag, active file and reversed selection.
+    out = run(root, "10\n/save WORK.SLK\n/goto B2\n=A1+2\n/format fixed 2\n"
+              "/goto C2\n'Q,\"x\"\n/export ALL.CSV\n\x02/goto B2\n"
+              "/export PART.TSV formulas\n/export VIEW.CSV formatted semicolon\n"
+              "/export WORK.SLK\n/quit\n/save\n/quit!\n")
+    assert b"Save first or use /quit!" in out and b"Use /export FILE.CSV" in out
+    rows = (root / "all.csv").read_bytes().rstrip(b"\x1a").splitlines()
+    assert rows[0] == b"10,," and rows[1].endswith(b',"Q,""x"""')
+    assert float(rows[1].split(b",")[1]) == 12
+    assert (root / "part.tsv").read_bytes().rstrip(b"\x1a") == b'"=A1+2"\t"Q,""x"""\r\n'
+    assert (root / "view.csv").read_bytes().rstrip(b"\x1a") == b'12.00;"Q,""x"""\r\n'
+    assert b"C;Y2;X2;ER[-1]C[-1]+2" in (root / "work.slk").read_bytes()
+    assert not list(root.glob("*.tmp"))
+
+
+def check_csv_limits(root):
+    # A full-width row of escaped quotes exceeds 7 KiB on disk.
+    row = b",".join([b'"' * 142] * 52) + b"\r\n"
+    (root / "wide.csv").write_bytes(b"\n" * 254 + row)
+    run(root, "/export WIDE.TSV\n/quit\n", "WIDE.CSV")
+    result = (root / "wide.tsv").read_bytes().rstrip(b"\x1a")
+    assert result == (b"\t" * 51 + b"\r\n") * 254 + row.replace(b",", b"\t")
+
+    # Fail after some data has already been inserted. The saved worksheet
+    # must still contain the prior formula, cached result and custom style.
+    prior = b"ID;PSHEET2\r\nF;Y1;X1;FF2G\r\nC;Y1;X1;E1+2\r\nE\r\n"
+    (root / "prior.slk").write_bytes(prior)
+    cases = [(b'"open', b"Invalid CSV field"), (b'"end"x', b"Invalid CSV field"),
+             (b'a"b', b"Invalid CSV field"), (b"a\x00b", b"Invalid CSV field"),
+             (b'"a\nb"', b"Invalid CSV field"), (b"x" * 71, b"CSV field too long"),
+             (b"," * 52, b"Too many columns"), (b"\n" * 255, b"Too many rows"),
+             (row * 18, b"Worksheet full")]
+    for data, error in cases:
+        (root / "bad.csv").write_bytes(b"4,5\n" + data)
+        out = run(root, "/load BAD.CSV\n/save\n/quit!\n", "PRIOR.SLK")
+        assert error in out and final_cell(out, 1, 0) == b"3.00", (error, out[-400:])
+        assert (root / "prior.slk").read_bytes().rstrip(b"\x1a") == prior
+        assert not (root / "bad.slk").exists() and not list(root.glob("*.tmp"))
+
+
+def check_overlays(root):
+    # Paste, format and save use all three overlays. The original clipboard
+    # and the saved file's version must still belong to the resident program.
+    out = run(root, "19\n\x03/right\n\x16/format fixed 2\n/save SWAP.SLK\n"
+              "/right\n\x16/save\n/quit\n")
+    saved = (root / "swap.slk").read_bytes()
+    assert out.count(b"Saved") == 2 and b"C;Y1;X3;K19" in saved
+    assert b"F;Y1;X2;FF2G" in saved
+
+    # A missing overlay must leave the session usable, including unsaved edits.
+    out = run(root, "19\n/save SHSYLK.OVR\n/print TEST.PRN\n/save OK.SLK\n/quit\n",
+              after_load=lambda: (root / "shutil.ovr").unlink())
+    assert b"Use /save FILE.SLK" in out and b"Cannot open shutil.ovr" in out
+    assert b"C;Y1;X1;K19" in (root / "ok.slk").read_bytes()
+
+    # The Aztec loader terminates the program on a damaged overlay. Leave
+    # a real header in the truncated case to exercise the payload check.
+    header = cmd.with_name("shutil.ovr").read_bytes()[:128]
+    for damaged in (b"", b"bad header" * 20, header):
+        out = run(root, "27\n/print LOST.PRN\n/save SAFE.SLK\n/quit!\n",
+                  after_load=lambda: (root / "shutil.ovr").write_bytes(damaged))
+        assert b"Cannot open shutil.ovr" in out and b"Saved" in out, out[-160:]
+        assert b"C;Y1;X1;K27" in (root / "safe.slk").read_bytes()
+        assert not (root / "lost.prn").exists()
+
+
 def check_file_identity(root):
     old = b"ID;PSHEET2\r\nC;Y1;X1;K19\r\nE\r\n"
     original = root / "forecast.slk"
     original.write_bytes(old)
     out = run(root, "42\n/save FORECAST2.SLK\n/save FORECAST.SLK2\n/save *.SLK\n/quit!\n")
     assert out.count(b"Use /save FILE.SLK") == 3 and original.read_bytes() == old
+    # The current program and its overlays must survive a mistaken Save As.
+    program = root / "sheet.cmd"
+    program.write_bytes(b"program")
+    out = run(root, "19\n/save 0/Sheet.Cmd\n/save COPY.SLK\n/quit!\n")
+    assert b"Use /save FILE.SLK" in out and program.read_bytes() == b"program"
+    assert b"C;Y1;X1;K19" in (root / "copy.slk").read_bytes()
+
     # An omitted user area and the explicit current user name the same file.
     current = root / "current.prn"
     current.write_bytes(old)
@@ -558,7 +757,7 @@ def check_operations(root):
     out = run(root, "/quit\n", "SERIES.SLK")
     assert final_cell(out, 2, 2) == b"36.00000"
     assert final_cell(out, 1, 2) == b"12.00000"
-    out = run(root, "/goto Z255\n1\n/insrow\n/inscol\n/quit!\n")
+    out = run(root, "/goto AZ255\n1\n/insrow\n/inscol\n/quit!\n")
     assert out.count(b"Insert would discard an occupied cell") == 2
 
 
@@ -829,7 +1028,15 @@ if __name__ == "__main__":
         check_formula_baseline,
         check_conflict,
         check_reference_modes,
+        check_wide_references,
+        check_wide_edits,
+        check_wide_load,
+        check_large_count,
         check_mixed_range_limits,
+        check_csv_open,
+        check_csv_export,
+        check_csv_limits,
+        check_overlays,
         check_file_identity,
         check_fill,
         check_number_formats,

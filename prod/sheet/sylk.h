@@ -8,7 +8,13 @@
  * that fits the application's 16-byte filename buffer, including the NUL.
  * Saving to the last loaded/saved name checks its disk stamp before replacement. */
 const char *save_sheet(char *name, const SheetLayout *layout, const NumberFormats *formats);
-/* Success replaces the cells and layout and recalculates. The UI then calls
+/* Export values, formulas or formatted text. A negative right selects
+ * the used area. The mutable command argument may contain file options. */
+const char *export_sheet(char *arg, const NumberFormats *formats,
+                         int top, int left, int bottom, int right);
+/* Delimited imports replace the extension in name with SLK on success.
+ * The caller supplies writable storage for the name and optional separator.
+ * Success replaces the cells and layout and recalculates. The UI then calls
  * view_loaded to rebuild the panes. On failure the previous layout survives.
  * If restoring the previous cells also fails, the store is cleared and the
  * rollback file is retained for recovery. */

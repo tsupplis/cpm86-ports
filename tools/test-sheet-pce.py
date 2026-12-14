@@ -42,6 +42,9 @@ with tempfile.TemporaryDirectory() as work:
         "cpm86-320",
         d / "logical.img",
         "prod/sheet/sheet.cmd",
+        "prod/sheet/shsylk.ovr",
+        "prod/sheet/shedit.ovr",
+        "prod/sheet/shutil.ovr",
         "prod/sheet/budget.slk",
         "0:",
     )
@@ -256,8 +259,15 @@ with tempfile.TemporaryDirectory() as work:
         worksheet_command("width 15")
         worksheet_command("split v")
         lines, attrs = worksheet_command("goto z255")
-        assert "Z" in lines[0][:40] and "B" in lines[0][40:], lines[0]
+        assert "Z" in lines[0][:40].split() and "B" in lines[0][40:], lines[0]
         assert lines[1][:4].strip() == "1" and lines[20][:4].strip() == "255"
+        key("right")
+        lines, _ = until(21, "AA255", exact=True)
+        assert "AA" in lines[0][:40].split() and "B" in lines[0][40:], lines[0]
+        lines, _ = worksheet_command("goto az255")
+        assert lines[0][:40].split() == ["A", "AY", "AZ"], lines[0]
+        assert lines[21] == "AZ255", lines[21]
+        print("PASS PCE scrolling across Z/AA and frozen headings at AZ255")
         lines, _ = worksheet_command("pane")
         assert lines[21].startswith("B2  40"), lines[21]
         print("PASS PCE column widths, frozen titles and independent panes")
@@ -298,6 +308,31 @@ with tempfile.TemporaryDirectory() as work:
         page("pagedown", "B255", 2, 237, 237)
         assert screen()[0][1][:4].strip() == "1"
         print("PASS PCE linked paging in both directions, offsets, frozen rows and bottom edge")
+
+        # Left wraps to Export. Exercise the last menu column on the real
+        # 80-column screen, then inspect the native name offered by Save.
+        worksheet_command("save last.slk")
+        key("slash")
+        until(23, "Go to")
+        key("left")
+        until(22, "Write CSV or TSV")
+        key("return")
+        until(23, "Export file")
+        for k in ["c", "o", "p", "y", "period", "c", "s", "v", "return"]:
+            key(k)
+        until(22, "Exported")
+        until(23, "Ready")
+        lines, _ = worksheet_command("load copy.csv")
+        assert "Loaded" in lines[22] and "Item" in lines[21], lines
+        key("slash")
+        until(23, "Go to")
+        key("right")
+        until(22, "Write a SYLK worksheet")
+        key("return")
+        until(23, "Save as: copy.SLK")
+        key("return")
+        until(22, "Saved")
+        print("PASS PCE Export menu, CSV reload and suggested SYLK name")
     finally:
         proc.kill()
         proc.wait()

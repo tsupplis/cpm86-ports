@@ -4,7 +4,8 @@
 
 /* SHEET coordinates are zero based. Input text excludes '=' for formulas. */
 #define ROWS 255
-#define COLS 26
+#define COLS 52
+#define ADDRESS_LEN 5 /* AZ255, without formula markers */
 #define TEXTLEN 70
 #define BLANK 0
 #define NUMBER 1
@@ -31,6 +32,8 @@ int cell_bytes(Cell *cell);
 /* Insert before at on the chosen axis (nonzero selects columns). Updates
  * references throughout the sheet. NULL means success; the caller recalculates. */
 const char *insert_axis(int at,int columns);
+/* The caller has checked that the far edge is empty. */
+void cells_open_axis(int at, int columns);
 /* Close an already empty row/column and leave a blank at the far edge. */
 void cells_close_axis(int at, int columns);
 int cells_open(void);

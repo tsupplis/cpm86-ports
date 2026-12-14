@@ -1,7 +1,7 @@
 /* Paginated CP/M text reports. All intervals below are half-open. */
 #include <ctype.h>
 #include <string.h>
-#include "report.h"
+#include "overlay.h"
 #include "fsave.h"
 
 enum { PAGE_WIDTH = 80, PAGE_LINES = 60 };
@@ -89,8 +89,8 @@ static const char *write_pages(FILE *f, const Axis *rows, const Axis *cols,
     return NULL;
 }
 
-const char *print_range(const char *name, const char *worksheet, const SheetLayout *layout,
-                        const NumberFormats *formats, int top, int left, int bottom, int right)
+static const char *write_report(const char *name, const char *worksheet, const SheetLayout *layout,
+                                const NumberFormats *formats, int top, int left, int bottom, int right)
 {
     Axis rows, cols;
     FILE *f;
@@ -115,4 +115,17 @@ const char *print_range(const char *name, const char *worksheet, const SheetLayo
     if (fs_commit(tmp, name, NULL, NULL) != 1)
         return "Cannot install report";
     return NULL;
+}
+
+const char *ovmain(int op, void *request)
+{
+    PrintRequest *r = request;
+    if (op == READ_CSV)
+        return read_csv(request);
+    if (op == WRITE_CSV)
+        return write_csv(request);
+    if (op == SET_STYLE)
+        return apply_style(request);
+    return write_report(r->name, r->worksheet, r->layout, r->formats,
+                        r->top, r->left, r->bottom, r->right);
 }

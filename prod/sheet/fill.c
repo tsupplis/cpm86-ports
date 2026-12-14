@@ -1,8 +1,7 @@
 /* Range fill reads one source cell at a time from the selected edge.
  * Every destination is translated from that original, including at the
  * far end of a fill. The source edge is outside the write rectangle. */
-#include "sheet.h"
-#include "formula.h"
+#include "overlay.h"
 
 /* dr/dc is one step down or right. With a byte budget, validate and
  * measure replacements. After validation, write the same translations
@@ -43,7 +42,7 @@ static int fill_lines(int top, int left, int bottom, int right, int direction, u
     return 1;
 }
 
-const char *fill_range(int top, int left, int bottom, int right, int direction)
+const char *apply_fill(int top, int left, int bottom, int right, int direction)
 {
     unsigned long bytes = cells_used();
     if (direction == FILL_DOWN && top == bottom)
