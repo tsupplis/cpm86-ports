@@ -3,7 +3,7 @@ CATEGORIES = prod devel comms system unix games libs
 VOLUMES = prod-1 prod-2 devel-1 devel-2 comms-1 system-1 unix-1 games-1 games-2 libs-1 libs-2
 
 prod-1   = prod/dbunk prod/edix prod/edlin prod/hpglview prod/imgview prod/sheet
-prod-2   = prod/outline
+prod-2   = prod/agenda prod/outline
 devel-1  = $(addprefix devel/,figforth focal patcher sprolog tinasm tinybas xlisp yacc)
 devel-2  = $(addprefix devel/,ansi2kr cpu lex ratfor res86 vtl2)
 comms-1  = $(addprefix comms/,kermit modem9 uucp)
@@ -22,7 +22,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter $(addprefix %/,dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
+TEST_SUBDIRS=$(filter $(addprefix %/,agenda dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
@@ -42,6 +42,7 @@ cmds.cpu = vcpm 80x86 z80 cpuid
 cmds.figforth = forth
 cmds.curses = smoke firework ptest
 
+data.agenda = demo.agd
 data.hpglview = samples/orrery.plt samples/bridge.plt samples/meter.plt samples/studio.plt
 data.dbunk = dbunklic.txt
 data.dbf = dbf.lib dbf.h dbflic.txt

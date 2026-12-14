@@ -1,0 +1,35 @@
+CC = aztec43_acc
+CFLAGS = -target=cpm86 -I. -Osize -squeeze
+OBJS = agenda.o calendar.o entries.o files.o fsave.o screen.o editor.o keys.o clock.o
+
+all: agenda.cmd
+
+agenda.cmd: $(OBJS) util.lib
+	$(CC) -target=cpm86 -o $@ $^
+
+util.lib: ../../util/util.lib
+	ln -sf $< $@
+
+%.o: %.c Makefile
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+agenda.o calendar.o entries.o clock.o files.o screen.o editor.o: calendar.h
+agenda.o entries.o files.o screen.o editor.o: entries.h
+agenda.o files.o: files.h
+files.o fsave.o: fsave.h
+agenda.o screen.o editor.o: screen.h
+agenda.o screen.o editor.o keys.o: keys.h
+screen.o editor.o keys.o: conio.h
+keys.o fsave.o clock.o: util.h
+agenda.o clock.o: clock.h
+
+test: agenda.cmd
+	python3 -B test.py
+
+test-pce: agenda.cmd
+	python3 -B testpce.py
+
+clean:
+	rm -f $(OBJS) agenda.cmd util.lib
+
+.PHONY: all clean test test-pce

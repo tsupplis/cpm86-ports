@@ -46,11 +46,15 @@ Ancillary goals:
 <br><sub>hpglview (columbia) &nbsp;·&nbsp; imgview (alpine)</sub><br>
 <img src="images/sheet.png" alt="sheet" width="48%">
 <img src="images/edix.png" alt="EDIX source code editor" width="48%">
-<br><sub>sheet (spreadsheet) &nbsp;·&nbsp; edix</sub>
+<br><sub>sheet (spreadsheet) &nbsp;·&nbsp; edix</sub><br>
+<img src="images/outline.png" alt="OUTLINE hierarchical notes editor" width="48%">
+<img src="images/agenda.png" alt="AGENDA calendar and schedule" width="48%">
+<br><sub>outline &nbsp;·&nbsp; agenda</sub>
 </p>
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
+| [agenda](prod/agenda/README.md) | Monthly calendar, daily appointments, notes, tasks and printable schedules | New | MIT |
 | [dbunk](prod/dbunk/README.md) | Full-screen dBASE III browser and editor with filtered searches and ordered NDX lookups on character, numeric and date fields | New | MIT |
 | [edix](prod/edix/README.md) | VT52 text editor with undo, search, replace, clipboard and kernel-aware file lengths | Salvatore Sanfilippo (antirez) Kilo | BSD 2-Clause |
 | [edlin](prod/edlin/README.md) | Edlin line editor port from PC DOS 1.1 | Microsoft sources | MIT |
@@ -207,7 +211,7 @@ available in `dist/` for PCE. All floppy files are in CP/M user area 0.
 
 | Category archive | Floppy images |
 | --- | --- |
-| `prod.zip` | `prod-1.img`, `prod-2.img` (Outline) |
+| `prod.zip` | `prod-1.img`, `prod-2.img` (Agenda and Outline) |
 | `devel.zip` | `devel-1.img`, `devel-2.img` |
 | `comms.zip` | `comms-1.img` |
 | `system.zip` | `system-1.img` |
