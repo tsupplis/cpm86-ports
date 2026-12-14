@@ -79,6 +79,7 @@ Ancillary goals:
 | [vtl2](devel/vtl2/README.md) | VTL-2 interpreter; regression test for the XLT86 CP/M-80→86 translator | MITS VTL-2 source, adapted for CP/M | Public domain / Abandonware |
 | [xlisp](devel/xlisp/) | Lisp interpreter and runtime | David Betz | Public domain / Abandonware |
 | [yacc](devel/yacc/) | YACC-compatible parser generator | RetroBSD / original yacc sources | BSD-style |
+| [lex](devel/lex/README.md) | Native scanner generator for Aztec C, with a Lex and Yacc calculator example | Eric Schmidt / DiscoBSD | MIT, BSD-style parser skeleton |
 
 ### Comms
 

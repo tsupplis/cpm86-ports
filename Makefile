@@ -4,7 +4,7 @@ VOLUMES = prod-1 devel-1 devel-2 comms-1 system-1 unix-1 games-1 games-2 libs-1 
 
 prod-1   = prod/dbunk prod/edix prod/edlin prod/sheet
 devel-1  = $(addprefix devel/,figforth focal patcher sprolog tinasm tinybas xlisp yacc)
-devel-2  = $(addprefix devel/,ansi2kr cpu ratfor res86 vtl2)
+devel-2  = $(addprefix devel/,ansi2kr cpu lex ratfor res86 vtl2)
 comms-1  = $(addprefix comms/,kermit modem9 uucp)
 system-1 = $(addprefix system/,arc disk7 diskstat du filer frag fv lbr page sd seemem setboot sweep wash15 xsq)
 unix-1   = $(addprefix unix/,banner crc dc diff grep sed sort tr uniq)
@@ -21,7 +21,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter $(addprefix %/,dbunk ladder dbf uzlib regexp expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
+TEST_SUBDIRS=$(filter $(addprefix %/,dbunk ladder dbf uzlib regexp expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
@@ -49,6 +49,7 @@ data.uzlib = uzlib.h uzlib.lib
 data.tinybas = a.bas hammurab.bas hurkle.bas lander.bas mandel.bas mugwump.bas tictacto.bas wumpus.bas
 data.vtl2 = ex0.vtl ex1.vtl ex2.vtl ex3.vtl ex4.vtl
 data.xlisp = demo.lsp pt.lsp t.lsp
+data.lex = lexlic.txt calc.l calc.y
 data.ratfor = fib.r
 data.advent = advent.dat
 data.expr = tinyexpr.h tinyexpr.lib
