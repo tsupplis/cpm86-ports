@@ -56,6 +56,7 @@ Ancillary goals:
 | [edlin](prod/edlin/README.md) | Edlin line editor port from PC DOS 1.1 | Microsoft sources | MIT |
 | [hpglview](prod/hpglview/README.md) | HP-GL/2 vector plot preview for VGA, EGA, Hercules and CGA | New | MIT |
 | [imgview](prod/imgview/README.md) | BMP and PCX image viewer for EGA and VGA, supporting 16 and 256 colors | New | MIT |
+| [outline](prod/outline/README.md) | Full-screen hierarchical notes with folding, branch editing, undo, search and text export | New | MIT |
 | [sheet](prod/sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | New | MIT |
 
 ### Devel
@@ -201,12 +202,12 @@ logical track order, `tools/pack_floppy_order.py` converts the disk to physical 
 
 `make dist` writes seven flat category ZIPs to `dist/`. Each contains the commands,
 libraries, headers and runtime files shipped by that category. The eighth release archive, `disks.zip`,
-contains all ten 320 KiB floppy images listed below. The raw images are also
+contains all eleven 320 KiB floppy images listed below. The raw images are also
 available in `dist/` for PCE. All floppy files are in CP/M user area 0.
 
 | Category archive | Floppy images |
 | --- | --- |
-| `prod.zip` | `prod-1.img` |
+| `prod.zip` | `prod-1.img`, `prod-2.img` (Outline) |
 | `devel.zip` | `devel-1.img`, `devel-2.img` |
 | `comms.zip` | `comms-1.img` |
 | `system.zip` | `system-1.img` |
@@ -214,7 +215,7 @@ available in `dist/` for PCE. All floppy files are in CP/M user area 0.
 | `games.zip` | `games-1.img`, `games-2.img` |
 | `libs.zip` | `libs-1.img`, `libs-2.img` |
 
-`make cpm86test` and `make ccpm86test` mount Prod on B:, System on C: and Games
+`make cpm86test` and `make ccpm86test` mount Prod disk 1 on B:, System on C: and Games
 disk 1 on D:. The OS boots from A:.
 
 ## DOS 1.1 compatibility

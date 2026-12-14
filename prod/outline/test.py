@@ -173,7 +173,9 @@ def check_files(root):
 
 
 def check_editor(root):
-    out = run(root, "? hRoot\naChild\nnTypo\n\n\x08e\n-+sTEST.OTL\nq")
+    # emu2 maps terminal Ctrl-H to forward Delete and DEL to Backspace.
+    # Delete at end of line is a no-op, then Backspace removes the o.
+    out = run(root, "? hRoot\naChild\nnTypo\n\n\x08\x7fe\n-+sTEST.OTL\nq")
     assert b"Keyboard reference" in out and b"3 N  Type" in out
     assert contents(root / "test.otl") == native("H0 Root", "H1 Child", "N2 Type")
     out = run(root, "wSAME.OTL\nq", "TEST.OTL", steps=[("\nEdited\x1b", READY)])

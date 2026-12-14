@@ -39,6 +39,14 @@ static int record(FILE *file, char *line)
     int c, n = 0;
     for (;;) {
         c = fgetc(file);
+        /* CP/M can expose the remainder of the last 128-byte record
+         * as zeroes. Only an all-zero suffix is padding. */
+        if (!c && !n) {
+            do {
+                c = fgetc(file);
+            } while (!c);
+            return c == EOF && !ferror(file) ? 0 : -1;
+        }
         if (c == EOF || c == 26)
             return n || ferror(file) ? -1 : 0;
         if (c == '\r') {
