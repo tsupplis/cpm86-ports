@@ -36,6 +36,8 @@ def exercise(g, adapter, name, capture):
     # while the next file record is being read. Coordinates refer to VGA.
     white = bytes([255, 255, 255])
     marks = {
+        'encoded': [(320, 470, white), (550, 240, bytes([255, 85, 85])),
+                    (320, 10, bytes([85, 255, 85]))],
         'probe': [(90, 240, white), (262, 182, bytes([255, 85, 85])),
                   (361, 142, bytes([85, 255, 85]))],
         'studio': [(431, 140, bytes([255, 255, 85])),
@@ -102,10 +104,15 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         shutil.copytree(ROOT / 'rom', work / 'rom')
+        # Three sides of a 100-unit square. Split the first base-64
+        # value across records and switch to base 32 for the last side.
+        encoded = work / 'encoded.plt'
+        encoded.write_bytes(b'PE'.ljust(127) + b'G\xc2\xbf:\xc3\xbf\x1aG\xc2'
+                            b'7:eHe_;\x1a')
         raw = work / 'logical.img'
         run(sys.executable, 'tools/pack_floppy_320.py', raw, '--format', 'cpm86-320',
             '--boot', 'ref/bootsect.bin', '--loader', 'ref/loader.bin')
-        run('cpmcp', '-f', 'cpm86-320', raw, HERE / 'hpglview.cmd',
+        run('cpmcp', '-f', 'cpm86-320', raw, HERE / 'hpglview.cmd', encoded,
             *sorted((HERE / 'samples').glob('*.plt')), '0:')
         run(sys.executable, 'tools/pack_floppy_order.py', 'twist', raw, work / 'data.img')
         for system, boot in [('ccpm86', 'ccpm86-3.1.img'), ('cpm86', 'cpm86-1.1.img')]:
@@ -126,7 +133,7 @@ def main():
                     if adapter == 'vga':
                         cancel(g, adapter)
                         print('PASS', system, adapter, 'cancel', flush=True)
-                    for name in ('studio', 'meter', 'orrery', 'bridge', 'probe'):
+                    for name in ('encoded', 'studio', 'meter', 'orrery', 'bridge', 'probe'):
                         exercise(g, adapter, name, capture)
                         print('PASS', system, adapter, name, flush=True)
                 finally:

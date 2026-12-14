@@ -58,6 +58,29 @@ def main():
             for u, v in zip(a, b):
                 assert u[0] == v[0] and all(abs(x-y) <= 1 for x, y in zip(u, v)), (u, v)
 
+        # Known wire values, independent of the decoder. Compare the
+        # projected strokes with ordinary HP-GL in both plotting modes.
+        same(b'PE7s_;', horizontal)
+        same(b'PE\x1a\xd3\x1a\xbf;\x1aPD20,20;', horizontal)
+        same(b'PE'.ljust(127) + b'G\xc2\xbf:\xc3\xbf\x1aG\xc27:eHe_;',
+             b'PD100,0;SP2;PD100,100;SP3;PD0,100;')
+        same(b'PE\xb7\xbc\xbd\xf3\xdf\xf4\xf3;', b'PU10,0;PD0,10;')
+        same(b'PU4,4;PR;PE7<=:cs_s_;PD0,10;', b'SP2;PU10,0;PD20,0,20,10;')
+        same(b'PE7s_<_s;PA30,30;PD40,40;', b'PD10,0;PU30,30;PD40,40;')
+        same(b'PE7s_;PE;PA5,10;', b'PD10,0,5,10;')
+        same(b'PE7:__s:es_;PA30,10;', b'PU0,10;SP3;PD10,10,30,10;')
+        same(b'PE7>asb;PE\xd3\xbf;', b'PD5,-.5,15,-.5;')
+        same(b'PE7>bs_;PA20,10;', b'PD20,0,20,10;')
+        same(b'PE>\xf3????\xc7\xbf;PA1,1;', b'PD1,0,1,1;')
+        same(b'PE>\xf4\xe0\xbf;', b'PD-1073741824,0;')
+        same(b'PE@????\xc1\xbf;', b'PD-1073741824,0;')
+        same(b'PE}~~~~\xc0\xbf;', b'PD1073741823,0;')
+        same(b'PE\x00\x80\xa0\xff\xbf\xd3;', b'PD0,10;')
+        same(b'PM0;PE7:cs__st_;PM2;EP;', b'EA10,10;')
+        same(b'IW0,0,5,5;PE7ss;', b'PD5,5;')
+        same(b'PE7' + b'a_' * 1000 + b';', b'PR;PD' + b'1,0,' * 999 + b'1,0;')
+        print('PASS PE byte modes, flags, precision, record boundaries and polygons')
+
         same(b'IP0,0,400,200;SC0,10,0,10;PU0,0;EA10,10;',
              b'PU0,0;PD400,0,400,200,0,200,0,0;')
         same(b'IR0,0,100,100;SC0,1,0,1,1;PU0,0;ER1,1;', b'EA10,10;')
@@ -140,7 +163,15 @@ def main():
         assert len(cross) > len(single) and any(x == e for _, x, y, e, z in cross)
         print('PASS polygon closure, circles, holes, crossings and hatch directions')
 
-        for data, error in [(b'BZ1,2;', 'Incomplete Bezier'), (b'PM0;', 'Unclosed'),
+        for data, error in [(b'PE7s_;PE7s_', 'Unterminated PE'),
+                            (b'PE7s;', 'Incomplete PE'), (b'PE7<;', 'Missing PE'),
+                            (b'PE7:;', 'Incomplete PE'), (b'PE7:b;', 'Invalid PE pen'),
+                            (b'PE>\xf5;', 'Invalid PE precision'),
+                            (b'PE?????\xc3\xbf;', 'PE number out of range'),
+                            (b'PE>\xf4\xdf\xbf;', 'PE position out of range'),
+                            (b'PU0,-1073741824;PE7_b;', 'PE position out of range'),
+                            (b'PE7???????_;', 'PE number out of range'),
+                            (b'BZ1,2;', 'Incomplete Bezier'), (b'PM0;', 'Unclosed'),
                             (b'PM0;PD' + b'1,2,' * 768 + b'3,4;PM2;', 'buffer full'),
                             (b'LBabc\x1a', 'Unterminated'), (b'LB' + b'A'*512, 'too long'),
                             (b'FT3,-1;', 'Invalid hatch'), (b'LO10;', 'Invalid LO'),

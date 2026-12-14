@@ -35,6 +35,7 @@ pixel aspect correction can look flattened. No plot-sized buffer is needed.
 | SP | Select a pen. Zero or no parameter suppresses strokes. |
 | PU, PD | Raise or lower the pen, optionally followed by coordinate pairs. |
 | PA, PR | Select absolute or relative coordinates, optionally moving the pen. |
+| PE | Stream encoded polylines, including paths inside polygons. |
 | CI | Circle around the current point, restoring position and pen state. |
 | AA, AR | Arc about an absolute or relative center, ending at the last point. |
 | IP, IR | Set P1 and P2 in plotter units or percentages of the reference frame. |
@@ -96,6 +97,29 @@ SP1;LT2,3,1;PU0,0;EA100,100;PU;SP0;
   radius, start angle, signed sweep and an optional chord angle. Both
   preserve the original pen position and state.
 
+## Encoded polylines
+
+The following two plots draw the same square. The first uses printable
+7-bit data, so it can be entered in a text editor.
+
+```
+IN;PE7s__st__t;
+IN;PD10,0,10,10,0,10,0,0;
+```
+
+`PE` starts in 8-bit mode (base 64). The `7` flag switches to 7-bit mode
+(base 32) for the rest of the command. Each point normally draws a relative
+line. Use `<` to move with the pen raised or `=` for absolute coordinates
+on the next pair. The `:` flag selects a pen (0–255) outside polygon mode.
+The `>` flag sets the binary fractional precision (−26 to 26). Both flags
+take an encoded value. The final pen state persists. The previous `PA`
+or `PR` mode resumes after the required semicolon.
+
+Transfer 8-bit plots as binary files. Inside `PE`, control characters
+including Ctrl-Z are ignored. Outside it, Ctrl-Z ends the plot. A truncated
+pair, missing terminator or position outside −2³⁰ through 2³⁰−1 stops
+the preview with a diagnostic.
+
 ## Lettering, curves and polygons
 
 `DT@;PU100,200;LBPlot 1; detail@` draws the whole label, including the
@@ -128,8 +152,7 @@ vertex exceeds 512 spacings from its first vertex in Manhattan distance.
 
 Use semicolon-terminated commands. The reader skips unsupported instructions
 through the next semicolon. Skipped instructions can affect subsequent
-geometry. Downloaded fonts, encoded polylines and PCL containers are
-outside this subset.
+geometry. Downloaded fonts and PCL containers are outside this subset.
 
 See HP's [PCL 5 technical reference, HP-GL/2 chapters](https://www.hp.com/ctg/Manual/bpl13211.pdf#page=101)
 for the full language.

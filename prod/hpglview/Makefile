@@ -1,7 +1,7 @@
 CC=aztec43_acc
 CFLAGS=-target=cpm86 -I. -Osize -squeeze
 LDFLAGS=-target=cpm86 -mfloat=auto -lm
-OBJS=hpglview.o plot.o scan.o map.o style.o raster.o bezier.o label.o font.o fill.o polygon.o
+OBJS=hpglview.o plot.o scan.o pe.o map.o style.o raster.o bezier.o label.o font.o fill.o polygon.o
 
 all: hpglview.cmd
 
@@ -20,7 +20,8 @@ label.o plot.o: label.h
 label.o font.o: font.h
 style.o plot.o fill.o polygon.o: style.h
 raster.o hpglview.o: raster.h
-scan.o plot.o label.o: scan.h
+scan.o plot.o label.o pe.o: scan.h
+pe.o plot.o: pe.h
 hpglview.o screen.o check.o raster.o: screen.h
 screen.o: gfx.h conio.h
 

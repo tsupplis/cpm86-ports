@@ -3,7 +3,7 @@
  * out of the 8086 stack. Only one plot is open at a time. */
 #include <math.h>
 #include <string.h>
-#include "scan.h"
+#include "pe.h"
 #include "style.h"
 #include "bezier.h"
 #include "label.h"
@@ -194,6 +194,35 @@ static const char *motion(scan_t *s, pen_t *p, const char *cmd)
     return s->error;
 }
 
+/* PE has its own positioning mode. Only the last point, pen selection
+ * and pen height survive it. Polygon mode ignores embedded pen changes. */
+static const char *encoded(scan_t *s, pen_t *p)
+{
+    pe_t pe;
+    int event;
+
+    pe_start(&pe);
+    while ((event = pe_next(&pe, s)) != PE_END) {
+        if (event == PE_PEN) {
+            if (!poly_active()) p->pen = pe.pen;
+            continue;
+        }
+        if (!pe.absolute) {
+            pe.x += p->x;
+            pe.y += p->y;
+        }
+        /* A negative fractional shift or a relative move may overflow
+         * the plotter range even when both input words were valid. */
+        if (pe.x < -1073741824.0 || pe.x > 1073741823.0 ||
+            pe.y < -1073741824.0 || pe.y > 1073741823.0)
+            return "PE position out of range";
+        p->down = pe.down;
+        if (!p->down) style.phase = 0;
+        move(p, pe.x, pe.y);
+    }
+    return s->error;
+}
+
 static void curve_step(void *context, double x, double y)
 {
     move((pen_t *)context, x, y);
@@ -238,8 +267,9 @@ static const char *command(scan_t *s, pen_t *p, const char *cmd)
     };
     int group;
 
-    if (poly_active() && !strstr("PA PR PD PU AA AR BZ BR CI PM IN", cmd))
+    if (poly_active() && !strstr("PA PR PD PU PE AA AR BZ BR CI PM IN", cmd))
         return "Invalid command in polygon";
+    if (!strcmp(cmd, "PE")) return encoded(s, p);
     if (!strcmp(cmd, "LB"))
         return label_draw(&label, s, &map, p->out, &style.pens[p->pen], &p->x, &p->y);
     if (!strcmp(cmd, "DT")) return scan_dt(s);

@@ -14,6 +14,7 @@ typedef struct {
 
 void scan_start(scan_t *s, FILE *file, int (*cancel)(void));
 int scan_command(scan_t *s, char *name);
+int scan_pe_byte(scan_t *s);
 int scan_number(scan_t *s, double *value);
 const char *scan_dt(scan_t *s);
 const char *scan_label(scan_t *s, char *buf, int size);

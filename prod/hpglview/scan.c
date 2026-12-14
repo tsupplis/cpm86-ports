@@ -3,7 +3,7 @@
 #include <string.h>
 #include "scan.h"
 
-static void advance(scan_t *s)
+static void read_byte(scan_t *s)
 {
     if (!--s->left) {
         s->left = 128;
@@ -14,8 +14,34 @@ static void advance(scan_t *s)
         }
     }
     s->ch = getc(s->file);
+    if (s->ch == EOF && ferror(s->file)) s->error = "Plot read error";
+}
+
+static void advance(scan_t *s)
+{
+    read_byte(s);
     if (s->ch == 26) s->ch = EOF;
-    else if (s->ch == EOF && ferror(s->file)) s->error = "Plot read error";
+}
+
+/* PE ignores control characters, including CP/M's text EOF marker.
+ * Return to text lookahead immediately after its mandatory semicolon. */
+int scan_pe_byte(scan_t *s)
+{
+    int c;
+
+    do {
+        c = s->ch;
+        if (c == EOF) {
+            if (!s->error) s->error = "Unterminated PE";
+            return EOF;
+        }
+        if ((c & 127) == ';') {
+            advance(s);
+            return ';';
+        }
+        read_byte(s);
+    } while ((c & 127) <= 32 || (c & 127) == 127);
+    return c;
 }
 
 void scan_start(scan_t *s, FILE *file, int (*cancel)(void))
@@ -57,7 +83,9 @@ int scan_command(scan_t *s, char *name)
             if (!s->error) s->error = "Expected HP-GL command";
             return 0;
         }
-        advance(s);
+        /* Even the first PE byte may be control-Z. */
+        if (i && name[0] == 'P' && name[1] == 'E') read_byte(s);
+        else advance(s);
     }
     name[2] = 0;
     return !s->error;
