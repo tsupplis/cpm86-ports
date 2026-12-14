@@ -25,7 +25,7 @@ Further tools are available from companion projects:
 | ZIP archives | Info-ZIP and MiniZip sources | [CP/M-86 Info-ZIP](https://github.com/ravn/infozip-cpm86) |
 | microsoft basic | msbasic | [CP/M-86 MS-BASIC](https://github.com/tsupplis/cpm86-msbasic) |
 | vedit editor | vedit | [VEDIT Project](https://github.com/johnsonjh/VEDIT) |
-| rpn language and calculator | rpm | [RPN Calculator](https://github.com/tsupplis/rpn) |
+| rpn language and calculator | rpn | [RPN Calculator](https://github.com/tsupplis/rpn) |
 
 
 Ancillary goals:
@@ -33,40 +33,36 @@ Ancillary goals:
 - The following development tools are used and demonstrated: xlt-86, aztec acc 4.2/4.3, am86, rasm86, nasm, masm, turbo pascal 3.0 (as a cli) 
 - This project is also used as a soak testing and source for [CP/M-86 Cross Developement Environment] (https://github.com/tsupplis/cpm86-crossdev] ...
 
-<p align="center">
-<img src="images/filer.png" alt="filer" width="48%">
-<img src="images/fv.png" alt="fv" width="48%">
-<br><sub>filer (VFILER file manager) &nbsp;·&nbsp; fv (FileView hex/ASCII editor)</sub><br>
-<img src="images/sheet.png" alt="sheet" width="48%">
-<img src="images/sweep.png" alt="sweep" width="48%">
-<br><sub>sheet (spreadsheet) &nbsp;·&nbsp; sweep (full-screen file manager)</sub><br>
-<img src="images/foundry.png" alt="Foundry VGA gameplay" width="48%">
-<img src="images/sokoban.png" alt="Sokoban VGA gameplay" width="48%">
-<br><sub>foundry &nbsp;·&nbsp; sokoban</sub><br>
-<img src="images/ladder.png" alt="Ladder gameplay on Easy Street" width="48%">
-<img src="images/rogue_death.png" alt="Rogue death screen" width="48%">
-<br><sub>ladder (Easy Street) &nbsp;·&nbsp; rogue (death screen)</sub><br>
-<img src="images/xlisp.png" alt="xlisp" width="48%">
-<img src="images/seemem.png" alt="SEEMEM memory browser" width="48%">
-<br><sub>xlisp &nbsp;·&nbsp; seemem (memory browser)</sub><br>
-<img src="images/dbunk-browse.png" alt="DBUNK browsing a collection of vintage computers" width="48%">
-<img src="images/dbunk-edit.png" alt="DBUNK editing the IBM PC 5150 record" width="48%">
-<br><sub>dbunk (browse) &nbsp;·&nbsp; dbunk (edit)</sub>
-</p>
-
 ## Included projects
 
 ### Prod
+
+<p align="center">
+<img src="images/dbunk-browse.png" alt="DBUNK browsing a collection of vintage computers" width="48%">
+<img src="images/dbunk-edit.png" alt="DBUNK editing the IBM PC 5150 record" width="48%">
+<br><sub>dbunk (browse) &nbsp;·&nbsp; dbunk (edit)</sub><br>
+<img src="images/hpglview.png" align="middle" alt="HPGLVIEW displaying the COLUMBIA.PLT celestial dial" width="48%">
+<img src="images/imgview.png" align="middle" alt="IMGVIEW displaying the ALPINE.BMP train on a mountain viaduct" width="48%">
+<br><sub>hpglview (columbia) &nbsp;·&nbsp; imgview (alpine)</sub><br>
+<img src="images/sheet.png" alt="sheet" width="48%">
+<br><sub>sheet (spreadsheet)</sub>
+</p>
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
 | [dbunk](prod/dbunk/README.md) | Full-screen dBASE III browser and editor with filtered searches and ordered NDX lookups on character, numeric and date fields | New | MIT |
 | [edix](prod/edix/README.md) | VT52 text editor with undo, search, replace, clipboard and kernel-aware file lengths | Salvatore Sanfilippo (antirez) Kilo | BSD 2-Clause |
 | [edlin](prod/edlin/README.md) | Edlin line editor port from PC DOS 1.1 | Microsoft sources | MIT |
+| [hpglview](prod/hpglview/README.md) | HP-GL/2 vector plot preview for VGA, EGA, Hercules and CGA | New | MIT |
 | [imgview](prod/imgview/README.md) | BMP and PCX image viewer for EGA and VGA, supporting 16 and 256 colors | New | MIT |
 | [sheet](prod/sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | New | MIT |
 
 ### Devel
+
+<p align="center">
+<img src="images/xlisp.png" alt="xlisp" width="48%">
+<br><sub>xlisp</sub>
+</p>
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
@@ -95,6 +91,15 @@ Ancillary goals:
 | [uuencode](comms/uucp/) | Encode a binary file for mail transfer | BSD Unix uuencode | BSD 3-Clause |
 
 ### System
+
+<p align="center">
+<img src="images/filer.png" alt="filer" width="48%">
+<img src="images/fv.png" alt="fv" width="48%">
+<br><sub>filer (VFILER file manager) &nbsp;·&nbsp; fv (FileView hex/ASCII editor)</sub><br>
+<img src="images/seemem.png" alt="SEEMEM memory browser" width="48%">
+<img src="images/sweep.png" alt="sweep" width="48%">
+<br><sub>seemem (memory browser) &nbsp;·&nbsp; sweep (full-screen file manager)</sub>
+</p>
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
@@ -129,6 +134,15 @@ Ancillary goals:
 | [uniq](unix/uniq/README.md) | Filter or count adjacent duplicate lines | BSD Unix / DiscoBSD | BSD 3-Clause |
 
 ### Games
+
+<p align="center">
+<img src="images/foundry.png" alt="Foundry VGA gameplay" width="48%">
+<img src="images/sokoban.png" alt="Sokoban VGA gameplay" width="48%">
+<br><sub>foundry &nbsp;·&nbsp; sokoban</sub><br>
+<img src="images/ladder.png" alt="Ladder gameplay on Easy Street" width="48%">
+<img src="images/rogue_death.png" alt="Rogue death screen" width="48%">
+<br><sub>ladder (Easy Street) &nbsp;·&nbsp; rogue (death screen)</sub>
+</p>
 
 | Project | What | From | License |
 | --- | --- | --- | --- |

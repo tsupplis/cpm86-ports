@@ -1,0 +1,115 @@
+"""Exercise the Aztec parser and projection through a recording display."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        for cmd in ('hpglview.cmd', 'hptest.cmd'):
+            shutil.copyfile(HERE / cmd, work / cmd)
+
+        def run(data, *flags, cmd='hptest.cmd'):
+            (work / 'test.plt').write_bytes(data)
+            result = subprocess.run(['emu2', cmd, *flags, 'A:TEST.PLT'],
+                                    cwd=work, capture_output=True, timeout=15)
+            return result.stdout.decode('ascii').strip().splitlines()
+
+        def lines(data, *flags):
+            return [tuple(map(int, row.split())) for row in run(data, *flags)]
+
+        horizontal = b'IN;PU-50,0;PD50,0;'
+        expected = lines(horizontal)
+        assert len(expected) == 1
+        pen, x, y, end, bottom = expected[0]
+        assert pen == 1 and abs(x - 10) <= 1 and abs(end - 630) <= 1
+        assert y == bottom and abs(y - 240) <= 1
+        assert lines(horizontal + bytes(128)) == expected
+        assert lines(horizontal + b'\x1aPD20,30;') == expected
+        assert lines(b'inpu-50,0prpd100,0pu;') == expected
+        assert lines(b'SP0;PD800,900;IN;PU-0.5,0;PD+.5,0;') == expected
+        assert lines(b'PU0,0;PR;PD' + b'1,1,' * 999 + b'1,1;')[-1][-1] <= 11
+        print('PASS coordinates, long lists, pen selection and record padding')
+
+        probe = (HERE / 'samples/probe.plt').read_bytes()
+        for flags, height in [((), 480), (('-C',), 200), (('-c',), 200)]:
+            strokes = lines(probe, *flags)
+            assert [s[0] for s in strokes] == [1]*4 + [2]*4 + [3]*3
+            assert strokes[8][1:3] == strokes[8][3:5] == strokes[9][1:3]
+            assert strokes[4][1:3] == strokes[7][3:5]
+            assert strokes[0][2] > strokes[1][4]
+            assert abs(strokes[0][2] - strokes[1][4] - height * 460 / 480) <= 1
+        assert lines(b'PU10,0;PD;AR-10,0,-90,30;') == lines(b'PU10,0;PD;AA0,0,-90,30;')
+        assert len(lines(b'PU1,1;CI2,90;PA2,2;')) == 4
+        dot = lines(b'PU1,1;PD;PU;')
+        assert len(dot) == 1 and dot[0][1:3] == dot[0][3:5]
+        dots = lines(b'PU10,0;LT0;PD;AA0,0,90,10;')
+        assert len(dots) == 2 and dots[0][1] > dots[1][1] and dots[0][2] > dots[1][2]
+        print('PASS Y inversion, CGA aspect, circles and signed arcs')
+
+        # Compare transformed plots with independent physical coordinates.
+        def same(first, second):
+            a, b = lines(first), lines(second)
+            assert len(a) == len(b) and a, (first, len(a), len(b))
+            for u, v in zip(a, b):
+                assert u[0] == v[0] and all(abs(x-y) <= 1 for x, y in zip(u, v)), (u, v)
+
+        same(b'IP0,0,400,200;SC0,10,0,10;PU0,0;EA10,10;',
+             b'PU0,0;PD400,0,400,200,0,200,0,0;')
+        same(b'IR0,0,100,100;SC0,1,0,1,1;PU0,0;ER1,1;', b'EA10,10;')
+        same(b'SC0,40,0,20,2;PU0,0;ER1,1;', b'EA40,20;')
+        same(b'IW0,0,20,20;RO90;PU0,10;PD100,10;', b'PD0,20;')
+        same(b'RO270;PU0,0;PD1,0;', b'PD0,-1;')
+        same(b'RO180;PU0,0;PD1,0;', b'PD-1,0;')
+        same(b'IW20,20,0,0;PU-10,10;PD30,10;IW;PR;PD0,10;',
+             b'PU0,10;PD20,10;PU30,10;PD30,20;')
+        same(b'IP0,0,100,100;SC0,10,0,10;IW2,2,8,8;IP100,100;PU0,4;PD10,4;',
+             horizontal)
+        same(b'IP0,0,100,100;SC0,10,0,10;IW2,2,8,8;SC;IP100,100;PU0,40;PD100,40;',
+             horizontal)
+        print('PASS scaling, rotation, clipping and pen continuity')
+
+        box = lines(b'PU10,10;IW0,0,5,5;RA-10,-10;')
+        assert len(box) in (460, 461, 462)
+        assert all(y == bottom and abs(x-90) <= 1 and abs(end-550) <= 1
+                   for _, x, y, end, bottom in box)
+        same(b'PU0,0;RR5,5;', b'PU0,0;RA5,5;')
+        same(b'EW100,0,90,90;PD1,0;', b'PD100,0,0,100,0,0,1,0;')
+        wedge = lines(b'WG100,0,90,90;')
+        assert wedge[0][3] - wedge[0][1] <= 1
+        assert wedge[-1][3] - wedge[-1][1] >= 458
+        assert all(row[2] == row[4] for row in wedge)
+        print('PASS rectangle and wedge edges, clipping and solid spans')
+
+        assert len(lines(b'LT2,1,1;PD40,0,80,0;')) == 2
+        assert len(lines(b'UL3,1,1,1,1;LT3,1,1;PD80,0;')) == 4
+        same(b'LT2,1,1;PD40,0;LT;LT99;PD80,0;', b'LT2,1,1;PD80,0;')
+        assert len(lines(b'LT2,1,1;PD40,0;LT;PD60,0;LT99;PD200,0;')) == 3
+        assert len(lines(b'LT-2,1,1;PD90,0;')) == 2
+        assert len(lines(b'PW1,2;SP1;PD400,0;')) == 1
+        thick = lines(b'PW1,2;SP2;PD400,0;')
+        assert 60 <= len(thick) <= 65 and all(r[0] == 2 for r in thick)
+        same(b'LT0;PD10,0,20,0;', b'PU10,0;PD10,0;PU20,0;PD20,0;')
+        print('PASS fixed and adaptive patterns, custom gaps and pen widths')
+
+        for data, error in [(b'SC1,1,0,1;', 'Degenerate'), (b'RO45;', 'Invalid RO'),
+                            (b'IW0,1;', 'Invalid IW'), (b'PC1,256,1,2;', 'Invalid RGB'),
+                            (b'PW-1;', 'Invalid PW'), (b'UL2,0,0;', 'Empty UL'),
+                            (b'UL1,' + b'1,' * 20 + b'1;', 'Too many'),
+                            (b'LT2,0;', 'Invalid LT'), (b'WG1,0;', 'Invalid wedge'),
+                            (b'RA10;', 'Invalid rectangle'), (b'PA1;', 'Missing Y'), (b'SP256;', 'Invalid pen'),
+                            (b'CI5,0;', 'Invalid chord'), (b'AA0,1;', 'Incomplete'),
+                            (b'PU0,0;', 'No visible'), (b'PA1,,2;', 'Expected plot')]:
+            assert error in run(data, cmd='hpglview.cmd')[-1]
+        for data in (b'LBfoo;PD40,20;\x03', b'DT@;LBhi;PD9,5;@', b'XX3,4;'):
+            result = run(data + horizontal)
+            assert len(result) == 2 and 'Incomplete preview' in result[-1]
+        print('PASS malformed commands, empty plots, labels and unsupported commands')
+
+
+if __name__ == '__main__':
+    main()
