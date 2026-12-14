@@ -38,6 +38,9 @@ def exercise(g, adapter, name, capture):
     marks = {
         'probe': [(90, 240, white), (262, 182, bytes([255, 85, 85])),
                   (361, 142, bytes([85, 255, 85]))],
+        'studio': [(431, 140, bytes([255, 255, 85])),
+                   (450, 407, bytes([255, 255, 85])),
+                   (550, 407, bytes([85, 255, 255]))],
         'meter': [(183, 240, bytes([255, 85, 85])),
                   (43, 410, bytes([85, 255, 255]))],
         'orrery': [(186, 312, white)],
@@ -123,7 +126,7 @@ def main():
                     if adapter == 'vga':
                         cancel(g, adapter)
                         print('PASS', system, adapter, 'cancel', flush=True)
-                    for name in ('meter', 'orrery', 'bridge', 'probe'):
+                    for name in ('studio', 'meter', 'orrery', 'bridge', 'probe'):
                         exercise(g, adapter, name, capture)
                         print('PASS', system, adapter, name, flush=True)
                 finally:

@@ -41,7 +41,7 @@ cmds.cpu = vcpm 80x86 z80 cpuid
 cmds.figforth = forth
 cmds.curses = smoke firework ptest
 
-data.hpglview = samples/orrery.plt samples/bridge.plt samples/meter.plt
+data.hpglview = samples/orrery.plt samples/bridge.plt samples/meter.plt samples/studio.plt
 data.dbunk = dbunklic.txt
 data.dbf = dbf.lib dbf.h dbflic.txt
 data.regexp = regexp.h regexp.lib LICENSE.md

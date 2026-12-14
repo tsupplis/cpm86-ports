@@ -45,7 +45,8 @@ Ancillary goals:
 <img src="images/imgview.png" align="middle" alt="IMGVIEW displaying the ALPINE.BMP train on a mountain viaduct" width="48%">
 <br><sub>hpglview (columbia) &nbsp;·&nbsp; imgview (alpine)</sub><br>
 <img src="images/sheet.png" alt="sheet" width="48%">
-<br><sub>sheet (spreadsheet)</sub>
+<img src="images/edix.png" alt="EDIX source code editor" width="48%">
+<br><sub>sheet (spreadsheet) &nbsp;·&nbsp; edix</sub>
 </p>
 
 | Project | What | From | License |
@@ -61,7 +62,8 @@ Ancillary goals:
 
 <p align="center">
 <img src="images/xlisp.png" alt="xlisp" width="48%">
-<br><sub>xlisp</sub>
+<img src="images/vtl2.png" alt="VTL-2 interpreter" width="48%">
+<br><sub>xlisp &nbsp;·&nbsp; vtl2</sub>
 </p>
 
 | Project | What | From | License |

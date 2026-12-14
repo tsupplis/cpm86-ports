@@ -96,7 +96,47 @@ def main():
         same(b'LT0;PD10,0,20,0;', b'PU10,0;PD10,0;PU20,0;PD20,0;')
         print('PASS fixed and adaptive patterns, custom gaps and pen widths')
 
-        for data, error in [(b'SC1,1,0,1;', 'Degenerate'), (b'RO45;', 'Invalid RO'),
+        same(b'PU10,0;PD;BR0,10,10,10,10,0,0,-10,10,-10,10,0;',
+             b'PU10,0;PD;BZ10,10,20,10,20,0,20,-10,30,-10,30,0;')
+        same(b'PU;BZ10,10,20,10,20,0;PD30,0;', horizontal)
+        curve = lines(b'PD;BZ0,1,1,1,1,0;')
+        assert len(curve) == 33 and abs(curve[16][3]-320) <= 1
+        assert curve[16][4] <= 11 and curve[-1][4] == curve[0][2]
+        print('PASS chained relative cubics, midpoint, pen up and endpoint')
+
+        same(b'DT@;LBhi;PD9,5;@', b'LBhi;PD9,5;\x03')
+        same(b'DT@,0;LBH@', b'LBH@\x03')
+        same(b'IP0,0,4000,4000;SR2,3;DR1,1;LBHi\x03', b'SI.2,.3;DI1,1;LBHi\x03')
+        same(b'EA400,400;PU200,200;LO5;SI.2,.3;LBH\x03',
+             b'EA400,400;PU160,140;SI.2,.3;LBH\x03')
+        assert len(lines(b'LB' + bytes(range(32, 127)) + b'\x03')) > 200
+        print('PASS label delimiters, sizes, direction, alignment and ASCII')
+
+        outer = b'PM0;PD100,0,100,100,0,100;'
+        same(outer + b'PM2;EP;', b'EA100,100;')
+        same(b'PM0;CI20,90;PM2;EP;', b'CI20,90;')
+        hole = outer + b'PM1;PU25,25;PD75,25,75,75,25,75;PM2;'
+        reverse = outer + b'PM1;PU25,25;PD25,75,75,75,75,25;PM2;'
+
+        def middle(data):
+            return [(a, b) for _, a, y, b, _ in lines(data) if y == 240]
+
+        spans = middle(hole + b'FP;')
+        assert len(spans) == 2 and spans[0][1] < 320 < spans[1][0]
+        assert middle(reverse + b'FP1;') == spans
+        assert any(a < 320 < b for a, b in middle(hole + b'FP1;'))
+        assert all(b-a <= 2 for a, b in middle(b'PM0;PD100,100,0,100,100,0;PM2;FP;'))
+        single = lines(b'FT3,20,0;RA100,100;')
+        cross = lines(b'FT4,20,0;RA100,100;')
+        assert len(single) == 5 and all(y == z for _, x, y, e, z in single)
+        assert len(cross) > len(single) and any(x == e for _, x, y, e, z in cross)
+        print('PASS polygon closure, circles, holes, crossings and hatch directions')
+
+        for data, error in [(b'BZ1,2;', 'Incomplete Bezier'), (b'PM0;', 'Unclosed'),
+                            (b'PM0;PD' + b'1,2,' * 768 + b'3,4;PM2;', 'buffer full'),
+                            (b'LBabc\x1a', 'Unterminated'), (b'LB' + b'A'*512, 'too long'),
+                            (b'FT3,-1;', 'Invalid hatch'), (b'LO10;', 'Invalid LO'),
+                            (b'SC1,1,0,1;', 'Degenerate'), (b'RO45;', 'Invalid RO'),
                             (b'IW0,1;', 'Invalid IW'), (b'PC1,256,1,2;', 'Invalid RGB'),
                             (b'PW-1;', 'Invalid PW'), (b'UL2,0,0;', 'Empty UL'),
                             (b'UL1,' + b'1,' * 20 + b'1;', 'Too many'),
@@ -105,9 +145,8 @@ def main():
                             (b'CI5,0;', 'Invalid chord'), (b'AA0,1;', 'Incomplete'),
                             (b'PU0,0;', 'No visible'), (b'PA1,,2;', 'Expected plot')]:
             assert error in run(data, cmd='hpglview.cmd')[-1]
-        for data in (b'LBfoo;PD40,20;\x03', b'DT@;LBhi;PD9,5;@', b'XX3,4;'):
-            result = run(data + horizontal)
-            assert len(result) == 2 and 'Incomplete preview' in result[-1]
+        result = run(b'XX3,4;' + horizontal)
+        assert len(result) == 2 and 'Incomplete preview' in result[-1]
         print('PASS malformed commands, empty plots, labels and unsupported commands')
 
 

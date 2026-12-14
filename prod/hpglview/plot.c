@@ -139,8 +139,16 @@ static const char *shape(pen_t *p, const char *cmd, double *a, int n)
     if (cmd[0] == 'C') {
         if (n < 1 || n > 2) return "Invalid CI";
         copy.x += a[0];
-        return arc(&copy, p->x, p->y, a[0] < 0 ? -360.0 : 360.0,
-                   n == 2 ? a[1] : 5.0, 0);
+        /* CI traces a separate contour. The centre is never a vertex. */
+        if (poly_active()) {
+            error = poly_mode(1, &map, p->x, p->y, p->down);
+            if (error) return error;
+            poly_add(&map, copy.x, copy.y, 0);
+        }
+        error = arc(&copy, p->x, p->y, a[0] < 0 ? -360.0 : 360.0,
+                    n == 2 ? a[1] : 5.0, 0);
+        if (error || !poly_active()) return error;
+        return poly_mode(1, &map, p->x, p->y, p->down);
     }
     if (cmd[1] == 'A' || cmd[1] == 'R') {
         if (n != 2) return "Invalid rectangle";
