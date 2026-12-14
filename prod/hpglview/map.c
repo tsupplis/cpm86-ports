@@ -198,8 +198,16 @@ int map_clip(const map_t *m, point_t *v, int n)
             db = side(m, b, edge);
             if ((da < 0) != (db < 0)) {
                 t = da / (da - db);
-                tmp[count].x = a->x + t * (b->x - a->x);
-                tmp[count++].y = a->y + t * (b->y - a->y);
+                /* Pin the clipped axis to the exact boundary. Roundoff on
+                 * a horizontal edge can otherwise cost half a raster row. */
+                if (edge < 2) {
+                    tmp[count].x = edge ? m->high.x : m->low.x;
+                    tmp[count].y = a->y + t * (b->y - a->y);
+                } else {
+                    tmp[count].x = a->x + t * (b->x - a->x);
+                    tmp[count].y = edge == 2 ? m->low.y : m->high.y;
+                }
+                ++count;
             }
             if (db >= 0) tmp[count++] = *b;
             a = b;

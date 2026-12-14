@@ -115,6 +115,14 @@ def main():
         outer = b'PM0;PD100,0,100,100,0,100;'
         same(outer + b'PM2;EP;', b'EA100,100;')
         same(b'PM0;CI20,90;PM2;EP;', b'CI20,90;')
+        assert len(lines(b'PM0;CI20,.5;PM2;EP;')) == 720
+        assert len(lines(b'PM0;PD;BZ0,1,1,1,1,0;PM2;EP;')) == 33
+        corner = b'PM0;PD100,0,100,30,30,30,30,100,0,100;PM2;'
+        # Clipping inside the L must leave a full rectangle on every row.
+        assert lines(corner + b'IW5,5,20,20;FP;') == lines(b'PU5,5;RA20,20;')
+        outline = lines(corner + b'FP;EP;')
+        assert outline[-1][3:] == outline[-6][1:3]
+        assert all(r[3] < 240 for r in outline[:-6] if r[2] == 150)
         hole = outer + b'PM1;PU25,25;PD75,25,75,75,25,75;PM2;'
         reverse = outer + b'PM1;PU25,25;PD25,75,75,75,75,25;PM2;'
 
