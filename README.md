@@ -48,7 +48,10 @@ Ancillary goals:
 <br><sub>ladder (Easy Street) &nbsp;·&nbsp; rogue (death screen)</sub><br>
 <img src="images/xlisp.png" alt="xlisp" width="48%">
 <img src="images/seemem.png" alt="SEEMEM memory browser" width="48%">
-<br><sub>xlisp &nbsp;·&nbsp; seemem (memory browser)</sub>
+<br><sub>xlisp &nbsp;·&nbsp; seemem (memory browser)</sub><br>
+<img src="images/dbunk-browse.png" alt="DBUNK browsing a collection of vintage computers" width="48%">
+<img src="images/dbunk-edit.png" alt="DBUNK editing the IBM PC 5150 record" width="48%">
+<br><sub>dbunk (browse) &nbsp;·&nbsp; dbunk (edit)</sub>
 </p>
 
 ## Included projects
