@@ -100,6 +100,37 @@ static void paint_cursor(const Pane *p, const Selection *s, int style)
     }
 }
 
+/* VT52 line operations extend to the bottom of the console. Delete
+ * first, then insert at the opposite edge to restore the footer without
+ * losing its last line. Only the unfrozen body of a full-width pane moves.
+ * Return the pane index of the blank row, or -1 for a normal repaint. */
+static int scroll_row(const Pane *p, int old_top)
+{
+    int first = view.layout.frozen_rows;
+    int last = p->height - 1;
+    int drop, expose;
+
+    if (p->top == old_top + 1) {
+        drop = first;
+        expose = last;
+    } else if (p->top == old_top - 1) {
+        drop = last;
+        expose = first;
+    } else
+        return -1;
+
+    /* A page move clamped at the sheet boundary can also shift by
+     * one line while leaving the cursor inside the retained rows. */
+    if (p->rows[expose] != p->row)
+        return -1;
+
+    gotoxy(p->y + 1 + drop, 0);
+    delline();
+    gotoxy(p->y + 1 + expose, 0);
+    insline();
+    return expose;
+}
+
 /* Data or layout changes invalidate the whole grid. Navigation changes only
  * the scrolled pane, or individual highlights when its origin is stable. */
 static void grid(int full)
@@ -108,6 +139,7 @@ static void grid(int full)
     static int top[2], left[2];
     Selection now;
     int i, r, c, x, style, repaint, spare;
+    int first, end, exposed;
     char part[VIEW_COLS];
     current_selection(&now);
     if (!marking)
@@ -124,7 +156,22 @@ static void grid(int full)
             }
             continue;
         }
-        if (repaint) {
+        /* Split panes share console lines and range highlights may change
+         * across many rows. Both need the ordinary painter. */
+        first = 0;
+        end = p->height;
+        exposed = -1;
+        if (repaint && !full && !view.split && p->left == left[i] &&
+            now.bottom < 0 && previous.bottom < 0)
+            exposed = scroll_row(p, top[i]);
+        if (exposed >= 0) {
+            /* view_position already uses the new origin. Clear the old
+             * highlight after the shift, if that cell is still visible. */
+            paint_cursor(p, &previous, PLAIN);
+            first = exposed;
+            end = exposed + 1;
+            spare = 0;
+        } else if (repaint) {
             gotoxy(p->y, p->x);
             spare = draw_heading(p);
             if (full && p->x + p->span < VIEW_COLS) {
@@ -132,7 +179,7 @@ static void grid(int full)
                 cputs(" ");
             }
         }
-        for (r = 0; r < p->height; ++r) {
+        for (r = first; r < end; ++r) {
             if (repaint) {
                 gotoxy(p->y + r + 1, p->x);
                 cputs(HEADER);

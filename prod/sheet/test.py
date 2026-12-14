@@ -76,12 +76,12 @@ def run(folder, commands, *args, after_load=None, until_saved=False, steps=()):
 
 
 def check_layout(folder):
-    frames = run(folder, "/goto A20\n/down\n/goto AZ255\n/help\n/quit\n").split(
+    frames = run(folder, "/goto A20\n/goto A22\n/goto AZ255\n/help\n/quit\n").split(
         GRID_ORIGIN
     )[1:]
     expected = [
         (1, 1, "A"),
-        (2, 21, "A"),
+        (3, 22, "A"),
         (236, 255, "AZ"),
     ]
     header = b"\x1bb@\x1bcB"
@@ -110,6 +110,36 @@ def check_layout(folder):
     out = run(folder, f"/goto AZ255\n{formula}\n/quit!\n")
     assert b"\x1bY5 \x1bKAZ255  " + formula.encode() in out
     assert len("Edit: " + formula) < 80
+
+
+def check_vertical_scroll(root):
+    # Moving down exposes row 21. Return to the top of the scrolling
+    # area, then move up to bring its original first row back into view.
+    def at(y, x=0):
+        return b"\x1bY" + bytes([32 + y, 32 + x])
+
+    for frozen in (0, 2):
+        setup = "/goto B3\n/freeze\n" if frozen else ""
+        first = frozen + 1
+        out = run(root, setup + f"/goto A20\n/down\n/goto A{first + 1}\n/up\n/quit!\n")
+        down, _, up = out.split(b"Ready")[-4:-1]
+        for frame, drop, insert, old, number in (
+            (down, first, 20, 19, 21), (up, 20, first, first + 1, first)
+        ):
+            shift = at(drop) + b"\x1bM" + at(insert) + b"\x1bL"
+            clear = at(old, 4) + b" " * 11
+            heading = at(insert) + b"\x1bb@\x1bcB" + f"{number:3d} ".encode() + b"\x1bbG\x1bc@"
+            cursor = b"\x1bb@\x1bcG" + b" " * 11 + b"\x1bbG\x1bc@"
+            assert shift + clear + heading + cursor + b" " * 55 + at(21) in frame, frame
+            assert GRID_ORIGIN not in frame and frame.count(b"\x1bcB") == 1
+            assert at(21) + b"\x1bK" + f"A{number}  ".encode() in frame
+
+    # Whole-line operations would disturb the other pane or leave stale
+    # range attributes on retained rows.
+    for setup in ("/split v\n/goto A20\n", "/goto A20\n/range\n"):
+        out = run(root, setup + "/down\n/quit!\n")
+        assert b"\x1bM" not in out and b"\x1bL" not in out
+        assert out.count(GRID_ORIGIN) >= 2 and b"A21  " in out
 
 
 def check_views(root):
@@ -1046,6 +1076,7 @@ if __name__ == "__main__":
         check_report_pagination,
         check_operations,
         check_layout,
+        check_vertical_scroll,
         check_selection_paint,
         check_pane_focus,
         check_wide_column_scroll,
