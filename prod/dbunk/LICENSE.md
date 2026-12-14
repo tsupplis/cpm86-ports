@@ -1,15 +1,6 @@
 MIT License
 
-Copyright (c) 2026 DBUNK contributors
-
-Linked PDCurses 3.9 console library is in the public domain.
-
-Linked DBF portions adapted from Shapelib dbfopen.c.
-Copyright (c) 1999, Frank Warmerdam
-Copyright (c) 2012-2024, Even Rouault
-
-Copyright (c) 2011-2024, Even Rouault
-Copyright (c) 1999-2013, Frank Warmerdam
+Copyright (c) 2021 tsupplis
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

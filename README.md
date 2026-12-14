@@ -60,9 +60,10 @@ Ancillary goals:
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
-| [dbunk](prod/dbunk/README.md) | Full-screen dBASE III browser and editor with filtered searches and ordered NDX lookups on character, numeric and date fields | Original Aztec C application using dbf.lib and PDCurses | MIT |
+| [dbunk](prod/dbunk/README.md) | Full-screen dBASE III browser and editor with filtered searches and ordered NDX lookups on character, numeric and date fields | New | MIT |
 | [edix](prod/edix/README.md) | VT52 text editor with undo, search, replace, clipboard and kernel-aware file lengths | Salvatore Sanfilippo (antirez) Kilo | BSD 2-Clause |
 | [edlin](prod/edlin/README.md) | Edlin line editor port from PC DOS 1.1 | Microsoft sources | MIT |
+| [imgview](prod/imgview/README.md) | BMP and PCX image viewer for EGA and VGA, supporting 16 and 256 colors | New | MIT |
 | [sheet](prod/sheet/README.md) | Interactive spreadsheet with formulas and SYLK files | New | MIT |
 
 ### Devel
