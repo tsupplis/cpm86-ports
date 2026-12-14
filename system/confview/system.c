@@ -7,11 +7,6 @@
 #include "gfx.h"
 #include "config.h"
 
-typedef struct {
-    unsigned base, length;
-    unsigned char extra;
-} memory_block_t;
-
 static void read_drives(system_config_t *info)
 {
     int segment, vector, i;
@@ -33,22 +28,10 @@ static void read_drives(system_config_t *info)
 void read_system(system_config_t *info, int nec)
 {
     int type = ostype(), version = osver(), caps;
-    memory_block_t block;
 
     read_identity(info, type, version, nec);
     read_drives(info);
-
-    /* Concurrent GET MAX MEM actually allocates the block. Return only
-     * this segment immediately, before formatting or console output. */
-    block.base = block.extra = 0;
-    block.length = 0xfffe;
-    if (bdos(53, (int)&block) == 0 && block.length < 0xfffe) {
-        unsigned paragraphs = block.length;
-
-        block.extra = 0;
-        if (!(type & OSTYPE_MULTIUSER) || !bdos(57, (int)&block))
-            sprintf(info->largest, "%uK", paragraphs / 64);
-    }
+    read_memory(info, type, version);
 
     if (type == 0x10 && version == 0x22)
         read_bios(info);

@@ -5,6 +5,26 @@
 #include <regs.h>
 #include "config.h"
 
+/* The EGA compatibility query tops out at 256K. Only a successful
+ * VBE controller query establishes how much RAM a VGA board carries. */
+static void read_vga_memory(system_config_t *info)
+{
+    static unsigned char data[512];
+    struct SREGS segments;
+    union REGS r;
+    unsigned blocks;
+
+    segread(&segments);
+    memset(&r, 0, sizeof(r));
+    r.x.es = segments.ds;
+    r.x.di = (unsigned)data;
+    r.x.ax = 0x4f00;
+    int86(0x10, &r, &r);
+    if (r.x.ax != 0x004f || memcmp(data, "VESA", 4)) return;
+    blocks = data[18] + ((unsigned)data[19] << 8);
+    if (blocks) sprintf(info->video_ram, "%luK", 64UL * blocks);
+}
+
 static void read_video(system_config_t *info)
 {
     union REGS r;
@@ -28,15 +48,49 @@ static void read_video(system_config_t *info)
     if (vga || r.h.bl <= 3) {
         strcpy(info->adapter, vga ? "VGA" : "EGA");
         strcpy(info->video_address, "A000h");
-        if (!vga) {
-            sprintf(info->video_ram, "%uK", (r.h.bl + 1) * 64);
-            if (r.h.cl < 16)
-                for (i = 0; i < 4; ++i)
-                    info->switches[i] = r.h.cl & (8 >> i) ? '1' : '0';
-        }
+        if (r.h.bl <= 3 && r.h.cl < 16)
+            for (i = 0; i < 4; ++i)
+                info->switches[i] = r.h.cl & (8 >> i) ? '1' : '0';
+        if (vga) read_vga_memory(info);
+        else sprintf(info->video_ram, "%uK", (r.h.bl + 1) * 64);
     } else if (mode <= 7) {
         strcpy(info->adapter, mode == 7 ? "MDA compatible" : "CGA compatible");
         strcpy(info->video_address, mode == 7 ? "B000h" : "B800h");
+    }
+}
+
+/* BIOS ordinals are physical drives, independent of CP/M letters.
+ * Function 08h reads geometry without selecting a disk through BDOS. */
+static void read_disks(system_config_t *info)
+{
+    static char *types[] = {"", "360K (5.25 in)", "1.2M (5.25 in)",
+                            "720K (3.5 in)", "1.44M (3.5 in)", "2.88M (3.5 in)"};
+    int i, count;
+    unsigned cylinders;
+    unsigned long sectors;
+    union REGS r;
+
+    count = 1;
+    for (i = 0; i < count; ++i) {
+        memset(&r, 0, sizeof(r));
+        r.x.ax = 0x0800;
+        r.x.dx = 0x80 + i;
+        if ((int86(0x13, &r, &r) & 1) || !(r.h.cl & 63)) continue;
+        if (!i) {
+            if (!r.h.dl || r.h.dl > 128) break;
+            count = r.h.dl;
+            sprintf(info->hard, "%u", count);
+        }
+        cylinders = 1 + r.h.ch + ((r.h.cl & 0xc0) << 2);
+        sectors = (unsigned long)cylinders * (r.h.dh + 1) * (r.h.cl & 63);
+        info->hard_mb[i] = (unsigned)((sectors + 1024) / 2048);
+    }
+    for (i = 0; i < info->floppy_count; ++i) {
+        memset(&r, 0, sizeof(r));
+        r.x.ax = 0x0800;
+        r.x.dx = i;
+        if (!(int86(0x13, &r, &r) & 1) && r.h.bl <= 5)
+            strcpy(info->floppy_type[i], types[r.h.bl]);
     }
 }
 
@@ -55,9 +109,5 @@ void read_bios(system_config_t *info)
     if (!(int86(0x1a, &r, &r) & 1) && r.h.ch <= 0x23 && r.h.cl <= 0x59)
         strcpy(info->clock, "CMOS Clock");
 
-    r.x.ax = 0x0800;
-    r.x.dx = 0x80;
-    r.x.cx = 0;
-    if (!(int86(0x13, &r, &r) & 1) && (r.h.cl & 63) && r.h.dl && r.h.dl <= 128)
-        sprintf(info->hard, "%u", r.h.dl);
+    read_disks(info);
 }

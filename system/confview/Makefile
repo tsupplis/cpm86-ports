@@ -1,6 +1,6 @@
 CC=aztec43_acc
 CFLAGS=-target=cpm86 -I. -Osize -squeeze
-OBJS=confview.o system.o identity.o machine.o bios.o probe.o
+OBJS=confview.o system.o memory.o identity.o machine.o bios.o probe.o
 
 all: confview.cmd
 
@@ -10,8 +10,8 @@ confview.cmd: $(OBJS) util.lib
 util.lib: ../../util/util.lib
 	ln -sf $< $@
 
-confview.o system.o identity.o machine.o bios.o: config.h
-system.o identity.o: util.h
+confview.o system.o memory.o identity.o machine.o bios.o: config.h
+system.o memory.o identity.o: util.h
 system.o: gfx.h
 
 %.o: %.c Makefile

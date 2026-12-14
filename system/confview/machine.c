@@ -77,8 +77,10 @@ int read_machine(system_config_t *info)
             model == 0xff ? " PC" : "");
     strcpy(info->math, equipment & 2 ? "Present" : "None");
     if (kb && kb <= 640) sprintf(info->base, "%uK", kb);
-    if (equipment & 1)
-        sprintf(info->floppy, "%u", 1 + ((equipment >> 6) & 3));
+    if (equipment & 1) {
+        info->floppy_count = 1 + ((equipment >> 6) & 3);
+        sprintf(info->floppy, "%u", info->floppy_count);
+    }
     else strcpy(info->floppy, "None");
     if (equipment & 0x1000) strcpy(info->game, "Present");
     read_ports(info->parallel, "LPT", 8, 3);

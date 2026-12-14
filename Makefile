@@ -6,7 +6,7 @@ prod-1   = prod/dbunk prod/edix prod/edlin prod/hpglview prod/imgview prod/sheet
 devel-1  = $(addprefix devel/,figforth focal patcher sprolog tinasm tinybas xlisp yacc)
 devel-2  = $(addprefix devel/,ansi2kr cpu lex ratfor res86 vtl2)
 comms-1  = $(addprefix comms/,kermit modem9 uucp)
-system-1 = $(addprefix system/,arc disk7 diskstat du filer frag fv lbr page sd seemem setboot sweep wash15 xsq)
+system-1 = $(addprefix system/,arc confview disk7 diskstat du filer frag fv lbr page sd seemem setboot sweep wash15 xsq)
 unix-1   = $(addprefix unix/,banner crc dc diff grep sed sort tr uniq)
 games-1  = $(addprefix games/,advent ladder life rogue sokoban trek)
 games-2  = games/blackjak games/foundry
@@ -21,7 +21,7 @@ all:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter $(addprefix %/,dbunk hpglview imgview ladder dbf uzlib regexp expr crc trek edlin lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
+TEST_SUBDIRS=$(filter $(addprefix %/,dbunk hpglview imgview ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
 
 test:
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)

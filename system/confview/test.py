@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as folder:
         report = proc.stdout.decode('ascii')
         assert 'BDOS Version: ' + version in report, report
         assert 'User Area: 0' in report, report
-        assert re.search(r'Largest Free: \d+K', report), report
+        assert re.search(r'Largest Now: \d+K', report), report
         assert re.search(r'Current Drive: ([A-P]):.*\n\s*Logged Drives: \1:', report), report
         assert 'Video Address' not in report and 'Clock/Calendar' not in report, report
         for line in report.splitlines():

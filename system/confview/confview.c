@@ -26,7 +26,9 @@ int main(void)
     print_row("ROM BIOS", config.vendor, "BIOS Date", config.date);
     print_row("Processor Type", config.processor, "", "");
     print_row("Math Coprocessor", config.math, "", "");
-    print_row("Base Memory", config.base, "Largest Free", config.largest);
+    print_row("Base Memory", config.base, "Free Memory", config.free_ram);
+    print_row("Process Limit", config.limit, "Usable", config.usable);
+    print_row("Largest Now", config.largest_now, "", "");
     print_row("Extended Memory", config.extended, "", "");
     print_row("Video Adapter", config.adapter, "EGA Switches", config.switches);
     print_row("Video Address", config.video_address, "Video RAM Size", config.video_ram);
