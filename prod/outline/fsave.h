@@ -10,7 +10,7 @@ typedef struct {
 } file_stamp;
 
 int fs_valid_name(const char *name);
-int fs_same(const char *a,const char *b);
+int fs_same(const char *a, const char *b);
 void fs_count(file_stamp *stamp, const char *data, size_t count);
 int fs_count_rest(file_stamp *stamp, FILE *fp);
 int fs_stamp(const char *name, file_stamp *stamp);
@@ -19,7 +19,8 @@ int fs_stamp(const char *name, file_stamp *stamp);
  * must close it before commit. */
 FILE *fs_create(char *name, size_t namesize, const char *destination);
 /* 1 installed, 0 I/O failure, FS_CHANGED conflict. On failure the
- * temporary holds the edited copy. A NULL expected skips the version check. */
+ * temporary holds the edited copy. The caller supplies FS_NAME bytes for
+ * backup, set to an empty string unless the old version remains there. */
 int fs_commit(const char *temporary, const char *destination,
-              const file_stamp *expected);
+              const file_stamp *expected, char *backup);
 #endif

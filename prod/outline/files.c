@@ -143,14 +143,20 @@ static int write_tree(FILE *file, const Tree *tree, int plain)
     return !ferror(file);
 }
 
-const char *write_outline(const Tree *tree, const char *name, int plain)
+const char *write_outline(const Tree *tree, const char *name, int plain,
+                          const char **warning)
 {
-    char tmp[FS_NAME];
+    static char message[80];
+    char tmp[FS_NAME], backup[FS_NAME];
     FILE *file;
     file_stamp written, absent;
     const file_stamp *expected;
-    int current;
+    int current = !name;
     int ok;
+
+    *warning = NULL;
+    if (current)
+        name = active;
 
     if (!valid_name(name, plain ? "TXT" : "OTL"))
         return plain ? "Use an 8.3 name ending in .TXT" : "Use an 8.3 name ending in .OTL";
@@ -158,7 +164,8 @@ const char *write_outline(const Tree *tree, const char *name, int plain)
     /* Save As and Export create new files. Only an unchanged working
      * file may be replaced. Check the actual version at commit time. */
     absent.size = -1;
-    current = active[0] && fs_same(name, active);
+    if (!current && active[0] && fs_same(name, active))
+        return "File already exists - choose another name";
     expected = current ? &baseline : &absent;
     file = fs_create(tmp, sizeof(tmp), name);
     if (!file)
@@ -168,14 +175,25 @@ const char *write_outline(const Tree *tree, const char *name, int plain)
         remove(tmp);
         return "Write failed - check disk space";
     }
-    ok = fs_commit(tmp, name, expected);
+    ok = fs_commit(tmp, name, expected, backup);
     if (ok == FS_CHANGED) {
         remove(tmp);
         return current ? "File changed on disk - use W to save a copy"
                        : "File already exists - choose another name";
     }
-    if (!ok)
-        return "Cannot install file";
+    /* Temporary names use the validated drive/user prefix and FSxxxx.TMP.
+     * Even with both recovery paths the message fits one console row. */
+    if (!ok) {
+        if (*backup)
+            sprintf(message, "Save failed - original %s, edits %s", backup, tmp);
+        else
+            sprintf(message, "Save failed - edited copy in %s", tmp);
+        return message;
+    }
+    if (*backup) {
+        sprintf(message, "Saved - previous version in %s", backup);
+        *warning = message;
+    }
     if (!plain) {
         if (!current)
             strcpy(active, name);

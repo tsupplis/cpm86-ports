@@ -68,20 +68,20 @@ static const char *save(int key)
 {
     char name[NAME_LEN + 1];
     int plain = key == 'E';
-    const char *error, *target = active_name();
-    if (key != 'S' || !*target) {
+    const char *error, *warning, *target = NULL;
+    if (key != 'S' || !*active_name()) {
         name[0] = 0;
         if (!edit_line(plain ? "Export .TXT: " : "Save .OTL: ", name, NAME_LEN) || !*name)
             return NULL;
         target = name;
     }
-    error = write_outline(&outline, target, plain);
+    error = write_outline(&outline, target, plain, &warning);
     if (error)
         return error;
     if (plain)
         return "Exported all items";
     mark_saved(&outline, &undo);
-    return "Saved";
+    return warning ? warning : "Saved";
 }
 
 /* Left closes an open heading before climbing. Right opens a closed

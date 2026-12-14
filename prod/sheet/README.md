@@ -348,6 +348,12 @@ formats, calculation engine, file version checks and load rollback.
 | `SHEDIT.OVR` | Paste, fill, move, insert, delete and rewrite references |
 | `SHUTIL.OVR` | CSV and TSV import/export, number format commands and printing |
 
+Single-pane scrolling uses an optional 1,680-byte heap cache for up to
+120 formatted cells. Sheet releases it before clipboard operations, edits
+and file commands. If memory is tight, scrolling continues with the regular
+formatter, which also handles split panes and fields wider than 11 characters.
+The worksheet retains its full 65,520 bytes of EXTRA storage.
+
 The 52-column format table takes 13 KiB in DATA. Loading temporarily needs
 another 13 KiB to preserve the current formats if the load fails. Sheet
 reserves 8 KiB for the stack. If a large clipboard prevents a load, copy

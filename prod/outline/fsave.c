@@ -137,73 +137,74 @@ int fs_count_rest(file_stamp *stamp, FILE *fp)
 {
     char block[256];
     size_t n;
-    while ((n = fread(block,1,sizeof(block),fp)) != 0)
-        fs_count(stamp,block,n);
+    while ((n = fread(block, 1, sizeof(block), fp)) != 0)
+        fs_count(stamp, block, n);
     return !ferror(fp);
 }
 
 int fs_stamp(const char *name, file_stamp *stamp)
 {
     int ok;
-    FILE *fp = fopen(name,"r");
-    if (!fp) return 0;
+    FILE *fp = fopen(name, "r");
+    if (!fp)
+        return 0;
     stamp->size = 0;
     stamp->crc = ~0UL;
-    ok = fs_count_rest(stamp,fp);
-    if (fclose(fp)) ok = 0;
+    ok = fs_count_rest(stamp, fp);
+    if (fclose(fp))
+        ok = 0;
     return ok;
 }
 
 /* Returns success once the replacement is installed. Cleanup failures keep
  * a recoverable backup and are reported without undoing the new output. */
 int fs_commit(const char *temporary, const char *destination,
-              const file_stamp *expected)
+              const file_stamp *expected, char *backup)
 {
-    char backup[FS_NAME];
+    char path[FS_NAME];
     FILE *old, *reserved;
     int exists, status = 0;
     file_stamp observed;
 
+    backup[0] = 0;
     old = fopen(destination, "r");
     exists = old != NULL;
     if (old != NULL) {
         if (fclose(old) != 0)
-            goto failed;
+            return 0;
     } else if (errno != ENOENT) {
-        goto failed;
+        return 0;
     }
     if (expected && exists != (expected->size >= 0))
         return FS_CHANGED;
-    backup[0] = 0;
     if (exists) {
-        reserved = fs_create(backup, sizeof(backup), destination);
+        reserved = fs_create(path, sizeof(path), destination);
         if (reserved == NULL)
-            goto failed;
-        if (fclose(reserved) != 0 || unlink(backup) != 0)
-            goto failed;
-        if (rename(destination, backup) != 0)
-            goto failed;
+            return 0;
+        if (fclose(reserved) != 0 || unlink(path) != 0)
+            return 0;
+        if (rename(destination, path) != 0)
+            return 0;
         /* Compare the file actually moved aside, closing the race between
          * inspection and backup. Concurrent CP/M rename refuses a taken name. */
         if (expected) {
-            if (!fs_stamp(backup,&observed)) goto restore;
+            if (!fs_stamp(path, &observed))
+                goto restore;
             if (observed.size != expected->size || observed.crc != expected->crc) {
                 status = FS_CHANGED;
                 goto restore;
             }
         }
     }
-    if (rename(temporary, destination) != 0) goto restore;
-    if (exists && unlink(backup) != 0)
-        fprintf(stderr, "Backup retained at %s\n", backup);
+    if (rename(temporary, destination) != 0)
+        goto restore;
+    if (exists && unlink(path) != 0)
+        strcpy(backup, path);
     return 1;
 restore:
-    if (exists && rename(backup, destination) != 0) {
-        fprintf(stderr, "Previous file retained at %s\n", backup);
+    if (exists && rename(path, destination) != 0) {
+        strcpy(backup, path);
         status = 0;
     }
-    if (status == FS_CHANGED) return status;
-failed:
-    fprintf(stderr, "Replacement retained at %s\n", temporary);
-    return 0;
+    return status;
 }

@@ -222,6 +222,30 @@ def check_wide_column_scroll(root):
     assert len(heading) == 80 and heading.split() == [b"A", b"B", b"C", b"D", b"E"]
 
 
+def check_horizontal_cache(root):
+    # B1 remains visible when G enters the grid. An edit to A1 changes
+    # its result, and changing the format changes only the displayed text.
+    out = run(root, "2\n/goto B1\n=A1*5\n/goto G1\n/goto A1\n3\n/goto G1\n"
+              "/goto B1\n/format fixed 2\n/goto A1\n/goto G1\n/quit!\n")
+    frames = out.split(GRID_ORIGIN)[1:]
+    def first_row(frame):
+        line = frame.split(b"\x1bY! ", 1)[1].split(b"\x1bY", 1)[0]
+        return re.sub(rb"\x1b[bc].", b"", line)[4:]
+
+    right = [first_row(f) for f in frames if b"\x1bKG1  " in f]
+    assert [r[:11].strip() for r in right] == [b"10.00000", b"15.00000", b"15.00"], right
+
+    # A and G, and rows 1 and 21, share cache slots. Show all four
+    # simultaneously with frozen titles, then return to the original view.
+    out = run(root, "Alpha\n/goto G1\nGolf\n/goto A21\nApril\n/goto G21\nGamma\n"
+              "/goto B2\n/freeze\n/goto G21\n/goto B2\n/quit!\n")
+    away, back = out.split(GRID_ORIGIN)[-2:]
+    assert first_row(away).split() == [b"Alpha", b"Golf"]
+    last = away.split(b"\x1bY4 ", 1)[1].split(b"\x1bY", 1)[0]
+    assert b"April" in last and b"Gamma" in last, last
+    assert first_row(back).split() == [b"Alpha"]
+
+
 def check_saved_view(root):
     # A layout-only edit is worth saving, even on an empty worksheet.
     out = run(root, "/width 15\n/goto B2\n/freeze\n/load OLD.SLK\n/save VIEW.SLK\n/quit\n")
@@ -345,18 +369,22 @@ def check_large_count(root):
 
 
 def check_wide_load(root):
-    # Keep ten populated rows on the clipboard through both a successful
-    # load and a rollback. The active sheet and staged formats coexist here.
-    records = [f"C;Y{r};X{c};K{100*r+c}" for r in range(1, 11) for c in range(1, 53)]
-    (root / "source.slk").write_bytes(("ID;PSHEET2\r\n" + "\r\n".join(records) + "\r\nE\r\n").encode())
+    # The clipboard and staged formats must coexist through a load and a
+    # rollback. At 14 and 15 rows a permanent display cache broke the load.
     (root / "target.slk").write_bytes(b"ID;PSHEET2\r\nF;C52;FF2G\r\nC;Y255;X52;K9\r\nE\r\n")
     (root / "bad.slk").write_bytes(b"ID;PSHEET2\r\nF;C52;FF4G\r\nC;Y255;X53;K8\r\nE\r\n")
-    out = run(root, "\x02/goto AZ10\n\x03/load TARGET.SLK\n/load BAD.SLK\n"
-              "\x16/save RESULT.SLK\n/quit!\n", "SOURCE.SLK")
-    assert b"Loaded" in out and b"Invalid or unsupported" in out and b"Pasted" in out
-    expected = ["ID;PSHEET2", "F;C52;FF2G", *records, "C;Y255;X52;K9", "E"]
-    assert (root / "result.slk").read_bytes().split(b"\x1a", 1)[0].decode().splitlines() == expected
-
+    for rows in (10, 14, 15):
+        records = [f"C;Y{r};X{c};K{100*r+c}" for r in range(1, rows + 1) for c in range(1, 53)]
+        data = "\r\n".join(["ID;PSHEET2", *records, "E", ""])
+        (root / "source.slk").write_bytes(data.encode())
+        out = run(root, f"\x02/goto AZ{rows}\n\x03/load TARGET.SLK\n/load BAD.SLK\n"
+                  "\x16/save RESULT.SLK\n/quit!\n", "SOURCE.SLK")
+        for marker in (b"Copied", b"Loaded", b"Invalid or unsupported", b"Pasted", b"Saved"):
+            assert marker in out, (rows, marker, out[-400:])
+        expected = ["ID;PSHEET2", "F;C52;FF2G", *records, "C;Y255;X52;K9", "E"]
+        saved = (root / "result.slk").read_bytes().split(b"\x1a", 1)[0].decode().splitlines()
+        assert saved == expected, rows
+        (root / "result.slk").unlink()
 
     # Long labels exhaust the clipboard. A failed cut must preserve the
     # source and previous copy, and leave enough stack to load and save.
@@ -1080,6 +1108,7 @@ if __name__ == "__main__":
         check_selection_paint,
         check_pane_focus,
         check_wide_column_scroll,
+        check_horizontal_cache,
         check_views,
         check_saved_view,
         check_load_origin,

@@ -55,15 +55,51 @@ static int cell_style(const Selection *s, int r, int c, int active)
     return PLAIN;
 }
 
+/* Keep one screen of ordinary fields in DATA, leaving EXTRA for cells.
+ * Modulo indexing lets overlapping rows and columns survive either scroll
+ * direction. A collision simply replaces the entry. Store only text so
+ * cursor and range attributes always follow the current selection. */
+#define CACHE_COLS ((VIEW_COLS - ROW_HEADER) / DEFAULT_WIDTH)
+typedef struct {
+    unsigned char row, col;
+    char text[DEFAULT_WIDTH + 1];
+} DisplayField;
+
+static DisplayField *display;
+
+/* Navigation can keep formatted text between paints. Give the heap back
+ * before commands that may need clipboard, load or calculation workspace.
+ * Dropping the entire cache also invalidates off-screen formula results. */
+static void release_display(void)
+{
+    if (display) {
+        free(display);
+        display = NULL;
+    }
+}
+
 static void draw_cell(int r, int c, int width, int style)
 {
-    char part[MAX_WIDTH + 1];
-    format_cell(part, width, r, c, &formats);
+    char part[MAX_WIDTH + 1], *text = part;
+    DisplayField *field;
+
+    if (display && width <= DEFAULT_WIDTH) {
+        field = &display[(r % VIEW_ROWS) * CACHE_COLS + c % CACHE_COLS];
+        text = field->text;
+        /* format_cell pads every field to its displayed width. An empty
+         * string is invalid even at A1, and clipping changes the width. */
+        if (field->row != r || field->col != c || strlen(text) != width) {
+            format_cell(text, width, r, c, &formats);
+            field->row = r;
+            field->col = c;
+        }
+    } else
+        format_cell(text, width, r, c, &formats);
     if (style == CURSOR_CELL)
         cputs(SELECTED);
     else if (style == RANGE_CELL)
         cputs("\033b@\033cC");
-    cputs(part);
+    cputs(text);
     if (style != PLAIN)
         cputs(NORMAL);
 }
@@ -141,6 +177,11 @@ static void grid(int full)
     int i, r, c, x, style, repaint, spare;
     int first, end, exposed;
     char part[VIEW_COLS];
+
+    /* A large clipboard may leave no room. A cache miss or allocation
+     * failure only costs formatting time, never worksheet capacity. */
+    if (!view.split && !display)
+        display = calloc(VIEW_ROWS * CACHE_COLS, sizeof(DisplayField));
     current_selection(&now);
     if (!marking)
         now.bottom = -1;
@@ -508,6 +549,12 @@ int main(int argc, char **argv)
             anchor_c = col;
             continue;
         }
+        if (ch >= K_UP && ch <= K_PGDN) {
+            move_cursor(ch);
+            continue;
+        }
+        if (ch != '/')
+            release_display();
         /* Clipboard commands consume the marked rectangle before ordinary
          * typing cancels it. A failed operation leaves the mark available. */
         if (ch == K_CTRL_C || ch == K_CTRL_X || ch == K_CTRL_V) {
@@ -529,10 +576,6 @@ int main(int argc, char **argv)
             }
             continue;
         }
-        if (ch >= K_UP && ch <= K_PGDN) {
-            move_cursor(ch);
-            continue;
-        }
         if (ch != '/')
             marking = 0;
         if (ch == K_BACKSPACE || ch == K_DELETE) {
@@ -552,6 +595,9 @@ int main(int argc, char **argv)
                 id != CMD_EXPORT && id != CMD_FILLDOWN && id != CMD_FILLRIGHT)
                 marking = 0;
             if (id != CMD_CANCEL) {
+                if (id != CMD_GOTO && id != CMD_LEFT && id != CMD_RIGHT &&
+                    id != CMD_UP && id != CMD_DOWN)
+                    release_display();
                 message = apply_command(id, line);
                 redraw = id == CMD_LOAD || id == CMD_CLEAR || id == CMD_ROW ||
                          id == CMD_COL || id == CMD_WIDTH || id == CMD_FREEZE ||
@@ -607,6 +653,7 @@ int main(int argc, char **argv)
             redraw = 1;
         }
     }
+    release_display();
     clip_close();
     keys_close();
     cputs("\r\n");

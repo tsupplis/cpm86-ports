@@ -146,15 +146,15 @@ def check_limits(root):
 
 
 def check_load_errors(root):
-    (root / "old.otl").write_bytes(native("H0 Original"))
     for data in (native("N0 orphan"), native("H0 x", "N1 y", "H2 z"),
                  native("H0 x", "H2 skip"), native("H0 " + "a" * 71),
                  b"OUTLINE 1\r\nH0 truncated\r\n", native("H0 ok") + b"bad\r\n",
                  native(*["H0 entry"] * 201)):
+        (root / "old.otl").write_bytes(native("H0 Original", "N1 Keep"))
         (root / "bad.otl").write_bytes(data)
         out = run(root, "oBAD.OTL\n\n!\nsq", "OLD.OTL")
         assert b"Invalid, incomplete" in out and b"Saved" in out
-        assert contents(root / "old.otl").startswith(b"OUTLINE 1\r\nH0 Original!")
+        assert contents(root / "old.otl") == native("H0 Original!", "N1 Keep")
         assert (root / "bad.otl").read_bytes() == data
 
 
@@ -172,6 +172,16 @@ def check_files(root):
     assert not list(root.glob("*.tmp"))
 
 
+def check_save_as(root):
+    original = native("H0 First")
+    (root / "work.otl").write_bytes(original)
+    # A case variant of the active name is still the same CP/M file.
+    out = run(root, "hSecond\nwwork.otl\nqnwCOPY.OTL\nhThird\nsq", "WORK.OTL")
+    assert (root / "work.otl").read_bytes() == original
+    assert b"File already exists" in out and b"Discard unsaved" in out
+    assert contents(root / "copy.otl") == native("H0 First", "H0 Second", "H0 Third")
+
+
 def check_editor(root):
     # emu2 maps terminal Ctrl-H to forward Delete and DEL to Backspace.
     # Delete at end of line is a no-op, then Backspace removes the o.
@@ -184,7 +194,7 @@ def check_editor(root):
 
 if __name__ == "__main__":
     for check in (check_round_trip, check_siblings, check_undo, check_search,
-                  check_limits, check_load_errors, check_files, check_editor):
+                  check_limits, check_load_errors, check_files, check_save_as, check_editor):
         with tempfile.TemporaryDirectory() as folder:
             check(Path(folder))
         print("PASS", check.__name__, flush=True)

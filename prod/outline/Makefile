@@ -10,7 +10,7 @@ outline.cmd: $(OBJS) util.lib
 %.o: %.c Makefile
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-outline.o tree.o change.o files.o screen.o: tree.h
+outline.o tree.o change.o files.o screen.o editor.o: tree.h
 outline.o change.o: change.h
 outline.o files.o: files.h
 files.o fsave.o: fsave.h
