@@ -4,6 +4,10 @@ Outline is a full-screen outliner for CP/M-86 and Concurrent DOS. It uses
 an 80-column, 24-row console. Run `OUTLINE` to start a new document or
 `OUTLINE B:PLAN.OTL` to open an existing one. Press `?` for help.
 
+Run `OUTLINE DEMO.OTL` from `prod.zip` or `prod-2.img` to explore a
+computer museum's opening weekend. Press **F**, type `workshop` and
+press Enter to reveal a note inside the folded Saturday programme.
+
 ## Try a project plan
 
 1. Press **H**, type `Plan` and press Enter. Press **A** to add `Research`

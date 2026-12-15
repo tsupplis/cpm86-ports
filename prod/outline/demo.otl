@@ -1,0 +1,16 @@
+OUTLINE 1
+H0 The Computer Museum - Opening weekend
+N1 12-13 June 2027, Old Print Works, Dublin
+H1 Main gallery
+H2 1977 - Home computers
+N3 Display the PET, Apple II and TRS-80 side by side.
+N3 Invite visitors to type a short BASIC loop.
+H2 1981 - The IBM PC
+N3 Demonstrate CP/M-86 on the IBM PC 5150.
+C1 Saturday programme
+N2 10:30 Start the BASIC workshop.
+N2 14:00 Run a tour of the main gallery.
+H1 Sunday programme
+N2 10:30 Open the family coding lab.
+N2 15:30 Ask visitors to vote for their favourite machine.
+END

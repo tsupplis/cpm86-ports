@@ -25,6 +25,23 @@ DBUNK supports character, numeric, date and logical fields. It does not
 support memo files, joins or simultaneous work areas. Use exclusive access
 to the table and index, including on multiuser systems.
 
+## Try the demo
+
+Copy `DEMO.DBF` and `DEMO.NDX` from `prod.zip` or `prod-1.img` to a
+writable drive. Run `DBUNK` there and enter these commands at the dot prompt.
+
+```text
+USE DEMO
+SET INDEX TO DEMO
+SEEK "IBM PC 5150"
+SET ORDER TO INDEX
+GO TOP
+BROWSE
+```
+
+`SEEK` finds record 8 in Gallery B. `BROWSE` shows all 16 computers
+in model order. Press **Esc** and type `QUIT` to exit.
+
 ## First session
 
 Start on a writable drive with room for two new files, `LEDGER.DBF` and

@@ -44,7 +44,8 @@ cmds.curses = smoke firework ptest
 
 data.agenda = demo.agd
 data.hpglview = samples/orrery.plt samples/bridge.plt samples/meter.plt samples/studio.plt
-data.dbunk = dbunklic.txt
+data.dbunk = dbunklic.txt demo.dbf demo.ndx
+data.outline = demo.otl
 data.dbf = dbf.lib dbf.h dbflic.txt
 data.regexp = regexp.h regexp.lib LICENSE.md
 data.ndbm = ndbm.h ndbm.lib
