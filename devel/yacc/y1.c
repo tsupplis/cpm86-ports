@@ -44,6 +44,12 @@ int **pres[NNONTERM+2];  /* vector of pointers to productions yielding each nont
 struct looksets *pfirst[NNONTERM+2];  /* vector of pointers to first sets for each nonterminal */
 int pempty[NNONTERM+1];  /* vector of nonterminals nontrivially deriving e */
 
+/* The optimizer appends to the verbose report after summary(). */
+static void finish(status) int status; {
+	if( foutput != NULL ) fclose( foutput );
+	exit(status);
+	}
+
 main(argc,argv) int argc; char *argv[]; {
 
 	if( !template_init() ){
@@ -62,7 +68,7 @@ main(argc,argv) int argc; char *argv[]; {
 	summary();
 	callopt();
 	others();
-	exit(0);
+	finish(0);
 	}
 
 /* CP/M text files can end before their final 128-byte record does. */
@@ -204,7 +210,7 @@ error(s,a1) char *s; { /* write out error comment */
 	fprintf( stderr, ", line %d\n", lineno );
 	if( !fatfl ) return;
 	summary();
-	exit(1);
+	finish(1);
 	}
 
 aryfil( v, n, c ) int *v,n,c; { /* set elements 0 through n-1 to c */
@@ -263,7 +269,7 @@ cpres(){ /* compute an array with the beginnings of  productions yielding given 
 	fatfl = 1;
 	if( nerrors ){
 		summary();
-		exit(1);
+		finish(1);
 		}
 	if( pmem != &pyield[nprod] ) error( "internal Yacc error: pyield %d", pmem-&pyield[nprod] );
 	}
@@ -437,7 +443,7 @@ cempty(){ /* mark nonterminals which derive the empty string */
 
 	if( nerrors ){
 		summary();
-		exit(1);
+		finish(1);
 		}
 
 	/* now, compute the pempty array, to see which nonterminals derive the empty string */

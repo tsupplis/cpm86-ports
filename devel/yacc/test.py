@@ -1,11 +1,13 @@
 """Run embedded-template Yacc and its generated parser under CP/M-86."""
 import os
+import re
 from pathlib import Path
 import shlex
 import shutil
 import struct
 import subprocess
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parent
 CC = shlex.split(os.environ.get('YACC_TEST_CC', 'aztec43_acc'))
@@ -63,6 +65,23 @@ with tempfile.TemporaryDirectory() as folder:
     normal = base/'normal'; normal.mkdir()
     expected = generate(image, normal)
     exercise_parser(normal)
+    assert not (normal/'y.out').exists()
+
+    verbose = base/'verbose'; verbose.mkdir()
+    (verbose/'YACC.CMD').write_bytes(image)
+    (verbose/'CALC.Y').write_bytes((ROOT/'testcalc.y').read_bytes())
+    run(['emu2', 'YACC.CMD', '-v', 'CALC.Y'], verbose)
+    assert (verbose/'ytab.c').read_bytes() == expected
+    report = (verbose/'y.out').read_bytes().rstrip(b'\x1a\0\r\n')
+    assert re.search(rb'maximum spread: \d+, maximum offset: \d+\Z', report), report[-100:]
+
+    # A rejected grammar still has a summary, but never reaches the optimizer.
+    invalid = base/'invalid'; invalid.mkdir()
+    (invalid/'YACC.CMD').write_bytes(image)
+    (invalid/'BAD.Y').write_bytes(b'%%\nstart: missing ;\n%%\n')
+    output = run(['emu2', 'YACC.CMD', '-v', 'BAD.Y'], invalid)
+    assert 'nonterminal missing not defined' in output, output
+    assert b'entries saved by goto default' in (invalid/'y.out').read_bytes()
 
     # NUL-filled records and Ctrl-Z terminated grammar tails both stop cleanly.
     marked = base/'marked'; marked.mkdir()
@@ -97,14 +116,17 @@ with tempfile.TemporaryDirectory() as folder:
 
     # Exercise the actual build dependency in a private copy of the project.
     build = base/'build'; build.mkdir()
+    # Make 3.81 compares whole seconds. Keep all copied files the same age
+    # so only the edited template and its rebuilt payload are newer.
+    baseline = time.time() - 5
     for path in ROOT.iterdir():
         if path.is_file() and (path.suffix in ('.c', '.h', '.o', '.cmd', '.bin', '.tpl')
                                or path.name in ('Makefile', 'packtpl.py')):
             shutil.copy2(path, build/path.name)
+            os.utime(build/path.name, (baseline, baseline))
     marker = b'\r\n/* EMBEDDED REVISION $Z */'
     (build/'yaccpar.tpl').write_bytes(template+marker)
-    # -W makes this deterministic even on filesystems with coarse timestamps.
-    run(MAKE + ['-W', 'yaccpar.tpl', 'yacc.cmd',
+    run(MAKE + ['yacc.cmd',
                 'CC='+shlex.join(CC), 'LD='+shlex.join(CC),
                 'CMDMOD='+shlex.join(CMDMOD)], build)
     changed = base/'changed'; changed.mkdir()
@@ -113,4 +135,4 @@ with tempfile.TemporaryDirectory() as folder:
     exercise_parser(changed)
 
 print('Yacc: isolated CMD generation, parser execution, CR/LF and EOF, bounded payload,')
-print('      missing/invalid groups and template rebuild PASS')
+print('      verbose reports, missing/invalid groups and template rebuild PASS')

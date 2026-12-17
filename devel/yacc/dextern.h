@@ -31,16 +31,18 @@
 # endif
 
 # ifdef MEDIUM
-# define ACTSIZE 4000
-# define MEMSIZE 5200
-# define NSTATES 600
-# define NTERMS 127
-# define NPROD 400
-# define NNONTERM 200
-# define TEMPSIZE 800
-# define CNAMSZ 4000
-# define LSETSIZE 450
-# define WSETSIZE 250
+/* Leave room for the default 16 KiB stack and heap in 64 KiB DATA.
+ * NTERMS 111 keeps each lookahead set at seven 16-bit words. */
+# define ACTSIZE 3600
+# define MEMSIZE 4680
+# define NSTATES 540
+# define NTERMS 111
+# define NPROD 360
+# define NNONTERM 180
+# define TEMPSIZE 720
+# define CNAMSZ 3600
+# define LSETSIZE 405
+# define WSETSIZE 225
 # endif
 
 # define NAMESIZE 50
