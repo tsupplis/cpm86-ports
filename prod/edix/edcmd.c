@@ -9,17 +9,32 @@
 #include "profile.h"
 #define PROMPT_LIMIT 64
 
+/* One viewport for the lifetime of the command loop, including prompts. */
+static editor_view view;
+static help_page help; /* supplied by startup, also used during match review */
+
+/* Only a prompt can consume Ctrl-Q as cancel. It must never reach the
+ * document's quit command, including after an overlong input. */
+static int readSearchKey(void)
+{
+    int key = editorReadKey();
+    return key == CTRL_KEY('Q') ? ESC_KEY : key;
+}
+
 /* Consume the rest of an overlong field inside the prompt. A pasted
  * suffix must never be interpreted as editor commands or document text. */
 static void rejectLongPrompt(int limit, int search_prompt)
 {
     int key;
-    sprintf(E.message, "%d-byte limit. Enter or Esc to cancel.", limit);
-    editorRefreshScreen();
+    char notice[64];
+    sprintf(notice, "%d-byte limit. Enter or Esc to cancel.", limit);
+    editorMessage(notice);
+    editorRefreshScreen(&view);
     do {
-        key = search_prompt ? editorReadSearchKey() : editorReadKey();
+        key = search_prompt ? readSearchKey() : editorReadKey();
     } while (key != ENTER_KEY && key != ESC_KEY);
-    sprintf(E.message, "Input exceeds %d bytes. Cancelled.", limit);
+    sprintf(notice, "Input exceeds %d bytes. Cancelled.", limit);
+    editorMessage(notice);
 }
 
 /* Repeat uses the last accepted query and its case mode. The prompt may
@@ -32,10 +47,8 @@ static int last_folded;
 static void acceptMatch(int length)
 {
     if (SEARCH_SELECTS_MATCH) {
-        E.marked = 1;
-        E.ay = E.cy;
-        E.ax = E.cx;
-        E.cx += length;
+        editorMark(1);
+        editorPlace(editorState()->cy, editorState()->cx + length);
     }
 }
 
@@ -43,12 +56,13 @@ static int search_folded = SEARCH_DEFAULT_FOLDED;
 
 static void repeatFind(int direction)
 {
+    const editor_state *doc = editorState();
     unsigned char fold[256];
     selection start;
-    int row = E.cy, col = E.cx;
+    int row = doc->cy, col = doc->cx;
     start = selected();
     if (!*last_query) {
-        strcpy(E.message, "Use Ctrl-F to enter search text.");
+        editorMessage("Use Ctrl-F to enter search text.");
         return;
     }
     if (SEARCH_SELECTS_MATCH) {
@@ -57,21 +71,23 @@ static void repeatFind(int direction)
     }
     if (last_folded)
         caseTable(fold);
-    E.marked = 0;
+    editorMark(0);
     if (!findOccurrence(last_query, last_folded ? fold : NULL, row, col + direction, direction)) {
-        strcpy(E.message, "Text not found.");
+        editorMessage("Text not found.");
         return;
     }
-    strcpy(E.message, last_query);
+    editorMessage(last_query);
     acceptMatch(strlen(last_query));
 }
 
 /* Keep the most recently typed bytes in view, including on 40-column DOS. */
 static void showPrompt(const char *label, const char *text, int length)
 {
-    int visible = E.width - (int)strlen(label) - 1;
-    sprintf(E.message, "%s%s", label, text + (length > visible ? length - visible : 0));
-    editorRefreshScreen();
+    char prompt[81];
+    int visible = view.width - (int)strlen(label) - 1;
+    sprintf(prompt, "%s%s", label, text + (length > visible ? length - visible : 0));
+    editorMessage(prompt);
+    editorRefreshScreen(&view);
 }
 
 /* Preview uses the real caret so the viewport follows each hit. Keep the
@@ -79,29 +95,30 @@ static void showPrompt(const char *label, const char *text, int length)
  * turns a successful preview into the profile's persistent result. */
 static void editorFind(int folded)
 {
+    const editor_state *doc = editorState();
     char query[PROMPT_LIMIT + 1];
-    int len = 0, x = E.cx, y = E.cy, row, col, step, c;
+    int len = 0, x = doc->cx, y = doc->cy, row, col, step, c;
     screen_row top;
     unsigned char fold[256];
     selection origin;
-    int marked = E.marked;
+    int marked = doc->marked;
     origin = selected();
-    top = E.top;
-    E.marked = 0;
+    top = view.top;
+    editorMark(0);
     if (folded)
         caseTable(fold);
     query[0] = 0;
     for (;;) {
         showPrompt(folded ? "Find (ignore case): " : FIND_EXACT_LABEL, query, len);
-        c = editorReadSearchKey();
+        c = readSearchKey();
         if (c == HELP_KEY) {
-            editorHelp();
+            help(view.height);
             continue;
         }
         if (c == ENTER_KEY && !len && SEARCH_SELECTS_MATCH && *last_query) {
             strcpy(query, last_query);
             len = strlen(query);
-            E.matchlen = findOccurrence(query, folded ? fold : NULL, origin.y, origin.x + marked, 1)
+            view.matchlen = findOccurrence(query, folded ? fold : NULL, origin.y, origin.x + marked, 1)
                              ? len
                              : 0;
         }
@@ -110,21 +127,22 @@ static void editorFind(int folded)
                 strcpy(last_query, query);
                 last_folded = folded;
             }
-            strcpy(E.message, c == ENTER_KEY && len && !E.matchlen ? "Text not found." : "");
+            editorMessage(c == ENTER_KEY && len && !view.matchlen ? "Text not found." : "");
             break;
         }
         row = SEARCH_SELECTS_MATCH ? origin.y : y;
         col = SEARCH_SELECTS_MATCH ? origin.x + marked : x;
         step = 1;
-        if (c == TOGGLE_CASE) {
+        if (c == CTRL_KEY('S')) {
             search_folded = folded = !folded;
             if (folded)
                 caseTable(fold);
-        } else if (c == ARROW_UP || c == ARROW_LEFT || c == ARROW_DOWN || c == ARROW_RIGHT) {
-            step = c == ARROW_UP || c == ARROW_LEFT ? -1 : 1;
-            if (E.matchlen) {
-                row = E.cy;
-                col = E.cx + step;
+        } else if (c == ARROW_UP || c == ARROW_LEFT || c == ARROW_DOWN || c == ARROW_RIGHT ||
+                   c == CTRL_KEY('N') || c == CTRL_KEY('P')) {
+            step = c == ARROW_UP || c == ARROW_LEFT || c == CTRL_KEY('P') ? -1 : 1;
+            if (view.matchlen) {
+                row = doc->cy;
+                col = doc->cx + step;
             }
         } else {
             if (c == BACKSPACE_KEY && len)
@@ -139,24 +157,27 @@ static void editorFind(int folded)
                 continue;
             query[len] = 0;
         }
-        E.matchlen = len && findOccurrence(query, folded ? fold : NULL, row, col, step) ? len : 0;
+        view.matchlen = len && findOccurrence(query, folded ? fold : NULL, row, col, step) ? len : 0;
     }
-    if (c != ENTER_KEY || !E.matchlen) {
-        E.cx = x;
-        E.cy = y;
-        E.top = top;
-        E.marked = SEARCH_SELECTS_MATCH && marked;
+    if (c != ENTER_KEY || !view.matchlen) {
+        if (marked) {
+            editorPlace(doc->ay, doc->ax);
+            editorMark(1);
+        }
+        editorPlace(y, x);
+        view.top = top;
     } else {
         acceptMatch(len);
     }
-    E.matchlen = 0;
+    view.matchlen = 0;
 }
 
-enum prompt_kind { NAME_FIELD, PATTERN_FIELD, REPLACEMENT_FIELD };
+enum prompt_kind { NAME_FIELD, LINE_FIELD, PATTERN_FIELD, REVIEW_FIELD, REPLACEMENT_FIELD };
 
-/* Only the pattern field owns the case toggle. Both search fields accept
- * literal tabs and use the same cancel/help bindings. */
-static int textPrompt(const char *label, char *text, int limit, enum prompt_kind kind, int *folded)
+/* Ctrl-S changes the search preference only while entering a pattern.
+ * Search and replacement text accept literal tabs. */
+static int textPrompt(const char *label, char *text, int limit, enum prompt_kind kind,
+                      int *folded)
 {
     int key, len = 0;
     const char *caption;
@@ -165,20 +186,22 @@ static int textPrompt(const char *label, char *text, int limit, enum prompt_kind
         caption = label;
         if (kind == PATTERN_FIELD)
             caption = *folded ? "Replace all (ignore case): " : REPLACE_EXACT_LABEL;
+        if (kind == REVIEW_FIELD)
+            caption = *folded ? "Review (ignore case): " : "Review (exact case): ";
         showPrompt(caption, text, len);
-        key = kind != NAME_FIELD ? editorReadSearchKey() : editorReadKey();
-        if (key == TOGGLE_CASE && kind == PATTERN_FIELD) {
+        key = kind != NAME_FIELD ? readSearchKey() : editorReadKey();
+        if (key == CTRL_KEY('S') && (kind == PATTERN_FIELD || kind == REVIEW_FIELD)) {
             search_folded = *folded = !*folded;
             continue;
         }
         if (key == ESC_KEY || key == ENTER_KEY) {
             if (key == ENTER_KEY)
                 return 1;
-            strcpy(E.message, "Cancelled.");
+            editorMessage("Cancelled.");
             return 0;
         }
         if (key == HELP_KEY)
-            editorHelp();
+            help(view.height);
         else if (key == BACKSPACE_KEY && len)
             --len;
         else if ((kind != NAME_FIELD && key == TAB_KEY) || (key >= 32 && key <= 255)) {
@@ -191,21 +214,69 @@ static int textPrompt(const char *label, char *text, int limit, enum prompt_kind
     }
 }
 
-static int editorReplace(int folded)
+/* Parse a one-based logical line. Five digits can overflow a 16-bit int,
+ * so narrow only after validating the full number against the document. */
+static void goToLine(void)
+{
+    char input[6], message[48];
+    int i;
+    long number = 0;
+    if (!textPrompt("Go to line: ", input, 5, LINE_FIELD, NULL))
+        return;
+    for (i = 0; input[i] >= '0' && input[i] <= '9'; ++i)
+        number = number * 10 + input[i] - '0';
+    if (input[i] || number < 1 || number > editorRows()) {
+        sprintf(message, "Enter a line from 1 to %d.", editorRows());
+        editorMessage(message);
+        return;
+    }
+    editorMark(0);
+    editorPlace((int)number - 1, 0);
+    editorMessage("");
+}
+
+/* The core keeps the original text intact during the entire review. */
+static int confirmMatch(int length)
+{
+    int key;
+    for (;;) {
+        view.matchlen = length;
+        editorMessage("Y replace  N skip  A all  Esc cancel");
+        editorRefreshScreen(&view);
+        view.matchlen = 0;
+        key = readSearchKey();
+        switch (key) {
+        case 'Y': case 'y': return MATCH_YES;
+        case 'N': case 'n': return MATCH_SKIP;
+        case 'A': case 'a': return MATCH_REST;
+        case ESC_KEY: return MATCH_CANCEL;
+        case HELP_KEY: help(view.height); break;
+        }
+    }
+}
+
+static int editorReplace(int folded, int review)
 {
     char from[PROMPT_LIMIT + 1], to[PROMPT_LIMIT + 1];
     unsigned char table[256];
-    if (!textPrompt(NULL, from, PROMPT_LIMIT, PATTERN_FIELD, &folded))
+    screen_row top;
+    int ok;
+    if (!textPrompt(NULL, from, PROMPT_LIMIT, review ? REVIEW_FIELD : PATTERN_FIELD, &folded))
         return 1;
     if (!*from) {
-        strcpy(E.message, "Replace cancelled.");
+        editorMessage("Replace cancelled.");
         return 1;
     }
     if (!textPrompt("With: ", to, PROMPT_LIMIT, REPLACEMENT_FIELD, NULL))
         return 1;
     if (folded)
         caseTable(table);
-    return replaceAll(from, to, folded ? table : NULL);
+    if (!review)
+        return replaceAll(from, to, folded ? table : NULL);
+    top = view.top;
+    ok = replaceMatches(from, to, folded ? table : NULL, confirmMatch);
+    view.top = top;
+    return ok;
 }
 
 static int promptName(const char *label, char *name)
@@ -213,114 +284,106 @@ static int promptName(const char *label, char *name)
     if (!textPrompt(label, name, FS_NAME - 1, NAME_FIELD, NULL))
         return 0;
     if (!validName(name)) {
-        strcpy(E.message, "Invalid filename.");
+        editorMessage("Invalid filename.");
         return 0;
     }
     return 1;
 }
 
-/* Keep the current document and its undo records until the new file has
- * loaded in full. The clipboard belongs to the editor across opens. */
 static void openDocument(void)
 {
-    editor_state old;
     char name[FS_NAME];
     int key;
     if (!promptName("Open: ", name))
         return;
-    if (E.dirty) {
-        strcpy(E.message, "Discard changes and open? Y/N");
-        editorRefreshScreen();
+    if (editorState()->dirty) {
+        editorMessage("Discard changes and open? Y/N");
+        editorRefreshScreen(&view);
         key = editorReadKey();
         if (key != 'Y' && key != 'y') {
-            strcpy(E.message, "Open cancelled.");
+            editorMessage("Open cancelled.");
             return;
         }
     }
-    /* A shallow copy transfers ownership of the old rows to this local.
-     * While loading, E owns only the new rows, including a partial load. */
-    old = E;
-    memset(&E, 0, sizeof(E));
-    if (!editorOpen(name, 0)) {
-        freeRows(&E);
-        E = old;
-        strcpy(E.message, "Cannot load complete text file.");
-        return;
-    }
-    changedFrom(0, 0);
-    E.height = old.height;
-    E.width = old.width;
-    freeRows(&old);
-    forgetHistory();
+    if (!editorOpen(name, 0))
+        editorMessage("Cannot load complete text file.");
 }
 
-/* Preserve the current name and disk fingerprint until the alternate
- * destination is committed. Esc also cancels after a missing directory. */
-static int saveDocument(int choose_name)
+/* The file adapter may name a recovery copy. Keep that information on
+ * screen through a confirmation or a cancellation, including on CP/M. */
+static void overwriteNotice(const char *message, const char *suffix)
 {
-    char name[FS_NAME], original[FS_NAME];
+    char notice[160];
+    int length = strlen(message), room = sizeof(notice) - 1 - strlen(suffix);
+    if (length > room)
+        length = room;
+    memcpy(notice, message, length);
+    strcpy(notice + length, suffix);
+    editorMessage(notice);
+}
+
+/* Ordinary Save returns to the loop for confirmation. Save As keeps the
+ * proposed name local while the user confirms an overwrite or retries. */
+static void saveDocument(int choose_name)
+{
+    const editor_state *doc = editorState();
+    char name[FS_NAME], notice[160];
     const char *prompt = "Save as: ";
-    file_stamp saved;
-    int status, notice_length;
-    if (!choose_name && *E.filename) {
+    int status;
+    if (!choose_name && *doc->filename) {
         status = editorSave();
-        if (E.confirm_save)
-            strcat(E.message, " Ctrl-S replaces.");
+        if (overwritePending())
+            overwriteNotice(doc->message, " Ctrl-S replaces.");
         if (status != SAVE_OTHER_NAME)
-            return status;
+            return;
         prompt = "Path not found. Save as: ";
     }
-    saved = E.saved;
-    strcpy(original, E.filename);
     while (promptName(prompt, name)) {
-        strcpy(E.filename, name);
-        E.saved.size = -1;
         do {
-            status = editorSave();
-            if (status == 1)
-                return 1;
-            if (E.confirm_save) {
-                /* Keep the adapter's recovery notice through cancellation. */
-                notice_length = strlen(E.message);
-                strcat(E.message, " Ctrl-S replaces.");
-                editorRefreshScreen();
+            status = editorSaveAs(name);
+            if (overwritePending()) {
+                strcpy(notice, doc->message);
+                overwriteNotice(notice, " Ctrl-S replaces.");
+                editorRefreshScreen(&view);
                 if (editorReadKey() != CTRL_KEY('S')) {
-                    E.confirm_save = 0;
-                    strcpy(E.message + notice_length, " Save cancelled.");
+                    cancelOverwrite();
+                    overwriteNotice(notice, " Save cancelled.");
                 }
             }
-        } while (E.confirm_save);
-        strcpy(E.filename, original);
-        E.saved = saved;
+        } while (overwritePending());
         if (status != SAVE_OTHER_NAME)
-            break;
+            return;
         prompt = "Path not found. Save as: ";
     }
-    return 0;
 }
 
 /* Each iteration paints the result of the previous command, reads a key,
  * then dispatches it. Selection and confirmation persist across iterations. */
-void editorLoop(void)
+void editorLoop(help_page showHelp, int height, int width)
 {
-    int c, movement, confirm = 0, ok, was_dirty;
+    const editor_state *doc = editorState();
+    int c, movement, confirm = 0, ok;
     selection s;
-    strcpy(E.message, HELP_HINT);
+    help = showHelp;
+    memset(&view, 0, sizeof(view));
+    view.height = height;
+    view.width = width;
+    editorMessage(HELP_HINT);
     for (;;) {
-        editorRefreshScreen();
+        editorRefreshScreen(&view);
         c = editorReadKey();
         movement = c & ~SELECT_KEY;
         if (movement != ARROW_UP && movement != ARROW_DOWN && movement != PAGE_UP &&
             movement != PAGE_DOWN)
-            E.goal = 0;
+            view.goal = 0;
         /* Overwrite consent applies only to the immediately repeated Save.
          * editorSave rechecks the observed version even on that retry. */
         if (c != CTRL_KEY('S'))
-            E.confirm_save = 0;
+            cancelOverwrite();
         if (c == CTRL_KEY('Q')) {
-            if (!E.dirty || confirm)
+            if (!doc->dirty || confirm)
                 return;
-            strcpy(E.message, "Unsaved changes. Press Ctrl-Q again to discard.");
+            editorMessage("Unsaved changes. Press Ctrl-Q again to discard.");
             confirm = 1;
             continue;
         }
@@ -328,29 +391,32 @@ void editorLoop(void)
         ok = 1;
         s = selected();
         if (c & SELECT_KEY) {
-            if (!E.marked) {
-                E.ax = E.cx;
-                E.ay = E.cy;
-                E.marked = 1;
-            }
-            editorMoveCursor(c & ~SELECT_KEY);
+            if (!doc->marked)
+                editorMark(1);
+            editorMoveCursor(&view, c & ~SELECT_KEY);
             continue;
         }
         switch (c) {
         case MARK_KEY:
-            E.marked = !E.marked;
-            E.ax = E.cx;
-            E.ay = E.cy;
-            strcpy(E.message, E.marked ? "Select with movement keys." : "Selection cleared.");
+            editorMark(!doc->marked);
+            editorMessage(doc->marked ? "Select with movement keys." : "Selection cleared.");
             break;
         case CTRL_KEY('C'):
             ok = copySelection(s);
             if (ok && LATCH_SELECTION)
-                E.marked = 0;
+                editorMark(0);
             break;
+        case CTRL_KEY('G'):
+            goToLine();
+            break;
+        case CTRL_KEY('W'):
         case CTRL_KEY('R'):
-        case REPLACE_FOLDED:
-            ok = editorReplace(c == REPLACE_FOLDED || search_folded);
+        case CTRL_KEY('T'):
+            ok = editorReplace(c == CTRL_KEY('T') || search_folded, c == CTRL_KEY('W'));
+            break;
+        case CTRL_KEY('K'):
+        case INSERT_KEY:
+            ok = applyEdit(INSERT_KEY, s);
             break;
         case UNDO_KEY:
             ok = undoEdit();
@@ -363,39 +429,35 @@ void editorLoop(void)
             ok = applyEdit(c, s);
             break;
         case ESC_KEY:
-            E.marked = 0;
+            editorMark(0);
             break;
         case HELP_KEY:
-            editorHelp();
+            help(view.height);
             break;
         case CTRL_KEY('O'):
             openDocument();
             break;
-        case FIND_NEXT:
-        case FIND_PREV:
-            repeatFind(c == FIND_NEXT ? 1 : -1);
+        case CTRL_KEY('N'):
+        case CTRL_KEY('P'):
+            repeatFind(c == CTRL_KEY('N') ? 1 : -1);
             break;
-        case SAVE_AS:
+        case CTRL_KEY('A'):
         case CTRL_KEY('S'):
-            was_dirty = E.dirty;
-            if (saveDocument(c == SAVE_AS) && was_dirty) {
-                /* Earlier undo positions now differ from the saved file. */
-                markHistoryDirty();
-            }
+            saveDocument(c == CTRL_KEY('A'));
             break;
         case CTRL_KEY('F'):
-        case FIND_FOLDED:
-            editorFind(c == FIND_FOLDED || search_folded);
+        case CTRL_KEY('D'):
+            editorFind(c == CTRL_KEY('D') || search_folded);
             break;
         default:
             if (c >= ARROW_LEFT) {
                 if (!LATCH_SELECTION)
-                    E.marked = 0;
-                editorMoveCursor(c);
+                    editorMark(0);
+                editorMoveCursor(&view, c);
             } else if (c == TAB_KEY || (c >= 32 && c <= 255))
                 ok = applyEdit(c, s);
         }
         if (!ok)
-            strcpy(E.message, "Edit refused. Line limit or insufficient memory.");
+            editorMessage("Edit refused. Line limit or insufficient memory.");
     }
 }

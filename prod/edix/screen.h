@@ -16,15 +16,12 @@ enum editor_key {
     END_KEY,
     PAGE_UP,
     PAGE_DOWN,
-    FIND_FOLDED,
-    REPLACE_FOLDED,
-    FIND_NEXT,
-    FIND_PREV,
-    SAVE_AS,
     HELP_KEY,
     MARK_KEY,
     UNDO_KEY,
-    TOGGLE_CASE
+    WORD_LEFT,
+    WORD_RIGHT,
+    INSERT_KEY
 };
 
 /* The adapter may OR this flag into a movement key to extend a selection. */

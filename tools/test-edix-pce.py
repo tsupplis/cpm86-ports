@@ -36,8 +36,65 @@ def verify(work):
         screen = guest.until(r"^F1 or Esc to return$")
         rows = screen.splitlines()
         assert rows[0] == "EDIX Help" and rows[24] == "F1 or Esc to return", screen
+        for binding in ("Ctrl-G", "Ctrl-Left/Right", "Ins / Ctrl-K", "Ctrl-W"):
+            assert binding in screen, (binding, screen)
+        # Each line now has two cells. Check the complete labels in their
+        # own column, including the last character of the longest label.
+        left = [row[:40].strip() for row in rows[1:24]]
+        right = [row[40:].strip() for row in rows[1:24]]
+        for label in ("MOVEMENT", "EDITING", "SELECTION", "Ctrl-J          Page down",
+                      "Ctrl-B then move  Select text", "Backspace / Del Delete left / at cursor",
+                      "Ctrl-Z          Undo (five edits)", "Ctrl-Left/Right Prev/next word (BIOS)"):
+            assert label in left, (label, left)
+        for label in ("FIND", "REPLACE", "FILES AND HELP", "Ctrl-F          Find and select a match",
+                      "Y / N / A     Replace / skip / all", "F1 / Ctrl-L     Help"):
+            assert label in right, (label, right)
         guest.monitor("key f1")
         guest.until(r"^F1 Help .*Ctrl-Q Quit$")
+        guest.monitor("key +ctrl g -ctrl")
+        guest.until(r"^Go to line:")
+        guest.type("1\n")
+        guest.until(r"^EDIX .*Ln 1/1 Col 1$")
+        guest.monitor("key +ctrl right -ctrl")
+        guest.until(r"Ln 1/1 Col 5$")
+        guest.monitor("key +ctrl left -ctrl")
+        guest.until(r"Ln 1/1 Col 1$")
+        guest.monitor("key right")
+        guest.until(r"Ln 1/1 Col 2$")
+        # Ctrl-Backspace sends 7Fh. Only the following Delete should edit.
+        guest.monitor("key +ctrl backspace -ctrl")
+        screen = guest.until(r"Ln 1/1 Col 2$")
+        assert screen.splitlines()[0] == "abcd", screen
+        guest.monitor("key delete")
+        guest.until(r"^acd$")
+        guest.monitor("key +ctrl z -ctrl")
+        guest.until(r"^abcd$")
+        guest.monitor("key end")
+        guest.until(r"Ln 1/1 Col 5$")
+        guest.monitor("key backspace")
+        guest.until(r"^abc$")
+        guest.monitor("key +ctrl z -ctrl")
+        guest.until(r"^abcd$")
+        guest.monitor("key home")
+        guest.until(r"Ln 1/1 Col 1$")
+        guest.monitor("key insert")
+        guest.until(r"^EDIX OVR ")
+        guest.type("z")
+        guest.until(r"^zbcd$")
+        guest.monitor("key +ctrl z -ctrl")
+        guest.until(r"^abcd$")
+        guest.monitor("key insert")
+        guest.until(r"^Insert mode\.$")
+        guest.monitor("key +ctrl w -ctrl")
+        guest.until(r"^Review \(ignore case\):")
+        guest.type("bc\n")
+        guest.until(r"^With:")
+        guest.type("z\n")
+        guest.until(r"^Y replace  N skip  A all  Esc cancel$")
+        guest.type("y")
+        guest.until(r"^azd$")
+        guest.monitor("key +ctrl z -ctrl")
+        guest.until(r"^abcd$")
         guest.type("x")
         guest.until(r"^xabcd$")
         guest.monitor("key +ctrl s -ctrl")
@@ -59,4 +116,4 @@ def verify(work):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="edix-pce-") as folder:
         verify(Path(folder))
-    print("PASS PC DOS EDIX: F1 help, edit, save, quit and exact file contents")
+    print("PASS PC DOS EDIX: help, navigation, overwrite, review, undo and saved bytes")

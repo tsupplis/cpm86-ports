@@ -21,16 +21,19 @@ int fs_exact(void);
 int fs_length(const char *name, long *length);
 int fs_setlength(const char *name, long length);
 int fs_tail(file_stamp *stamp, FILE *fp, long remaining);
-/* Publish a closed temporary. FS_CHANGED leaves the temporary in place and
- * writes the version now on disk to conflict (size -1 if it disappeared). */
-int fs_replace(const char *temporary, const char *destination,
-               const file_stamp *expected, file_stamp *conflict);
 int fs_stamp(const char *name, file_stamp *stamp);
 /* Exclusively create a sibling of destination and return its path in name.
  * The caller owns the stream and must finish and close it before commit. */
 FILE *fs_create(char *name, size_t namesize, const char *destination);
-/* 1 installed, 0 I/O failure, FS_CHANGED conflict. On failure the
- * temporary holds the edited copy. A NULL expected skips the version check. */
-int fs_commit(const char *temporary, const char *destination,
-              const char *keep, const file_stamp *expected);
+typedef struct {
+    char backup[FS_NAME]; /* previous version if cleanup or rollback failed */
+    file_stamp observed;  /* current version on FS_CHANGED, -1 if absent */
+} save_result;
+
+/* Install a closed temporary, optionally keeping the original at keep.
+ * Return 1 on installation, FS_CHANGED on version mismatch, 0 on error.
+ * Only success consumes the temporary. A NULL expected skips comparison.
+ * A nonempty backup names the original left outside its requested path. */
+int fs_commit(const char *temporary, const char *destination, const char *keep,
+              const file_stamp *expected, save_result *result);
 #endif

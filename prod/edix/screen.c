@@ -179,11 +179,28 @@ int screenReadKey(void)
         regs.x.ax = 0;
         int86(0x16, &regs, &regs);
         c = regs.h.al;
-        if (!c)
+        if (!c) {
+            /* The BIOS reports Alt-B/F as extended keys. Ordinary b/f have
+             * the same scans but a nonzero character byte. */
+            if (regs.h.ah == 0x30)
+                return WORD_LEFT;
+            if (regs.h.ah == 0x21)
+                return WORD_RIGHT;
             return editorScanKey(regs.h.ah);
+        }
     } else {
         while (!c)
             c = bdos(6, 255) & 255;
+        /* Both expanded and raw consoles send Alt-letter as lowercase
+         * ASCII | 0x80. On the BIOS path these bytes remain literal text. */
+        if (c == ('b' | 0x80))
+            return WORD_LEFT;
+        if (c == ('f' | 0x80))
+            return WORD_RIGHT;
+        /* Only the expanded console encodes the Delete key as ASCII DEL.
+         * The raw console and BIOS have a distinct Delete scan code. */
+        if (keyboard == EXPANDED_KEYS && c == 127)
+            return DEL_KEY;
         if (keyboard == CONCURRENT_KEYS &&
             ((c >= 0xbb && c <= 0xc4) || (c >= 0xc7 && c <= 0xd3)))
             return editorScanKey(c & 127);

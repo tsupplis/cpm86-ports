@@ -11,38 +11,67 @@ Its text model, editing commands and viewport are maintained in parallel with
 [DOS EDIT](https://github.com/tsupplis/msdos40-hacking/tree/main/edit).
 The two programs build independently.
 
-| Keys | Action |
-| --- | --- |
-| Arrows, Home, End, PgUp, PgDn | Move by character, display row, logical line boundary or screen |
-| Enter, Tab | Split the line or insert a tab |
-| Backspace or DEL, Ctrl-E | Delete before or at the cursor |
-| Ctrl-B, then movement | Start or extend a selection. Ctrl-B again or Esc clears it |
-| Ctrl-C, Ctrl-X, Ctrl-V | Copy, cut or paste. Typing, Enter or paste replaces selected text |
-| Ctrl-U | Undo up to five edits. Replace-all counts as one edit |
-| Ctrl-F, Ctrl-D | Find and select a match. Ctrl-D starts a case-insensitive Find |
-| Arrows in Find, Enter, Esc | Visit occurrences, accept a match or restore the starting position |
-| Ctrl-N, Ctrl-P | Repeat the last search forward or backward, wrapping at either end |
-| Ctrl-R, Ctrl-T | Replace all literal matches. Ctrl-T starts a case-insensitive Replace |
-| Ctrl-O, Ctrl-S, Ctrl-A | Open, save or save under another name |
-| F1 | Open or close quick help while editing or entering a filename, search or replacement. Esc also closes help |
-| Ctrl-G, Ctrl-L | Alternative help keys in the document (Ctrl-G) and in Find or Replace (Ctrl-L) |
-| Ctrl-Q | Quit. Repeat to discard unsaved changes |
+## Editing
 
-Find and Replace All start with ASCII case-insensitive matching. Press Ctrl-S in
-the search-text field to toggle exact case for subsequent searches and replacements.
-Enter in an empty Find field reuses the last search. Ctrl-G, Ctrl-Q or Esc
-cancels either prompt. A found match becomes the selection; type to replace it.
+| Action | EDIT | EDIX |
+| --- | --- | --- |
+| Move by character or wrapped row | Arrows | Arrows |
+| Start / end of logical line | Home / End | Home / End |
+| Page up / down | PgUp / PgDn | PgUp / PgDn or Ctrl-J for down |
+| **Go to line** | Ctrl-G | Ctrl-G |
+| **Previous / next word** | Ctrl-Left / Ctrl-Right | Alt-B / Alt-F on CP/M, Ctrl-Left / Ctrl-Right on BIOS consoles |
+| **Toggle insert / overwrite** | Ins or Ctrl-K | Ins or Ctrl-K |
+| Split line / type tab | Enter / Tab | Enter / Tab |
+| Delete left / at cursor | Backspace / Del | Backspace / Del |
+| Select | Hold Shift while moving | Ctrl-B, then move |
+| Clear selection | Esc | Esc or Ctrl-B |
+| Copy / cut / paste | Ctrl-C / Ctrl-X / Ctrl-V | Ctrl-C / Ctrl-X / Ctrl-V |
+| Undo up to five edits | Ctrl-Z | Ctrl-Z |
+| Find / find ignoring case | Ctrl-F / Ctrl-D | Ctrl-F / Ctrl-D |
+| Next / previous match | Ctrl-N / Ctrl-P | Ctrl-N / Ctrl-P |
+| Replace all / ignore case | Ctrl-R / Ctrl-T | Ctrl-R / Ctrl-T |
+| **Review replacements** | Ctrl-W | Ctrl-W |
+| Toggle case in a search pattern | Ctrl-S | Ctrl-S |
+| Cancel Find, Replace or Go | Esc or Ctrl-Q | Esc or Ctrl-Q |
+| Open / save / save as | Ctrl-O / Ctrl-S / Ctrl-A | Ctrl-O / Ctrl-S / Ctrl-A |
+| Help | F1 | F1 or Ctrl-L |
+| Quit, twice to discard unsaved changes | Ctrl-Q | Ctrl-Q |
 
-Search and replacement fields hold 64 bytes. An empty replacement deletes matches.
-Long lines wrap on screen. Saving writes CRLF for each entered line break and
-preserves a missing final newline. The clipboard survives opening another file.
+**Navigation and typing.** Ctrl-G takes a line number starting at 1.
+Screen wraps do not count as lines. Word movement treats letters, digits,
+underscores and bytes above 127 as word characters. In OVR mode, typing
+replaces one byte or appends at the end of a line. Enter still splits the
+line. Typing, Enter or paste replaces selected text in either mode.
+The clipboard and typing mode survive opening another file.
+
+**Search.** EDIT starts in exact mode and uses the DOS uppercase table for
+case-insensitive matches. EDIX starts in ASCII ignore-case mode. Ctrl-S
+while entering a pattern changes the case preference for subsequent searches
+and replacements. Arrows or Ctrl-N / Ctrl-P visit hits in Find. Enter accepts
+a hit. EDIT leaves the caret at its start and EDIX selects the text. After
+accepting, Ctrl-N / Ctrl-P repeat the search with wraparound. Esc or Ctrl-Q
+cancels the preview and restores the original position and selection.
+
+**Replacement.** Enter the search text, then the replacement. Leave the
+replacement empty to delete matches. Ctrl-R and Ctrl-T replace all at once.
+Ctrl-W reviews changes from the start of the file. Press Y to replace,
+N to skip or A to replace this and all remaining matches. Esc or Ctrl-Q
+discards the entire review, including earlier Y answers. One undo reverses
+the completed set. Search and replacement fields each hold 64 bytes.
+
+**EDIX shortcuts.** Ctrl-G now opens Go to line. Ctrl-L opens Help in
+the document and prompts. F1 or Esc closes Help. Enter in an empty Find
+field reuses the last search. Ctrl-Q in a search returns to editing.
 
 On single-user IBM PC CP/M-86, EDIX reads the BIOS keyboard. On Concurrent
 systems it reads the active BDOS console. With a reported level of 3.0 or
 later, EDIX disables function-key expansion on entry and enables it on exit.
-Earlier Concurrent consoles supply expanded key sequences, so F1 depends on
-the console mapping. Ctrl-G in the document and Ctrl-L in Find or Replace
-also open help. CP/M display output uses the 24-row VT52 console.
+On earlier Concurrent consoles, End and F1 depend on the terminal mapping.
+In expanded mode EDIX interprets 08h as Backspace and 7Fh as Delete.
+CP/M uses a 24-row VT52 display. Alt-B and Alt-F move to the previous
+and next word on both single-user and Concurrent CP/M.
+Single-user CP/M also accepts Ctrl-Left and Ctrl-Right. Concurrent CP/M
+reserves Ctrl-keypad combinations for its virtual consoles.
 
 On DOS, EDIX reads the IBM BIOS keyboard (INT 16h) and draws on the active
 BIOS text page (INT 10h). The DOS build uses 25 rows and keeps the same
@@ -50,6 +79,7 @@ editing keys, including F1 for help.
 
 ## Files and recovery
 
+Saving uses CRLF for each entered line break and preserves a missing final newline.
 EDIX reads through the first Ctrl-Z or the recorded end of file. Embedded NUL
 before that point rejects the load. A failed Open preserves the document and
 its undo history. On exact-length kernels, EDIX reads and writes the byte count
@@ -66,20 +96,32 @@ Ctrl-S to overwrite that version. Another change requires another confirmation.
 `make` builds both binaries with Aztec C. Use `make edix.cmd` for CP/M-86 or
 `make edix.com` for DOS 1.x. `make test` exercises the CP/M editor and runs
 the transactional save diagnostics against both runtimes under emu2.
+`make test-build` builds the diagnostics in `tests/work/`. The file tests
+substitute allocator and stream calls at compile time. The key tests supply
+console reads and a BDOS version at link time. Neither uses private editor state.
+
+`make bench` measures both formats under emu2. The benchmark links production
+editing and file objects without the commands, display or fault injectors.
+Each workload opens a 1 KiB line, then appends 6,000 bytes, runs 6,000
+insert/undo pairs in the middle or runs 30 pairs of reverse searches (hit
+and miss). The median of five runs after one warm-up includes startup and
+file loading. Timings are optional and have no pass threshold.
 
 From the repository root, run `make test-edix-pce` to exercise the production
 DOS binary with PCE and mtools. It boots a temporary copy of
-`ref/pcdos-1.1.img`, opens and closes F1 help, edits a file, saves, quits to
+`ref/pcdos-1.1.img`, checks F1 help, word movement, overwrite, review and undo, saves, quits to
 DOS and checks the exact bytes on the floppy.
 
 The following files are mirrored as ordinary source in both editor directories.
 
 | File | Responsibility |
 | --- | --- |
-| edcore.c | Rows, clipboard ownership, undo, search, replacement and viewport |
-| edcmd.c | Interactive commands, prompts and document switching |
-| editor.h | Document state and editor interfaces |
+| edcore.c | Rows, caret, selection, clipboard, undo, search and replacement |
+| edview.c | Wrapped layout, movement and painting |
+| edcmd.c | Interactive commands, prompts, viewport and overwrite confirmation |
+| editor.h | Read-only document access and editor interfaces |
 | screen.h | Console input and drawing interface |
+| tests/bench.c, tests/bench.py | Editing workloads and emu2 timings |
 
 Port a common change to both copies and test each checkout with its own tools.
 To check alignment, run `diff` or `cmp` on each pair of files. Neither build
@@ -110,14 +152,19 @@ Consider pressing Backspace at the start of the second line of a file.
    into display columns and wrapped rows. A tab occupies one stored byte
    but can cover up to eight cells. A visual wrap has no stored break to
    delete. The renderer passes complete display rows to `screenLine` and
-   finishes the frame with `screenCursor`. See [editor.h](editor.h) and
+   finishes the frame with `screenCursor`. See [edview.c](edview.c) and
    [screen.h](screen.h).
 
-**Opening another file.** `openDocument` keeps the old row table alive
-while `editorOpen` builds the new one. On failure it frees the partial load
-and restores the old state. On success it frees the old rows and discards
-their undo records. The clipboard owns its text separately and survives
-the switch. See [edcmd.c](edcmd.c) and [docfile.c](docfile.c).
+**Typing and splitting.** The core tracks spare space for one line. Repeated
+typing grows it in 16-byte steps with an exact-size retry if memory is tight.
+Plain typed bytes can be undone without allocating memory. A split copies
+the shorter half so a tiny prefix does not retain a long line's allocation.
+
+**Opening another file.** `editorOpen` stages rows and disk metadata in
+[docfile.c](docfile.c). A failed load frees only the staged rows.
+`installDocument` in [edcore.c](edcore.c) takes ownership on success,
+resets undo and preserves the clipboard. Save As adopts the new name and
+clean undo position only after the replacement succeeds.
 
 **Tracing a CP/M save.** If the final record looks padded or truncated,
 start with `fs_length` and `fs_setlength`. On a kernel with byte-count
@@ -126,12 +173,13 @@ A count of zero in a nonempty file means the record is full. On a
 record-only kernel, the text reader stops at Ctrl-Z and the disk fingerprint
 still includes the tail. EDIX closes the new file and sets its length
 before trying to replace the original. A conflict leaves the completed
-temporary on disk and reports its name. See [filelen.c](filelen.c),
+temporary on disk and reports its name. If rollback fails, the status
+line names both the old and edited copies. See [filelen.c](filelen.c),
 [docfile.c](docfile.c) and [fsave.c](fsave.c).
 
 **Tracing a CP/M key or redraw.** Start in `screenOpen` to see which
 keyboard encoding the console supplies. `screenReadKey` decodes it, then the
-document or prompt reader interprets context-sensitive keys such as Ctrl-G.
+command loop interprets context-sensitive keys such as Ctrl-Q.
 For a missing or scrolling Help title, count one title, 22 bindings and one
 footer. The editor uses rows 1–24, and disables terminal auto-wrap while
 painting the bottom-right cell. The queued-key diagnostic exercises input

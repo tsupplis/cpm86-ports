@@ -18,11 +18,11 @@ def check(build, mode):
         env = dict(os.environ, EMU2_DRIVE_B=str(drive))
         if build == 'com':
             env['EMU2_DOSVER'] = '1.10'
-        p = subprocess.run(['emu2', str(root / f'tests/testsave.{build}'), str(mode)],
+        p = subprocess.run(['emu2', str(root / f'tests/work/testsave.{build}'), str(mode)],
                            cwd=wd, env=env, stdin=subprocess.DEVNULL,
                            capture_output=True, start_new_session='CPM86_TEST_CONSOLE' not in os.environ, timeout=10)
         text = (p.stdout+p.stderr).decode('latin1')
-        assert 'SAVE PASS' in text and 'FAIL:' not in text, text
+        assert p.returncode == 0 and 'SAVE PASS' in text and 'FAIL:' not in text, text
         assert (wd / 'BASE.DAT').read_bytes() == b'DEFAULT DRIVE'
         assert (drive / 'FS0000.TMP').read_bytes() == b'OCCUPIED'
         contents = [f.read_bytes().rstrip(b'\0\x1a') for f in drive.iterdir()]
@@ -32,6 +32,9 @@ def check(build, mode):
             return
         if mode:
             assert b'OLD' in contents, (mode, contents)
+        if mode == 3:
+            assert not (drive / 'BASE.DAT').exists()
+            assert sorted(contents) == [b'NEW', b'OCCUPIED', b'OLD'], contents
         assert b'NEW' in contents, (mode, contents)
 
 

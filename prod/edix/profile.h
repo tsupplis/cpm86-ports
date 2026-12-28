@@ -11,5 +11,4 @@
 #define SEARCH_SELECTS_MATCH 1
 #define FIND_EXACT_LABEL "Find (exact case): "
 #define REPLACE_EXACT_LABEL "Replace all (exact case): "
-int editorReadSearchKey(void);
 #endif

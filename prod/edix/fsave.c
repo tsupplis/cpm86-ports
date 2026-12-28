@@ -96,97 +96,73 @@ int fs_stamp(const char *name, file_stamp *stamp)
     return ok;
 }
 
-/* Returns success once the replacement is installed. Cleanup failures keep
- * a recoverable backup and are reported without undoing the new output. */
-static int commit(const char *temporary, const char *destination, const char *keep,
-                  const file_stamp *expected, file_stamp *conflict)
+/* Keep storage independent of the console. The caller needs the actual
+ * recovery names even after a complete screen redraw. */
+int fs_commit(const char *temporary, const char *destination, const char *keep,
+              const file_stamp *expected, save_result *result)
 {
     char backup[FS_NAME];
     FILE *old, *reserved;
     int exists, status = 0;
-    file_stamp observed;
 
+    result->backup[0] = 0;
     old = fopen(destination, "r");
     exists = old != NULL;
-    if (old != NULL) {
-        if (fclose(old) != 0)
-            goto failed;
-    } else if (errno != ENOENT) {
-        goto failed;
-    }
+    if (exists) {
+        if (fclose(old))
+            return 0;
+    } else if (errno != ENOENT)
+        return 0;
     if (expected && exists != (expected->size >= 0)) {
-        if (conflict) {
-            conflict->size = -1;
-            if (exists && !fs_stamp(destination, conflict))
-                goto failed;
-        }
+        result->observed.size = -1;
+        if (exists && !fs_stamp(destination, &result->observed))
+            return 0;
         return FS_CHANGED;
     }
-    backup[0] = 0;
     if (exists) {
         reserved = fs_create(backup, sizeof(backup), destination);
-        if (reserved == NULL)
-            goto failed;
-        if (fclose(reserved) != 0 || unlink(backup) != 0)
-            goto failed;
-        if (fs_move(destination, backup) != 0)
-            goto failed;
-        /* Compare the file actually moved aside, closing the race between
-         * inspection and backup. The platform move must refuse an occupied destination. */
+        if (!reserved || fclose(reserved) || unlink(backup))
+            return 0;
+        if (fs_move(destination, backup))
+            return 0;
+        /* Compare the file actually moved aside. A change between the
+         * initial check and the move still requires confirmation. */
         if (expected) {
-            if (!fs_stamp(backup, &observed))
+            if (!fs_stamp(backup, &result->observed))
                 goto restore;
-            if (observed.size != expected->size || observed.crc != expected->crc) {
-                if (conflict)
-                    *conflict = observed;
+            if (result->observed.size != expected->size || result->observed.crc != expected->crc) {
                 status = FS_CHANGED;
                 goto restore;
             }
         }
     }
-    if (fs_move(temporary, destination) != 0)
+    if (fs_move(temporary, destination))
         goto restore;
-    if (exists) {
-        if (keep != (const char *)0) {
-            if (fs_same(keep, destination)) {
-                fprintf(stderr, "Backup retained at %s\n", backup);
-                return 1;
-            }
-            old = fopen(keep, "r");
-            if (old != NULL) {
-                fclose(old);
-                if (unlink(keep) != 0) {
-                    fprintf(stderr, "Backup retained at %s\n", backup);
-                    return 1;
-                }
-            }
-            if (fs_move(backup, keep) != 0)
-                fprintf(stderr, "Backup retained at %s\n", backup);
-        } else if (unlink(backup) != 0) {
-            fprintf(stderr, "Backup retained at %s\n", backup);
-        }
+
+    /* Once installed, a failure to dispose of the old version must not
+     * cause the caller to retry a successful save. */
+    if (!exists)
+        return 1;
+    if (!keep) {
+        if (unlink(backup))
+            strcpy(result->backup, backup);
+    } else {
+        if (fs_same(keep, destination))
+            goto retained;
+        old = fopen(keep, "r");
+        if (old && (fclose(old) || unlink(keep)))
+            goto retained;
+        if (fs_move(backup, keep))
+            goto retained;
     }
     return 1;
+retained:
+    strcpy(result->backup, backup);
+    return 1;
 restore:
-    if (exists && fs_move(backup, destination) != 0) {
-        fprintf(stderr, "Previous file retained at %s\n", backup);
-        status = 0;
+    if (exists && fs_move(backup, destination)) {
+        strcpy(result->backup, backup);
+        return 0;
     }
-    if (status == FS_CHANGED)
-        return status;
-failed:
-    fprintf(stderr, "Replacement retained at %s\n", temporary);
-    return 0;
-}
-
-int fs_commit(const char *temporary, const char *destination, const char *keep,
-              const file_stamp *expected)
-{
-    return commit(temporary, destination, keep, expected, NULL);
-}
-
-int fs_replace(const char *temporary, const char *destination, const file_stamp *expected,
-               file_stamp *conflict)
-{
-    return commit(temporary, destination, NULL, expected, conflict);
+    return status;
 }
