@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <regs.h>
 #include "fsave.h"
+#include "fsplat.h"
 
 static unsigned char upper(unsigned char c)
 {
@@ -45,7 +46,7 @@ static int fileKey(const char *name, unsigned char *key)
              (!memcmp(key + 1, "COM", 3) || !memcmp(key + 1, "LPT", 3)));
 }
 
-int validName(const char *name)
+int fs_valid(const char *name)
 {
     unsigned char key[12];
     return fileKey(name, key);

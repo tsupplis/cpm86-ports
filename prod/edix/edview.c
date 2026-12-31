@@ -4,7 +4,8 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "editor.h"
+#include "edcore.h"
+#include "edview.h"
 #include "screen.h"
 #include "profile.h"
 
@@ -245,22 +246,118 @@ void editorMoveCursor(editor_view *view, int key)
     }
 }
 
+/* Shorten a long path from the left. Both limits leave room for a complete
+ * 8.3 name after the ellipsis. */
+static const char *shortName(const char *path, int width, const char **ellipsis)
+{
+    int length = strlen(path), limit = width == 40 ? 15 : 32;
+    *ellipsis = length > limit ? "..." : "";
+    return length > limit ? path + length - (limit - 3) : path;
+}
+
 static int before(screen_row a, screen_row b)
 {
     return a.line < b.line || (a.line == b.line && a.part < b.part);
 }
 
+/* One screen row under construction, with its highlighted columns. */
+typedef struct {
+    char text[81];
+    int size, first, last;
+} display_row;
+
+/* Copy up to count bytes and stop before a control character. */
+static int copyPlain(char *to, const char *from, int count)
+{
+    int left = count;
+    while (left && (unsigned char)*from >= 32) {
+        *to++ = *from++;
+        --left;
+    }
+    return count - left;
+}
+
+/* Show a line from byte i until the row is full. Return the next byte. Bytes
+ * from start up to end are highlighted. Both supported widths are multiples
+ * of the eight-column tab stop, so a tab ends at or before the next wrap. */
+static int fillRow(display_row *out, line_view r, int i, int width, int start, int end)
+{
+    int n = 0, bytes, cells, stop;
+    while (i < r.size && n < width) {
+        bytes = r.size - i < width - n ? r.size - i : width - n;
+        bytes = cells = copyPlain(out->text + n, r.chars + i, bytes);
+        if (!bytes) {
+            bytes = cells = 1;
+            if (r.chars[i] == '\t') {
+                cells = 8 - (n & 7);
+                memset(out->text + n, ' ', cells);
+            } else
+                out->text[n] = '?';
+        }
+        if (start >= i && start < i + bytes)
+            out->first = n + start - i;
+        stop = end < i + bytes ? end : i + bytes;
+        n += cells;
+        i += bytes;
+        if (stop > start && stop > i - bytes)
+            out->last = n - (i - stop);
+    }
+    out->size = n;
+    return i;
+}
+
+/* Count the screen rows from one position to another, negative if to comes
+ * first. The count stops once it is too large to matter. */
+static int rowsBetween(const editor_view *view, screen_row from, screen_row to)
+{
+    int n = 0;
+    if (before(to, from))
+        return -rowsBetween(view, to, from);
+    while (n < 2 * view->height && before(from, to)) {
+        from = shiftRows(from, 1, view->width);
+        ++n;
+    }
+    return n;
+}
+
+/* Most of the text stays visible when the view moves by less than a page, or
+ * the document gains or loses lines at the caret. Move that part of the
+ * screen first. A wrong guess costs time only: later painting corrects it.
+ * The change begins at the old or the new caret, whichever comes first. At
+ * the left margin that row moves too. */
+static void scrollRows(const editor_view *view, int count, screen_row caret, int col)
+{
+    int first = 0;
+    if (!count && view->rows != editorRows()) {
+        count = view->rows - editorRows();
+        if (before(caret, view->at))
+            first = rowsBetween(view, view->top, caret);
+        else {
+            first = view->caret;
+            col = view->col;
+        }
+        if (col)
+            ++first;
+    }
+    if (count && first + (count < 0 ? -count : count) < view->height)
+        screenScroll(first, view->height - 1, count);
+}
+
 /* Keep the caret visible in wrapped coordinates, then paint from top.
  * The selection stays in file bytes until each displayed row is built.
- * Highlighting the blank tail of a row makes a selected newline visible. */
+ * Highlighting the blank tail of a row makes a selected newline visible.
+ * If only the caret moved, paint just the rows that scrolled into view. If
+ * its line changed too but wraps as before, paint just that line. */
 void editorRefreshScreen(editor_view *view)
 {
     const editor_state *doc = editorState();
-    char line[81], status[100];
+    char status[100];
+    display_row line;
+    const char *name, *ellipsis;
     long cursor;
-    screen_row caret, earliest, pos;
+    screen_row caret, earliest, pos, old;
     selection s;
-    int i, y, n, first, last, start, end, cursor_row = 0;
+    int i, y, start, end, count, edge, parts, caret_col, from = 0, to = view->height;
     line_view r;
 
     updateLayout();
@@ -268,7 +365,9 @@ void editorRefreshScreen(editor_view *view)
     s = selected();
     caret.line = doc->cy;
     caret.part = (int)(cursor / view->width);
+    caret_col = (int)(cursor % view->width);
     earliest = shiftRows(caret, 1 - view->height, view->width);
+    old = view->top;
     if (before(caret, view->top))
         view->top = caret;
     else if (before(view->top, earliest))
@@ -276,15 +375,41 @@ void editorRefreshScreen(editor_view *view)
     else if (view->top.part && view->top.part > lastPart(view->top.line, view->width))
         view->top.part = lastPart(view->top.line, view->width);
 
-    pos = view->top;
+    count = rowsBetween(view, old, view->top);
+    scrollRows(view, count, caret, caret_col);
+    /* A caret just past a full row adds a screen row, so moving it to or from
+     * there also moves the text below. */
+    edge = cursor && !caret_col && doc->cx == editorLine(doc->cy).size;
+    parts = lastPart(caret.line, view->width);
+    if (view->moved && !edge && !view->edge && count > -to && count < to &&
+        (view->changed < 0 || (!count && view->changed == caret.line &&
+                               view->at.line == caret.line && view->parts == parts))) {
+        view->caret += rowsBetween(view, view->at, caret) - count;
+        if (view->changed >= 0) {
+            from = view->caret - caret.part;
+            if (from + parts + 1 < to)
+                to = from + parts + 1;
+            if (from < 0)
+                from = 0;
+        } else if (count > 0)
+            from = to - count;
+        else
+            to = -count;
+    }
+    view->at = caret;
+    view->col = caret_col;
+    view->edge = edge;
+    view->parts = parts;
+    view->rows = editorRows();
+    pos = shiftRows(view->top, from, view->width);
     i = byteAtColumn(pos.line, (long)pos.part * view->width);
-    for (y = 0; y < view->height; ++y) {
-        n = first = last = 0;
+    for (y = from; y < to; ++y) {
+        line.size = line.first = line.last = 0;
         if (pos.line == editorRows())
-            line[n++] = '~';
+            line.text[line.size++] = '~';
         else {
             if (pos.line == caret.line && pos.part == caret.part)
-                cursor_row = y;
+                view->caret = y;
             r = editorLine(pos.line);
             start = pos.line == s.y ? s.x : 0;
             end = pos.line == s.endy ? s.endx : r.size;
@@ -294,39 +419,26 @@ void editorRefreshScreen(editor_view *view)
                 start = doc->cx;
                 end = start + view->matchlen;
             }
-            /* Both supported widths are multiples of the eight-column tab
-             * stop. A tab therefore ends at or before the next wrap. */
-            for (; i < r.size && n < view->width; ++i) {
-                unsigned char c = r.chars[i];
-                if (i == start)
-                    first = n;
-                if (c == '\t') {
-                    int spaces = 8 - (n & 7);
-                    memset(line + n, ' ', spaces);
-                    n += spaces;
-                } else
-                    line[n++] = (char)(c < 32 ? '?' : c);
-                if (i >= start && i < end)
-                    last = n;
-            }
-            if (n == view->width && (i < r.size || endCursor(pos.line)))
+            i = fillRow(&line, r, i, view->width, start, end);
+            if (line.size == view->width && (i < r.size || endCursor(pos.line)))
                 ++pos.part;
             else {
                 if (pos.line >= s.y && pos.line < s.endy) {
                     if (start == r.size)
-                        first = n;
-                    last = view->width;
+                        line.first = line.size;
+                    line.last = view->width;
                 }
                 ++pos.line;
                 pos.part = i = 0;
             }
         }
-        screenLine(y, line, n, 7, first, last);
+        screenLine(y, line.text, line.size, 7, line.first, line.last);
     }
-    sprintf(status, EDITOR_NAME " %s%.32s%s  Ln %d/%d Col %ld",
-            doc->overwrite ? "OVR " : "", *doc->filename ? doc->filename : "[Untitled]",
+    name = shortName(*doc->filename ? doc->filename : "[Untitled]", view->width, &ellipsis);
+    sprintf(status, EDITOR_NAME " %s%s%s%s  Ln %d/%d Col %ld",
+            doc->overwrite ? "OVR " : "", ellipsis, name,
             doc->dirty ? " *" : "", doc->cy + 1, editorRows(), cursor + 1);
     screenLine(view->height, status, strlen(status), 0x70, 0, 0);
     screenLine(view->height + 1, doc->message, strlen(doc->message), 7, 0, 0);
-    screenCursor(cursor_row, (int)(cursor % view->width));
+    screenCursor(view->caret, caret_col);
 }

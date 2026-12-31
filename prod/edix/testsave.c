@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "fsave.h"
+#include "fsplat.h"
 static int calls, failure;
 /* The first rename moves the original aside. The second installs the edit.
  * Mode 3 fails both installation and the attempt to restore the original. */
@@ -38,39 +39,33 @@ int main(int argc, char **argv)
 {
     FILE *f;
     char temp[FS_NAME];
-    save_result recovery;
-    file_stamp stamp;
+    char recovery[FS_NAME];
     int result;
 
     need(argc == 2, "mode argument");
-    stamp.size = 0;
-    stamp.crc = ~0UL;
-    fs_count(&stamp, "1234", 4);
-    fs_count(&stamp, "56789", 5);
-    need(stamp.size == 9 && ~stamp.crc == 0xcbf43926UL, "CRC-32 check vector");
     failure = atoi(argv[1]);
-    if (failure == 6) {
+    if (failure == 4) {
         /* Exercise the DOS backend itself, outside the fault injector. */
         need(fs_move("B:BASE.DAT", "B:FS0000.TMP") < 0, "occupied destination");
         puts("SAVE PASS");
         return 0;
     }
-    f = fs_create(temp, sizeof(temp), "B:BASE.DAT");
-    need(f != NULL && !strncmp(temp, "B:", 2), "same drive temporary");
+    need(fs_create(&f, temp, sizeof(temp), "B:BASE.DAT", 0) == SAVE_EXISTS, "existing file needs consent");
+    need(fs_create(&f, temp, sizeof(temp), "B:BASE.DAT", 1) == SAVE_OK && !strncmp(temp, "B:", 2), "same drive temporary");
     need(strcmp(temp, "B:FS0000.TMP"), "existing temporary preserved");
     need(fputs("NEW", f) != EOF && fclose(f) == 0, "finish temporary");
-    result = fs_commit(temp, "B:BASE.DAT",
-                       failure == 4 ? "B:BASE.BAK" : (failure == 5 ? "b:base.dat" : NULL), NULL, &recovery);
-    need(result == (failure == 0 || failure >= 4), "commit result");
-    need((recovery.backup[0] != 0) == (failure == 3 || failure == 5), "original recovery name");
-    if (!result)
+    /* A length can only be adjusted within the last 128-byte record. */
+    need(!fs_finish(temp, 200L), "short temporary refused");
+    need(fs_finish(temp, 3L), "complete temporary accepted");
+    result = fs_commit(temp, "B:BASE.DAT", recovery);
+    need(result == (failure ? SAVE_ERROR : SAVE_OK), "commit result");
+    need((*recovery != 0) == (failure == 3), "original recovery name");
+    if (failure)
         checkCopy(temp, "NEW");
-    if (recovery.backup[0])
-        checkCopy(recovery.backup, "OLD");
-    if (failure == 4)
-        checkCopy("B:BASE.BAK", "OLD");
+    if (*recovery)
+        checkCopy(recovery, "OLD");
     if (failure != 3)
-        checkCopy("B:BASE.DAT", result ? "NEW" : "OLD");
+        checkCopy("B:BASE.DAT", failure ? "OLD" : "NEW");
     puts("SAVE PASS");
     return 0;
 }

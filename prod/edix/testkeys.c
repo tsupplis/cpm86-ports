@@ -19,9 +19,14 @@ static const unsigned bios_keys[] = {
 };
 static unsigned bios_consumed;
 static unsigned consumed;
+static int protections; /* Concurrent Ctrl-C and disk-error settings */
 
 int queuedByte(int function, int parameter)
 {
+    if ((function == 109 && parameter == 0x8e) || (function == 45 && parameter == 255)) {
+        ++protections;
+        return 0;
+    }
     if (function != 6 || parameter != 255 || consumed == sizeof(keys)) {
         puts("Unexpected keyboard read.");
         exit(1);
@@ -88,6 +93,10 @@ int main(void)
         editorReadKey() != INSERT_KEY || editorReadKey() != END_KEY ||
         editorReadKey() != BACKSPACE_KEY || editorReadKey() != 0) { /* Ctrl-Backspace */
         puts("BIOS key translation failed.");
+        return 1;
+    }
+    if (protections != 4) { /* two for each Concurrent open, none on CP/M-86 */
+        puts("Console protection failed.");
         return 1;
     }
     puts("KEYS PASS");

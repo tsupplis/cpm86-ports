@@ -1,39 +1,31 @@
+/* Storage operations needed by docfile.c. Each platform implements them. */
 #ifndef FSAVE_H
 #define FSAVE_H
 #include <stdio.h>
-
 #define FS_NAME 128
-#define FS_CHANGED (-1)
-typedef struct {
-    long size; /* -1 means the name was absent when opened. */
-    unsigned long crc;
-} file_stamp;
+enum save_status { SAVE_OK, SAVE_EXISTS, SAVE_PROTECTED, SAVE_ERROR, SAVE_NO_PATH };
 
-void fs_count(file_stamp *stamp, const char *data, size_t count);
-/* Platform filename identity and same-drive move. A move must never replace
- * an occupied destination, including when restoring a backup. */
-int fs_same(const char *a, const char *b);
-int fs_move(const char *from, const char *to);
-/* Query kernel support for a byte count in the final 128-byte record. */
-int fs_exact(void);
-/* On success, length is a byte count or -1 for a record-only kernel.
- * Pass that value to fs_tail to fingerprint through the correct boundary. */
-int fs_length(const char *name, long *length);
-int fs_setlength(const char *name, long length);
-int fs_tail(file_stamp *stamp, FILE *fp, long remaining);
-int fs_stamp(const char *name, file_stamp *stamp);
+/* Check the spelling against the platform's filename rules. */
+int fs_valid(const char *name);
+/* Open an existing file for binary reading. length is its byte count, or
+ * -1 to read until end of file. NULL with errno ENOENT means it is absent. */
+FILE *fs_open(const char *name, long *length);
 /* Exclusively create a sibling of destination and return its path in name.
- * The caller owns the stream and must finish and close it before commit. */
-FILE *fs_create(char *name, size_t namesize, const char *destination);
-typedef struct {
-    char backup[FS_NAME]; /* previous version if cleanup or rollback failed */
-    file_stamp observed;  /* current version on FS_CHANGED, -1 if absent */
-} save_result;
-
-/* Install a closed temporary, optionally keeping the original at keep.
- * Return 1 on installation, FS_CHANGED on version mismatch, 0 on error.
- * Only success consumes the temporary. A NULL expected skips comparison.
- * A nonempty backup names the original left outside its requested path. */
-int fs_commit(const char *temporary, const char *destination, const char *keep,
-              const file_stamp *expected, save_result *result);
+ * On SAVE_OK the caller owns the stream and must close it before fs_finish.
+ * Other results leave no file. SAVE_EXISTS means that destination exists and
+ * replace is zero. Report a protected destination or a missing directory if
+ * the platform can tell. */
+int fs_create(FILE **file, char *name, size_t namesize, const char *destination, int replace);
+/* Zero if files hold only whole records, so text needs a final Ctrl-Z. */
+int fs_exact(void);
+/* Complete a closed temporary and check that it holds size bytes. Return
+ * nonzero on success. */
+int fs_finish(const char *temporary, long size);
+/* Delete a temporary. Return zero on success. */
+int fs_discard(const char *temporary);
+/* Install a finished temporary from the same directory, replacing destination
+ * if it exists. SAVE_OK consumes the temporary name. On other results the
+ * caller owns the temporary. backup holds FS_NAME bytes. If it is not empty,
+ * it names the old file after a failed cleanup or rollback. */
+int fs_commit(const char *temporary, const char *destination, char *backup);
 #endif

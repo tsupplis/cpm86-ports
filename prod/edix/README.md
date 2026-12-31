@@ -44,6 +44,10 @@ replaces one byte or appends at the end of a line. Enter still splits the
 line. Typing, Enter or paste replaces selected text in either mode.
 The clipboard and typing mode survive opening another file.
 
+**Undo.** Uninterrupted typing is one edit. So is a run of Backspace or of
+Del within a line. Moving the caret, changing the selection, saving or using
+another command starts a new one.
+
 **Search.** EDIT starts in exact mode and uses the DOS uppercase table for
 case-insensitive matches. EDIX starts in ASCII ignore-case mode. Ctrl-S
 while entering a pattern changes the case preference for subsequent searches
@@ -81,15 +85,28 @@ editing keys, including F1 for help.
 
 Saving uses CRLF for each entered line break and preserves a missing final newline.
 EDIX reads through the first Ctrl-Z or the recorded end of file. Embedded NUL
-before that point rejects the load. A failed Open preserves the document and
+before that point rejects the load. The message gives the reason. A failed Open preserves the document and
 its undo history. On exact-length kernels, EDIX reads and writes the byte count
 of the final 128-byte record. An existing text terminator is preserved. On
 record-only CP/M systems the editor writes Ctrl-Z and leaves the runtime's padding.
 DOS stores the exact byte length and needs no final-record padding.
 
-Saving finishes a same-drive temporary before renaming the original. If the
-destination changed on disk, EDIX names the recovery copy and asks for a second
-Ctrl-S to overwrite that version. Another change requires another confirmation.
+Text, undo and clipboard share one 64 KiB data segment. Under emu2 the CP/M
+build loads up to 600 lines of 78 bytes or 1,279 lines of 30 bytes.
+
+Saving finishes a same-drive temporary before renaming the original. EDIX
+replaces the document's own file without asking, and does not check whether
+another program changed it. If the name given to Save As or to a new document
+exists, press Ctrl-S again to replace that file. Any edit or undo counts as an
+unsaved change until the next save.
+
+Ctrl-C always means Copy. Disk errors depend on the system.
+
+| System | Ctrl-C | Disk error while editing |
+| --- | --- | --- |
+| DOS 1.x and later | Ignored by DOS, BREAK restored on exit | Reported by EDIX, the document stays open |
+| Concurrent CP/M | Interception disabled for this process | Returned to EDIX, the document stays open |
+| CP/M-86 | Not checked by the calls EDIX uses | BDOS prints `Bdos Err On` and can end EDIX |
 
 ## Building and maintaining the ports
 
@@ -108,9 +125,11 @@ and miss). The median of five runs after one warm-up includes startup and
 file loading. Timings are optional and have no pass threshold.
 
 From the repository root, run `make test-edix-pce` to exercise the production
-DOS binary with PCE and mtools. It boots a temporary copy of
+binaries with PCE, mtools and cpmtools. It boots a temporary copy of
 `ref/pcdos-1.1.img`, checks F1 help, word movement, overwrite, review and undo, saves, quits to
-DOS and checks the exact bytes on the floppy.
+DOS and checks the exact bytes on the floppy. It also saves to a
+write-protected disk under DOS and Concurrent CP/M, and presses Ctrl-C during
+Concurrent CP/M screen output.
 
 The following files are mirrored as ordinary source in both editor directories.
 
@@ -119,18 +138,24 @@ The following files are mirrored as ordinary source in both editor directories.
 | edcore.c | Rows, caret, selection, clipboard, undo, search and replacement |
 | edview.c | Wrapped layout, movement and painting |
 | edcmd.c | Interactive commands, prompts, viewport and overwrite confirmation |
-| editor.h | Read-only document access and editor interfaces |
+| docfile.c | Loading, overwrite confirmation and transactional saving |
+| edcore.h, edview.h, edcmd.h, docfile.h | Interfaces of the document, view, commands and file layer |
+| fsave.h | Storage operations each platform implements for docfile.c |
 | screen.h | Console input and drawing interface |
 | tests/bench.c, tests/bench.py | Editing workloads and emu2 timings |
+| tests/testfile.c, tests/testplat.h | File and editing cases with injected failures. Each port has its own testplat.c |
 
 Port a common change to both copies and test each checkout with its own tools.
 To check alignment, run `diff` or `cmp` on each pair of files. Neither build
 reads the other checkout. Local code in edix.c and profile.h supplies the
 entry point, help and key conventions. edkeys.c maps keys for both EDIX builds.
-The linker selects screen.c for CP/M and bios.c for DOS. docfile.c and
-fsave.c implement document loading and transactional saving on both systems.
+The linker selects screen.c for CP/M and bios.c for DOS. fsave.c implements
+the storage operations for both systems on top of fsplat.h.
 filelen.c and bdosver.asm supply the CP/M file operations. dosfile.c
 supplies DOS filename validation, length checks and same-drive FCB rename.
+dosguard.asm handles DOS Ctrl-C and critical errors during the session.
+memchr.asm replaces the Aztec routine, which searches the wrong segment
+after a CP/M-86 1.1 file call.
 
 The BSD two-clause license and original Kilo attribution are in LICENSE.md.
 
@@ -138,13 +163,12 @@ The BSD two-clause license and original Kilo attribution are in LICENSE.md.
 
 Consider pressing Backspace at the start of the second line of a file.
 
-1. `editorLoop` reads a logical key and asks `selected()` for the affected
-   range. With no selection, both ends are at the caret. For Backspace,
-   `applyEdit` extends the start to the end of the preceding line. This
-   selects exactly the stored line break. See [edcmd.c](edcmd.c) and
-   [edcore.c](edcore.c).
-2. The undo entry captures that break, the caret, the selection and the
-   previous dirty flag. `editorDelete` gets space for the joined text
+1. `applyEdit` in [edcmd.c](edcmd.c) maps Backspace to `EDIT_ERASE_LEFT`.
+   With an empty selection, `editText` in [edcore.c](edcore.c) extends
+   the range to the end of the preceding line. This selects exactly the
+   stored line break.
+2. The undo entry captures that break, the caret and the selection.
+   `joinRows` gets space for the joined text
    before removing the second row. If the allocation fails, both rows and
    the existing undo history survive. After a successful join, undo can
    reinsert the break at the join and restore the old caret.
@@ -157,24 +181,28 @@ Consider pressing Backspace at the start of the second line of a file.
 
 **Typing and splitting.** The core tracks spare space for one line. Repeated
 typing grows it in 16-byte steps with an exact-size retry if memory is tight.
-Plain typed bytes can be undone without allocating memory. A split copies
+Uninterrupted typing shares one undo entry. Undoing it needs no allocation,
+unless it replaced a selection. A run of Backspace or Delete also shares an
+entry, which holds the removed bytes. Immediate undo reuses the shortened row.
+If a later edit replaced that row, undo may need to grow it and can be
+retried after an allocation failure. A split copies
 the shorter half so a tiny prefix does not retain a long line's allocation.
 
-**Opening another file.** `editorOpen` stages rows and disk metadata in
+**Opening another file.** `editorOpen` checks the filename using the
+platform's rules, then stages rows and disk metadata in
 [docfile.c](docfile.c). A failed load frees only the staged rows.
 `installDocument` in [edcore.c](edcore.c) takes ownership on success,
 resets undo and preserves the clipboard. Save As adopts the new name and
-clean undo position only after the replacement succeeds.
+clears the dirty flag only after the replacement succeeds.
 
 **Tracing a CP/M save.** If the final record looks padded or truncated,
 start with `fs_length` and `fs_setlength`. On a kernel with byte-count
 support, the directory records the used bytes in the last 128-byte record.
 A count of zero in a nonempty file means the record is full. On a
-record-only kernel, the text reader stops at Ctrl-Z and the disk fingerprint
-still includes the tail. EDIX closes the new file and sets its length
-before trying to replace the original. A conflict leaves the completed
-temporary on disk and reports its name. If rollback fails, the status
-line names both the old and edited copies. See [filelen.c](filelen.c),
+record-only kernel, the text reader stops at Ctrl-Z. EDIX closes the new file, sets its length, then
+reads it back before trying to replace the original. A read error or a
+wrong length fails the save. If
+rollback fails, the status line names both the old and edited copies. See [filelen.c](filelen.c),
 [docfile.c](docfile.c) and [fsave.c](fsave.c).
 
 **Tracing a CP/M key or redraw.** Start in `screenOpen` to see which

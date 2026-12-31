@@ -144,5 +144,5 @@ test-curses-pce:
 
 .PHONY: test-edix-pce
 test-edix-pce:
-	$(MAKE) -C prod/edix edix.com
+	$(MAKE) -C prod/edix
 	python3 tools/test-edix-pce.py

@@ -23,6 +23,7 @@ typedef struct {
  * with key expansion disabled by screenOpen and restored by screenClose. */
 enum keyboard_mode { EXPANDED_KEYS, BIOS_KEYS, CONCURRENT_KEYS };
 static enum keyboard_mode keyboard;
+static union REGS regs;
 static painted_row painted[ROWS];
 static int cursor_hidden, pending_key, output_error;
 static char output[1024];
@@ -71,6 +72,14 @@ static void position(int row, int col)
     emit(seq, sizeof(seq));
 }
 
+static void hideCursor(void)
+{
+    if (!cursor_hidden) {
+        emit(cursor_off, 2);
+        cursor_hidden = 1;
+    }
+}
+
 void screenCursor(int row, int col)
 {
     position(row, col);
@@ -96,6 +105,14 @@ int screenOpen(int *rows, int *cols)
     if (family == 4 || family == 6) {
         cursor_on = "\033e";
         cursor_off = "\033f";
+        /* The keyboard process acts on Ctrl-C, S, Q, O and P unless this
+         * process last used raw input. Painting a frame uses cooked output,
+         * so a key typed meanwhile could end EDIX or stop its display.
+         * Turn all of them off, then have disk errors returned to the
+         * failed call instead of ending EDIX. Both settings belong to this
+         * process and disappear with it. */
+        bdos(109, 0x8e);
+        bdos(45, 255);
         if ((version & 255) >= 0x30) {
             keyboard = CONCURRENT_KEYS;
             emit("\0336", 2);
@@ -131,10 +148,7 @@ void screenLine(int row, const char *text, int length, int attr, int first, int 
     /* Erase-to-end suffices for ordinary blanks. Selected trailing blanks
      * and a reverse-video status bar must be painted explicitly. */
     width = attr == 0x70 || last > length ? COLS : length;
-    if (!cursor_hidden) {
-        emit(cursor_off, 2);
-        cursor_hidden = 1;
-    }
+    hideCursor();
     position(row, 0);
     for (i = 0; i < width; ++i) {
         char ch = i < length ? text[i] : ' ';
@@ -154,6 +168,30 @@ void screenLine(int row, const char *text, int length, int attr, int first, int 
         emit("\033K", 2);
 }
 
+/* VT52 ESC M deletes the cursor row and ESC L inserts a blank one. Each moves
+ * every row below it, so delete first: the insertion then returns the footer
+ * to its place. Keep the record of painted rows in step. */
+void screenScroll(int first, int last, int count)
+{
+    painted_row *from = &painted[first];
+    int size = count < 0 ? -count : count, kept = last - first + 1 - size, i;
+    hideCursor();
+    position(count > 0 ? first : first + kept, 0);
+    for (i = 0; i < size; ++i)
+        emit("\033M", 2);
+    position(count > 0 ? first + kept : first, 0);
+    for (i = 0; i < size; ++i)
+        emit("\033L", 2);
+    if (count > 0) {
+        memmove(from, from + size, kept * sizeof(*from));
+        from += kept;
+    } else
+        memmove(from + size, from, kept * sizeof(*from));
+    memset(from, 0, size * sizeof(*from));
+    while (size--)
+        from++->attr = 7;
+}
+
 void screenClose(void)
 {
     while (bdos(6, 255) & 255)
@@ -168,11 +206,22 @@ void screenClose(void)
     flush();
 }
 
+/* INT 16h/01h sets the zero flag (bit 6) while no key is ready. BDOS 6
+ * with FEh reports the status of the other consoles. */
+int screenKeyWaiting(void)
+{
+    if (pending_key)
+        return 1;
+    if (keyboard != BIOS_KEYS)
+        return bdos(6, 254) & 255;
+    regs.x.ax = 0x0100;
+    return !(int86(0x16, &regs, &regs) & 0x40);
+}
+
 /* Keep a byte read past a standalone Esc for the next command. Only the
  * expanded console needs lookahead: BIOS and raw XIOS identify keys directly. */
 int screenReadKey(void)
 {
-    static union REGS regs;
     int c = pending_key;
     pending_key = 0;
     if (keyboard == BIOS_KEYS) {

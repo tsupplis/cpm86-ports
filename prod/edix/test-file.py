@@ -1,5 +1,6 @@
 """Check the CP/M executable, failure-injection build and persisted bytes."""
 import os
+import re
 from pathlib import Path
 import tempfile
 
@@ -22,43 +23,49 @@ def run(program, args, folder, version="3.1", keys=None):
 
 
 def diagnostics():
-    standard = b"first\r\nlast\x1aSTALE"
-    fixtures = {32: b"a"*999 + b"\n" + b"b"*998,
-                33: b"first", 36: None, 37: None, 38: b"first\nlast",
-                39: b"aa\na", 40: b"a\r\n" + b"a"*1024, 41: b"a"*1024,
-                34: b"a"*2048, 42: b"first", 43: None, 44: b"one_two,  a a\r\n\r\na a"}
-    outputs = {0: b"saved\r\nlast\x1a", 31: b"first\r\nlast\x1a",
-               32: fixtures[32].replace(b"\n", b"\r\n"), 33: b"xyfirst",
-               34: b"\r\na\r\n"*50 + b"a"*1998,
-               36: b"", 37: b"", 39: b"\r\n"}
-    modes = [0, 1, 2, 10, 11, 12, 13, 16, 17, 31, 32, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44]
-    for mode in modes:
+    # Each case: the file it starts with, or None, and the file it leaves.
+    # Bytes after Ctrl-Z stand for the padding of a CP/M text file.
+    lines = b"first\r\nlast\x1aSTALE"
+    mixed = b"a"*999 + b"\n" + b"b"*998
+    long = b"a" * 2048
+    same = object()
+    cases = {
+        "loadmem": (lines, same), "loaderr": (lines, same),
+        "save": (lines, b"saved\r\nlast\x1a"), "saveclos": (lines, same), "savewrit": (lines, same),
+        "resave": (b"first", b"xyfirst"),
+        "newfile": (None, b""), "newtaken": (None, b""), "switch": (b"first", same),
+        "clipfail": (lines, b"first\r\nlast\x1a"), "largecut": (mixed, mixed.replace(b"\n", b"\r\n")),
+        "typing": (b"first", b"abfirst"), "erase": (b"first", same), "growth": (None, None),
+        "undotype": (long, same), "search": (long, same),
+        "split": (long, b"\r\na\r\n"*50 + b"a"*1998),
+        "delete": (b"first\nlast", same), "undofail": (b"first\nlast", same),
+        "replace": (b"aa\na", b"\r\n"), "oversize": (b"a\r\n" + b"a"*1024, same),
+        "wrap": (b"a"*1024, same), "review": (b"one_two,  a a\r\n\r\na a", same),
+    }
+    # Every case must be listed, except capacity, which measures by hand.
+    source = (ROOT / "tests/testfile.c").read_text()
+    names = set(re.findall(r'^    \{"(\w+)", \w+, [01]\}', source, re.M))
+    assert names == {name.upper() for name in [*cases, "capacity"]}, names
+    for name, (before, after) in cases.items():
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             target = folder / "edit.txt"
-            data = fixtures.get(mode, standard)
-            if data is not None:
-                target.write_bytes(data)
-            if mode == 42:
-                # A NUL is invalid before the first CP/M text terminator.
-                (folder / "bad.txt").write_bytes(b"partial\r\nbad\x00text")
-            out = run("tests/work/testfile.cmd", [str(mode)], folder)
-            assert b"EDIX PASS" in out and b"FAIL" not in out, (mode, out)
-            if mode == 43:
-                assert not target.exists()
-            else:
-                assert target.read_bytes() == outputs.get(mode, data), mode
-            if mode == 42:
+            if before is not None:
+                target.write_bytes(before)
+            # A NUL is invalid before the first CP/M text terminator.
+            (folder / "bad.txt").write_bytes(b"partial\r\nbad\x00text")
+            out = run("tests/work/testfile.cmd", [name.upper()], folder)
+            assert b"TEST PASS" in out and b"FAIL" not in out, (name, out)
+            found = target.read_bytes() if target.exists() else None
+            assert found == (before if after is same else after), (name, found and found[:80])
+            if name == "switch":
                 assert (folder / "copy.txt").read_bytes() == b"first"
                 assert not (folder / "new.txt").exists()
-                copies = [f.read_bytes() for f in folder.glob("*.tmp")]
-                assert copies == [b"Yfirst", b"Yfirst"], copies
-    # Mode 35 is the DOS read-only attribute test. EDIX has no such mode.
+            assert not list(folder.glob("*.tmp")), name
     with tempfile.TemporaryDirectory() as work:
-        for invalid in ("35", "99", "abc"):
-            out = run("tests/work/testfile.cmd", [invalid], Path(work))
-            assert b"FAIL:" in out and b"EDIX PASS" not in out, (invalid, out)
-    print(f"{len(modes)} document, allocation and I/O cases passed")
+        out = run("tests/work/testfile.cmd", ["unknown"], Path(work))
+        assert b"FAIL:" in out and b"TEST PASS" not in out, out
+    print(f"{len(cases)} document, allocation and I/O cases passed")
 
 
 def editor_case(folder, keys, args=("B:EDIT.TXT",), version="3.1"):
@@ -72,7 +79,7 @@ def commands():
         folder = Path(work)
         target = folder / "edit.txt"
         target.write_bytes(b"one One one")
-        out = editor_case(folder, b"\x04one\x0c\x0c\r\x0e\x10\x14one\rX\r" + UNDO + b"\x12one\x13\ry\r\x13\x11")
+        out = editor_case(folder, [b"\x04one\x0c\x0c\r\x0e\x10\x14one\rX\r", UNDO + b"\x12one\x13\ry\r", b"\x13\x11"])
         # A CP/M console scrolls immediately on writing the bottom-right
         # cell with wrap enabled. Check the mode around the full help frame.
         title = out.index(b"\x1bY  \x1bpEDIX Help")
@@ -87,14 +94,14 @@ def commands():
         assert b"3 replacements." in out
         assert target.read_bytes() == b"y One y"
         # Start a selection, cut it, paste it at End, then undo the paste.
-        out = editor_case(folder, b"\x02" + END + b"\x18\x16" + UNDO + b"\x13\x11")
+        out = editor_case(folder, [b"\x02" + END + b"\x18", b"\x16" + UNDO, b"\x13\x11"])
         assert b"Cut." in out and b"Undone." in out
         assert target.read_bytes() == b""
         # Open and Save As run through prompts in the production binary.
         out = editor_case(folder, b"\x0fB:EDIT.TXT\r\x01B:COPY.TXT\r\x11", ())
         assert (folder / "copy.txt").read_bytes() == target.read_bytes()
         target.write_bytes(b"A"*80 + b"BC")
-        out = editor_case(folder, END + b"!\x13\x11")
+        out = editor_case(folder, [END + b"!", b"\x13\x11"])
         assert b"\x1bY  " + b"A"*80 in out and b"\x1bY! BC" in out
         assert target.read_bytes() == b"A"*80 + b"BC!"
         # Match starts and cursor ends differ: repeat must visit overlapping hits.
@@ -112,7 +119,7 @@ def commands():
         # and deleting again cannot produce the correct final text.
         target.write_bytes(b"abcd")
         keys = RIGHT + DELETE + b"\x15" + RIGHT + b"\x05" + BACKSPACE + UNDO
-        out = editor_case(folder, keys + b"\x13\x11")
+        out = editor_case(folder, [keys, b"\x13\x11"])
         assert b"Undone." in out and target.read_bytes() == b"acd"
     print("8 production editing scenarios passed")
 
@@ -123,19 +130,19 @@ def navigation_and_review():
         target = folder / "edit.txt"
         target.write_bytes(b"first\r\nsecond")
         # An out-of-range five-digit input must not wrap to a valid 16-bit row.
-        out = editor_case(folder, b"\x072\r\x0765537\r\x0bX\x0b!\x13\x11")
+        out = editor_case(folder, [b"\x072\r\x0765537\r", b"\x0bX", b"\x0b!\x13\x11"])
         assert b"Enter a line from 1 to 2." in out and b"EDIX OVR" in out
         assert target.read_bytes() == b"first\r\nX!econd"
         target.write_bytes(b"One one\r\nONE one")
         review = b"\x17one\rX\r"
         # Open F1-equivalent help at a match. Y, N, All are one undo unit.
-        out = editor_case(folder, review + b"\x0c\x0cyNa" + UNDO + b"\x13\x11")
+        out = editor_case(folder, [review + b"\x0c\x0cyNa", UNDO, b"\x13\x11"])
         assert b"Ctrl-W" in out and b"3 replacements." in out and b"Undone." in out
         assert target.read_bytes() == b"One one\r\nONE one"
-        out = editor_case(folder, review + b"y\x11" + review + b"ynA\x13\x11")
+        out = editor_case(folder, [review + b"y\x11", review + b"ynA", b"\x13\x11"])
         assert b"Replace cancelled." in out and b"3 replacements." in out
         assert target.read_bytes() == b"X one\r\nX X"
-        out = editor_case(folder, b"\x17x\x13\rZ\r\x11")
+        out = editor_case(folder, [b"\x17x\x13\rZ\r", b"\x11"])
         assert b"Review (exact case)" in out and b"0 replacements." in out
     print("4 go-to, overwrite and interactive replacement scenarios passed")
 
@@ -149,7 +156,7 @@ def console_regressions():
         target.write_bytes(source)
 
         # End changes the caret and status. Only row 22 needs repainting.
-        out = editor_case(folder, END + b"\x11")
+        out = editor_case(folder, [END, b"\x11"])
         frame = out.split(b"\x1bn")[2].split(b"\x1bm")[0]
         assert frame.count(b"\x1bY") == 2 and b"\x1bY6 " in frame
         assert frame.endswith(b"\x1bY n") and source[:78] not in frame
@@ -160,19 +167,21 @@ def console_regressions():
         for answer in (b"N", b"\x13"):
             other = folder / "other.txt"
             other.write_bytes(b"other")
-            out = editor_case(folder, b"\x01B:OTHER.TXT\r" + answer + b"\x11")
-            recovery, = folder.glob("*.tmp")
-            notice = b"Copy: " + recovery.name.upper().encode() + b"."
+            out = editor_case(folder, [b"\x01B:OTHER.TXT\r" + answer, b"\x11"])
+            assert not list(folder.glob("*.tmp"))
+            notice = b"File exists."
             assert notice + b" Ctrl-S replaces." in out
             if answer == b"N":
                 assert notice + b" Save cancelled." in out
-            assert recovery.read_bytes() == source
             assert other.read_bytes() == (b"other" if answer == b"N" else source)
-            recovery.unlink()
 
         out = editor_case(folder, b"\x0f3/B:EDIT.TXT\r\x013/B:COPY.TXT\r\x11", ())
         assert b"Invalid filename." not in out
         assert (folder / "copy.txt").read_bytes() == source
+        # Invalid prompts must leave a dirty document and its name alone.
+        out = editor_case(folder, [b"x\x0f256/B:BAD\r", b"\x01B:*.TXT\r", b"\x13\x11"])
+        assert out.count(b"Invalid filename.") >= 2 and b"Discard changes" not in out
+        assert target.read_bytes() == b"x" + source
         for invalid in ("dir/file", "3//name", "256/B:file", "3/B:"):
             assert b"Invalid parameter" in run("edix.cmd", [invalid], folder)
     print("Queued keys, redraw, long Find, recovery notices and user-area names passed")
@@ -198,14 +207,16 @@ def lengths():
 
 
 def rejected():
-    for data in (b"\x00bad", b"first\r\npre\x00KEEP", b"x"*32767):
+    cases = ((b"\x00bad", b"Not a text file."), (b"first\r\npre\x00KEEP", b"Not a text file."),
+             (b"x"*32767, b"Not enough memory."), (b"\r\n"*5461, b"Not enough memory."))
+    for data, reason in cases:
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             target = folder / "edit.txt"
             target.write_bytes(data)
             out = run("edix.cmd", ["B:EDIT.TXT"], folder)
-            assert b"Cannot load complete" in out and target.read_bytes() == data
-    print("3 invalid-file startup cases passed")
+            assert b"EDIX: " + reason in out and target.read_bytes() == data, out
+    print(f"{len(cases)} invalid-file startup cases passed")
 
 
 if __name__ == "__main__":

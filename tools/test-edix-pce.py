@@ -1,12 +1,200 @@
-"""Exercise the production EDIX.COM on a private PC DOS 1.1 boot disk."""
+"""Exercise the production EDIX binaries on private PC DOS and Concurrent CP/M disks."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from pceguest import Guest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def configure(work, machine, second=""):
+    (work / "rom").symlink_to(ROOT / "rom", target_is_directory=True)
+    config = (ROOT / machine).read_text().split("disk {", 1)[0]
+    (work / "test.cfg").write_text(config.replace("sdl:lowpass=5000", "null") +
+                                  'disk { drive=0 type="auto" file="boot.img" }\n' + second)
+
+
+def protected_disk(work):
+    """A write error must return to the editor. DOS 1 itself offers only
+    Abort, Retry and Ignore, and Abort would discard the document."""
+    source = ROOT / "ref/pcdos-1.1.img"
+    for name in ("boot.img", "b.img"):
+        shutil.copyfile(source, work / name)
+    (work / "T.TXT").write_bytes(b"one\r\ntwo\r\n")
+    (work / "AUTOEXEC.BAT").write_bytes(b"EDIX B:T.TXT\r\n")
+    for disk, files in (("boot.img", [ROOT / "prod/edix/edix.com", "AUTOEXEC.BAT"]), ("b.img", ["T.TXT"])):
+        subprocess.run(["mcopy", "-o", "-i", disk, *files, "::"], cwd=work, check=True, timeout=10)
+    before = (work / "b.img").read_bytes()
+    configure(work, "cpm86.cfg", 'disk { drive=1 type="auto" file="b.img" readonly=1 }\n')
+    guest = Guest(work)
+    try:
+        guest.until(r"^F1 Help .*Ctrl-Q Quit$")
+        guest.type("x")
+        for column in (2, 3):
+            guest.until(rf"T\.TXT \*  Ln 1/3 Col {column}$")
+            guest.monitor("key +ctrl s -ctrl")
+            screen = guest.until(r"^Cannot save there\. Save as:")
+            assert screen.splitlines()[:3] == ["xone", "two", ""], screen
+            guest.monitor("key esc")
+            guest.monitor("key right")
+        guest.monitor("key +ctrl a -ctrl")
+        guest.until(r"^Save as:")
+        guest.type("a:r.txt\n")
+        guest.until(r"^Saved\.")
+        guest.monitor("key +ctrl q -ctrl")
+        guest.until(r"^A>$")
+        guest.eject(0)
+    finally:
+        guest.close()
+
+    def read(disk, name):
+        return subprocess.check_output(["mtype", "-i", disk, "::" + name], timeout=10)
+    assert read(work / "boot.img", "R.TXT") == b"xone\r\ntwo\r\n"
+    assert read(work / "boot.img", "COMMAND.COM") == read(source, "COMMAND.COM")
+    assert (work / "b.img").read_bytes() == before
+
+
+LINES = [f"line {i} " + chr(65 + i % 26) * (i % 50) for i in range(60)]
+
+
+def check_scrolling(guest, height):
+    """Cross both edges, then add and remove lines. Compare every row."""
+    def expect(top, row, text):
+        guest.until(rf"Ln {row + 1}/{len(text)} Col 1$")
+        guest.monitor("c 300000")
+        screen = guest.screen().splitlines()
+        assert screen[:height] == [line.rstrip() for line in text[top:top+height]], (row, screen)
+        assert re.search(rf"Ln {row + 1}/{len(text)} Col 1$", screen[height]), (row, screen)
+        assert not re.search(r"line \d|EDIX B", screen[height+1]), (row, screen)
+        # CP/M may keep its own status line in row 25.
+        assert not any(re.search(r"line \d|EDIX B|F1 Help", rest)
+                       for rest in screen[height+2:]), (row, screen)
+
+    guest.until(r"Ctrl-Q Quit")
+    for row in range(1, height + 3):
+        guest.monitor("key down")
+        expect(max(0, row - height + 1), row, LINES)
+        if row == 1:
+            assert guest.screen().splitlines()[height+1].startswith("F1 Help ")
+    for row in range(height + 1, -1, -1):
+        guest.monitor("key up")
+        expect(min(3, row), row, LINES)
+    # A new or removed line moves only the rows below the caret.
+    caret = 0
+    for row in (0, 10, height - 1):
+        while caret < row:
+            guest.monitor("key down")
+            caret += 1
+            expect(0, caret, LINES)
+        longer = LINES[:row] + [""] + LINES[row:]
+        top = int(row == height - 1)  # Enter in the last row also scrolls
+        for key, moved, text in (("return", 1, longer), ("backspace", 0, LINES),
+                                 ("+ctrl z -ctrl", 1, longer), ("+ctrl z -ctrl", 0, LINES)):
+            guest.monitor("key " + key)
+            expect(top, row + moved, text)
+
+
+def scrolling(work):
+    disk = work / "boot.img"
+    shutil.copyfile(ROOT / "ref/pcdos-1.1.img", disk)
+    (work / "T.TXT").write_bytes("\r\n".join(LINES).encode())
+    (work / "AUTOEXEC.BAT").write_bytes(b"EDIX T.TXT\r\n")
+    subprocess.run(["mcopy", "-o", "-i", disk, ROOT / "prod/edix/edix.com", "T.TXT", "AUTOEXEC.BAT", "::"],
+                   cwd=work, check=True, timeout=10)
+    configure(work, "cpm86.cfg")
+    guest = Guest(work)
+    try:
+        check_scrolling(guest, 23)
+    finally:
+        guest.close()
+
+
+def cpm_scrolling(work, boot="cpm86-1.1.img", machine="cpm86.cfg"):
+    # Single-user CP/M has no byte count, so fill the last record with Ctrl-Z.
+    text = "\r\n".join(LINES).encode()
+    text += b"\x1a" * (-len(text) % 128)
+    guest = cpm_guest(work, text, boot=boot, machine=machine)
+    try:
+        guest.until(r"^\s*0?A>\s*$")
+        guest.type("b:edix b:t.txt\n")
+        check_scrolling(guest, 22)
+    finally:
+        guest.close()
+
+
+def concurrent_scrolling(work):
+    cpm_scrolling(work, "ccpm86-3.1.img", "ccpm86.cfg")
+
+
+def cpm_guest(work, text, options="", boot="ccpm86-3.1.img", machine="ccpm86.cfg"):
+    """Boot CP/M-86, by default Concurrent 3.1, with EDIX and T.TXT on drive B."""
+    shutil.copyfile(ROOT / "ref" / boot, work / "boot.img")
+    (work / "t.txt").write_bytes(text)
+    logical = work / "logical.img"
+    for args in ([sys.executable, "tools/pack_floppy_320.py", logical, "--format", "cpm86-320",
+                  "--boot", "ref/bootsect.bin", "--loader", "ref/loader.bin"],
+                 ["cpmcp", "-f", "cpm86-320", logical, "prod/edix/edix.cmd", work / "t.txt", "0:"],
+                 [sys.executable, "tools/pack_floppy_order.py", "twist", logical, work / "b.img"]):
+        subprocess.run(args, cwd=ROOT, check=True, timeout=10)
+    configure(work, machine, f'disk {{ drive=1 type="auto" file="b.img" {options} }}\n')
+    return Guest(work)
+
+
+def concurrent_protected(work):
+    """A disk error must reach EDIX, not the system's Retry, Ignore, Accept."""
+    guest = cpm_guest(work, b"one\r\ntwo\r\n", "readonly=1")
+    before = (work / "b.img").read_bytes()
+    try:
+        guest.until(r"^\s*0?A>\s*$")
+        guest.type("b:edix b:t.txt\n")
+        guest.until(r"Ctrl-Q Quit")
+        guest.type("x")
+        guest.until(r"T\.TXT \*")
+        guest.monitor("key +ctrl s -ctrl")
+        screen = guest.until(r"^Cannot save there\. Save as:|Retry, Ignore")
+        assert "Cannot save there." in screen, screen
+        assert screen.splitlines()[:3] == ["xone", "two", ""], screen
+        guest.monitor("key esc")
+        guest.until(r"^Cancelled\.")
+        guest.monitor("key +ctrl a -ctrl")
+        guest.until(r"^Save as:")
+        guest.type("a:r.txt\n")
+        guest.until(r"^Saved\.")
+        guest.monitor("key +ctrl q -ctrl")
+        guest.until(r"^\s*0?A>\s*$")
+        guest.eject(0)
+    finally:
+        guest.close()
+    logical, saved = work / "logical.img", work / "r.txt"
+    for args in ([sys.executable, "tools/pack_floppy_order.py", "untwist", work / "boot.img", logical],
+                 ["cpmcp", "-f", "cpm86-320", logical, "0:r.txt", saved]):
+        subprocess.run(args, cwd=ROOT, check=True, timeout=10)
+    assert saved.read_bytes().rstrip(b"\x1a") == b"xone\r\ntwo\r\n"
+    assert (work / "b.img").read_bytes() == before
+
+
+def concurrent_copy(work):
+    """Ctrl-C is Copy even while cooked output is painting a frame."""
+    guest = cpm_guest(work, (b"line of text here " * 4 + b"\r\n") * 200)
+    try:
+        guest.until(r"^\s*0?A>\s*$")
+        guest.type("b:edix b:t.txt\n")
+        guest.until(r"Ctrl-Q Quit")
+        # Sweep the keystroke across the repaint started by each page move.
+        for step in range(1, 27):
+            guest.monitor("key " + ("pageup" if step % 2 else "pagedown"))
+            guest.monitor(f"c {8000 * step}")
+            guest.monitor("key +ctrl c -ctrl")
+            guest.monitor("c 600000")
+        guest.until(r"^Select text with Ctrl-B")
+        guest.type("x")
+        guest.until(r"T\.TXT \*")
+    finally:
+        guest.close()
 
 
 def verify(work):
@@ -24,16 +212,22 @@ def verify(work):
     )
 
     # Use the repository's PC hardware configuration with one private floppy.
-    (work / "rom").symlink_to(ROOT / "rom", target_is_directory=True)
-    config = (ROOT / "cpm86.cfg").read_text().split("disk {", 1)[0]
-    (work / "test.cfg").write_text(config.replace("sdl:lowpass=5000", "null") +
-                                  'disk { drive=0 type="auto" file="boot.img" }\n')
+    configure(work, "cpm86.cfg")
     guest = Guest(work)
     try:
         screen = guest.until(r"^F1 Help .*Ctrl-Q Quit$")
         assert screen.splitlines()[0] == "abcd", screen
+        # BIOS output drags the cursor along. It must stay hidden until the
+        # frame is complete, then come back with its original shape.
+        before = guest.cursor()
         guest.monitor("key f1")
+        states = [guest.cursor() for _ in range(150)]
         screen = guest.until(r"^F1 or Esc to return$")
+        after = guest.cursor()
+        moving = [state for state in states if state[:2] not in (before[:2], after[:2])]
+        assert len(moving) > 5, "no sample taken during the repaint"
+        assert all(shape & 0x2000 for _, _, shape in moving), ("visible cursor motion", moving)
+        assert after[2] == before[2] and not after[2] & 0x2000, (before, after)
         rows = screen.splitlines()
         assert rows[0] == "EDIX Help" and rows[24] == "F1 or Esc to return", screen
         for binding in ("Ctrl-G", "Ctrl-Left/Right", "Ins / Ctrl-K", "Ctrl-W"):
@@ -114,6 +308,15 @@ def verify(work):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(prefix="edix-pce-") as folder:
-        verify(Path(folder))
-    print("PASS PC DOS EDIX: help, navigation, overwrite, review, undo and saved bytes")
+    for check, label in (
+        (verify, "PC DOS EDIX: help, navigation, overwrite, review, undo and saved bytes"),
+        (protected_disk, "PC DOS EDIX: write-protected disk, then Save As to another drive"),
+        (scrolling, "PC DOS EDIX: one-row scrolling, new and removed lines"),
+        (cpm_scrolling, "CP/M-86 EDIX: one-row scrolling, new and removed lines"),
+        (concurrent_scrolling, "Concurrent CP/M EDIX: one-row scrolling, new and removed lines"),
+        (concurrent_protected, "Concurrent CP/M EDIX: write-protected disk, then Save As to another drive"),
+        (concurrent_copy, "Concurrent CP/M EDIX: Ctrl-C during screen output"),
+    ):
+        with tempfile.TemporaryDirectory(prefix="edix-pce-") as folder:
+            check(Path(folder))
+        print("PASS " + label, flush=True)

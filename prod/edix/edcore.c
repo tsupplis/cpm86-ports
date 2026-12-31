@@ -5,16 +5,22 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#include "editor.h"
-#include "screen.h"
+#include "edcore.h"
 #include "profile.h"
 
 static editor_state E;
 static row_table text;
 
+/* The newest undo entry is at the caret and can absorb another byte of the
+ * same kind: typed, or erased in the same direction. Every other operation
+ * and any caret or selection change ends the run. */
+static int editRun;
+
 const editor_state *editorState(void) { return &E; }
 
 int editorRows(void) { return text.numrows; }
+
+int editorMaxRows(void) { return (int)(ROW_TABLE_LIMIT / sizeof(erow)); }
 
 line_view editorLine(int line)
 {
@@ -27,12 +33,14 @@ line_view editorLine(int line)
 
 void editorPlace(int line, int byte)
 {
+    editRun = 0;
     E.cy = line;
     E.cx = byte;
 }
 
 void editorMark(int active)
 {
+    editRun = 0;
     E.marked = active;
     if (active) {
         E.ax = E.cx;
@@ -43,6 +51,7 @@ void editorMark(int active)
 /* Delete and horizontal movement agree on each stored line break. */
 void editorStepByte(int direction)
 {
+    editRun = 0;
     if (direction < 0) {
         if (E.cx)
             --E.cx;
@@ -88,19 +97,21 @@ int editorTakeChange(int *line, int *byte)
     return 1;
 }
 
-/* Grow in groups of 64 until rounding up would exceed the allocator's
- * single-block limit. Near that limit, ask for only the slots needed. */
+/* Grow in groups of 256 until rounding up would exceed the allocator's
+ * single-block limit. Near that limit, ask for only the slots needed. Each
+ * growth can strand the old table between rows, so small steps would
+ * fragment a 64 KiB heap long before it is full. */
 static int reserveRows(row_table *doc, int needed)
 {
     unsigned cap;
     erow *rows;
     if (needed <= doc->cap)
         return 1;
-    cap = ((unsigned)needed + 63U) & ~63U;
-    if ((unsigned long)cap * sizeof(erow) > ROW_TABLE_LIMIT)
-        cap = needed;
-    if ((unsigned long)cap * sizeof(erow) > ROW_TABLE_LIMIT)
+    if (needed > editorMaxRows())
         return 0;
+    cap = ((unsigned)needed + 255U) & ~255U;
+    if (cap > (unsigned)editorMaxRows())
+        cap = needed;
     rows = realloc(doc->row, cap * sizeof(erow));
     if (!rows)
         return 0;
@@ -129,7 +140,7 @@ int editorInsertRow(row_table *doc, int at, const char *s, int len, int eol)
     return 1;
 }
 
-/* Track spare bytes only for the last line typed into. No per-row cost.
+/* Track spare bytes only for the last line edited in place. No per-row cost.
  * A first keystroke asks for exactly what it needs. Continued typing
  * grows in 16-byte steps, with an exact-size retry on a crowded heap.
  * A typed-byte undo keeps the allocation. Any operation that may replace
@@ -137,17 +148,19 @@ int editorInsertRow(row_table *doc, int at, const char *s, int len, int eol)
 static int typingLine = -1;
 static unsigned typingBytes;
 
-static int editorInsertChar(int c)
+/* Make room for count bytes, which the caller then fills. Undo can target a
+ * different row from the caret. Never move the caret until this succeeds. */
+static int openGap(int line, int at, int count)
 {
-    erow *r = &text.row[E.cy];
+    erow *r = &text.row[line];
     unsigned needed, bytes;
     char *p = r->chars;
-    if (r->size == MAX_LINE)
+    if (r->size > MAX_LINE - count)
         return 0;
-    needed = r->size + 2U; /* inserted byte and trailing NUL */
-    if (typingLine != E.cy || needed > typingBytes) {
+    needed = r->size + count + 1U; /* inserted bytes and trailing NUL */
+    if (typingLine != line || needed > typingBytes) {
         bytes = needed;
-        if (typingLine == E.cy && needed <= MAX_LINE + 1U - 15U)
+        if (typingLine == line && needed <= MAX_LINE + 1U - 15U)
             bytes = (needed + 15U) & ~15U;
         p = realloc(r->chars, bytes);
         if (!p && bytes != needed) {
@@ -157,12 +170,11 @@ static int editorInsertChar(int c)
         if (!p)
             return 0;
         r->chars = p;
-        typingLine = E.cy;
+        typingLine = line;
         typingBytes = bytes;
     }
-    memmove(p + E.cx + 1, p + E.cx, r->size - E.cx + 1);
-    p[E.cx++] = (char)c;
-    r->size++;
+    memmove(p + at + count, p + at, r->size - at + 1);
+    r->size += count;
     return 1;
 }
 
@@ -175,7 +187,6 @@ static int editorInsertNewline(void)
     int tail = r->size - E.cx;
     char *smaller;
 
-    typingLine = -1;
     /* Insertion can move the row table. Reacquire the original row only
      * after success, so allocation failure cannot change either half. */
     if (E.cx <= tail) {
@@ -193,6 +204,7 @@ static int editorInsertNewline(void)
         r->chars[E.cx] = 0;
         r->eol = 2;
     }
+    typingLine = -1;
     if (E.cx && tail) {
         smaller = realloc(r->chars, r->size + 1U);
         if (smaller)
@@ -203,37 +215,37 @@ static int editorInsertNewline(void)
     return 1;
 }
 
-/* Shift the suffix and its NUL left. The row keeps its allocation and EOL. */
-static void deleteByte(erow *r, int at)
+/* Keep the space occupied by the deleted bytes. As long as this is
+ * the cached row, restoring a byte cannot require heap growth. */
+static void deleteBytes(int line, int at, int count)
 {
-    memmove(r->chars + at, r->chars + at + 1, r->size - at);
-    r->size--;
+    erow *r = &text.row[line];
+    if (typingLine != line) {
+        typingLine = line;
+        typingBytes = r->size + 1U;
+    }
+    memmove(r->chars + at, r->chars + at + count, r->size - at - count + 1);
+    r->size -= count;
 }
 
-/* Delete forward. Allocate the joined line before removing its successor. */
-static int editorDelete(void)
+/* Grow the first row before giving up either half of the join. */
+static int joinRows(int line)
 {
-    erow *r = &text.row[E.cy], *next;
+    erow *r = &text.row[line], *next = r + 1;
     char *p;
+    if ((long)r->size + next->size > MAX_LINE)
+        return 0;
+    p = realloc(r->chars, r->size + next->size + 1U);
+    if (!p)
+        return 0;
     typingLine = -1;
-    if (E.cx < r->size) {
-        deleteByte(r, E.cx);
-    } else {
-        next = r + 1;
-        if (E.cy + 1 == text.numrows)
-            return 1;
-        if ((long)r->size + next->size > MAX_LINE ||
-            !(p = realloc(r->chars, r->size + next->size + 1U)))
-            return 0;
-        r->chars = p;
-        memcpy(p + r->size, next->chars, next->size + 1);
-        r->size += next->size;
-        r->eol = next->eol;
-        free(next->chars);
-        text.numrows--;
-        memmove(next, next + 1, (text.numrows - E.cy - 1) * sizeof(erow));
-    }
-    E.dirty = 1;
+    r->chars = p;
+    memcpy(p + r->size, next->chars, next->size + 1);
+    r->size += next->size;
+    r->eol = next->eol;
+    free(next->chars);
+    --text.numrows;
+    memmove(next, next + 1, (text.numrows - line - 1) * sizeof(erow));
     return 1;
 }
 
@@ -333,7 +345,7 @@ static int replaceBlock(selection s, const erow *input, int count)
     int i, left, right, cursor = 0;
     erow *out;
     long size;
-    if ((unsigned long)total * sizeof(erow) > ROW_TABLE_LIMIT)
+    if (total > editorMaxRows())
         return 0;
     fresh.count = 0;
     fresh.rows = malloc(count * sizeof(erow));
@@ -370,8 +382,6 @@ static int replaceBlock(selection s, const erow *input, int count)
     text.numrows = total;
     E.cy = s.y + count - 1;
     E.cx = cursor;
-    E.marked = 0;
-    E.dirty = 1;
     return 1;
 }
 
@@ -395,6 +405,7 @@ int copySelection(selection s)
  * undo. Global replace owns the old buffers for changed rows instead. Row
  * indices remain valid because later edits must be undone first. */
 #define UNDO_DEPTH 5
+enum undo_kind { UNDO_BLOCK, UNDO_INSERT, UNDO_OVERWRITE, UNDO_DELETE, UNDO_BACKSPACE };
 typedef struct row_change {
     int index, size;
     char *chars;
@@ -404,12 +415,15 @@ typedef struct {
     row_change *changes;
     saved_block *removed;
     selection range;
-    int cx, cy, ax, ay, marked, dirty;
-    int typed; /* 0 for block operations, -1 for insert, displaced byte for overwrite */
+    int cx, cy, ax, ay, marked;
+    unsigned char kind, byte; /* A single-byte edit needs no other storage. */
+    int count;                /* bytes overwritten or erased, in that order */
+    char *more;               /* those after the first, or NULL */
 } undo_entry;
 static undo_entry history[UNDO_DEPTH];
 static int history_count;
 static erow empty_row = {"", 0, 0};
+static block empty_block = {&empty_row, 1};
 
 static void freeChanges(row_change *p)
 {
@@ -419,6 +433,13 @@ static void freeChanges(row_change *p)
         free(p);
         p = next;
     }
+}
+
+static void freeEntry(undo_entry *u)
+{
+    freeChanges(u->changes);
+    releaseBlock(u->removed);
+    free(u->more);
 }
 
 /* The same swap commits prepared text and later restores the original. */
@@ -444,7 +465,6 @@ static void beginEdit(undo_entry *u)
     u->marked = E.marked;
     u->ax = E.ax;
     u->ay = E.ay;
-    u->dirty = E.dirty;
 }
 
 /* Transfer the completed entry's buffers to history. Evict the oldest
@@ -452,141 +472,249 @@ static void beginEdit(undo_entry *u)
 static void rememberEdit(const undo_entry *u)
 {
     if (history_count == UNDO_DEPTH) {
-        freeChanges(history[0].changes);
-        releaseBlock(history[0].removed);
+        freeEntry(history);
         --history_count;
         memmove(history, history + 1, history_count * sizeof(*u));
     }
     history[history_count++] = *u;
 }
 
+/* Backspace erased from right to left, so its bytes go back in reverse. */
+static int restoreErased(const undo_entry *u)
+{
+    char *at, c;
+    int i;
+    if (!openGap(u->range.y, u->range.x, u->count))
+        return 0;
+    at = text.row[u->range.y].chars + u->range.x;
+    for (i = 0; i < u->count; ++i) {
+        c = (char)u->byte;
+        if (i)
+            c = u->more[i - 1];
+        at[u->kind == UNDO_BACKSPACE ? u->count - 1 - i : i] = c;
+    }
+    return 1;
+}
+
 int undoEdit(void)
 {
     undo_entry *u;
-    erow *rows;
-    int count;
+    editRun = 0;
     if (!history_count) {
         strcpy(E.message, "Nothing to undo.");
         return 1;
     }
     u = history + history_count - 1;
-    rows = u->removed ? u->removed->text.rows : &empty_row;
-    count = u->removed ? u->removed->text.count : 1;
     if (u->changes) {
-        changedFrom(0, 0);
+        /* Global replacement leaves the undo range at the document start. */
         swapChanges(u->changes);
-        freeChanges(u->changes);
-    } else if (u->typed) {
-        /* Undo typing in place, even on a full heap. Input lines cannot
-         * contain NUL, so every displaced byte has a positive value. */
-        if (u->typed < 0)
-            deleteByte(text.row + u->range.y, u->range.x);
-        else
-            text.row[u->range.y].chars[u->range.x] = (char)u->typed;
-    } else if (!replaceBlock(u->range, rows, count))
-        return 0;
+    } else if (u->kind == UNDO_INSERT)
+        deleteBytes(u->range.y, u->range.x, u->range.endx - u->range.x);
+    else if (u->kind == UNDO_OVERWRITE) {
+        char *at = text.row[u->range.y].chars + u->range.x;
+        *at = (char)u->byte;
+        if (u->more)
+            memcpy(at + 1, u->more, u->count - 1);
+    } else if (u->kind == UNDO_DELETE || u->kind == UNDO_BACKSPACE) {
+        /* Another edit may have replaced the row since deletion. */
+        if (!restoreErased(u))
+            return 0;
+    } else {
+        const block *original = u->removed ? &u->removed->text : &empty_block;
+        if (!replaceBlock(u->range, original->rows, original->count))
+            return 0;
+    }
     changedFrom(u->range.y, u->range.x);
     E.cx = u->cx;
     E.cy = u->cy;
     E.ax = u->ax;
     E.ay = u->ay;
     E.marked = u->marked;
-    E.dirty = u->dirty;
-    releaseBlock(u->removed);
+    E.dirty = 1;
+    freeEntry(u);
     --history_count;
     strcpy(E.message, "Undone.");
     return 1;
 }
 
-int applyEdit(int key, selection s)
+/* A cut shares the removed text with undo. Paste and replacement
+ * always prepare their new rows before releasing the old ones. */
+static int editBlock(undo_entry *u, enum edit_action action, int byte, int erase)
 {
-    undo_entry u;
+    selection s;
     erow insert[2];
-    char ch = (char)key;
-    int has_selection = s.y != s.endy || s.x != s.endx;
-    int ok;
+    char ch = (char)byte;
+    s = u->range;
+    if (action == EDIT_PASTE)
+        return replaceBlock(s, clipboard->text.rows, clipboard->text.count);
+    if (action == EDIT_CUT) {
+        if (!replaceBlock(s, &empty_row, 1))
+            return 0;
+        releaseBlock(clipboard);
+        clipboard = u->removed;
+        ++clipboard->owners;
+        editorMessage("Cut.");
+        return 1;
+    }
+    if (erase) {
+        if (s.endy == s.y + 1 && s.x == text.row[s.y].size && !s.endx) {
+            if (!joinRows(s.y))
+                return 0;
+            editorPlace(s.y, s.x);
+            return 1;
+        }
+        return replaceBlock(s, &empty_row, 1);
+    }
+    insert[0] = empty_row;
+    if (action == EDIT_TYPE) {
+        insert[0].chars = &ch;
+        insert[0].size = 1;
+        return replaceBlock(s, insert, 1);
+    }
+    insert[1] = empty_row;
+    insert[0].eol = 2;
+    return replaceBlock(s, insert, 2);
+}
 
-    if (key == INSERT_KEY) {
+/* Add one overwritten or erased byte to a run of the same kind. Grow in
+ * 16-byte steps. If the byte does not belong or memory is tight, the caller
+ * records it in a new entry instead. */
+static int joinsRun(undo_entry *run, const undo_entry *u)
+{
+    unsigned kept;
+    char *p;
+    if (!run || run->kind != u->kind)
+        return 0;
+    kept = run->count - 1;
+    if (kept % 16 == 0) {
+        p = run->more ? realloc(run->more, kept + 16) : malloc(16);
+        if (!p)
+            return 0;
+        run->more = p;
+    }
+    run->more[kept] = (char)u->byte;
+    ++run->count;
+    return 1;
+}
+
+/* Extend an empty selection by the byte or line break to erase. It stays
+ * empty at either end of the document. The caret does not move, because a
+ * refused edit must leave it where the command found it. */
+static void selectErased(enum edit_action action, selection *s)
+{
+    int line = E.cy, byte = E.cx;
+    if (action == EDIT_ERASE_LEFT) {
+        editorStepByte(-1);
+        s->x = E.cx;
+        s->y = E.cy;
+    } else {
+        editorStepByte(1);
+        s->endx = E.cx;
+        s->endy = E.cy;
+    }
+    editorPlace(line, byte);
+}
+
+/* Type at the caret and describe the change in u. Clear *run if the byte
+ * cannot join that entry. Overwriting and inserting undo differently. */
+static int typeByte(undo_entry *u, undo_entry **run, int byte)
+{
+    erow *r = &text.row[E.cy];
+    char *at = r->chars + E.cx;
+    if (E.overwrite && E.cx < r->size) {
+        u->kind = UNDO_OVERWRITE;
+        u->byte = (unsigned char)*at;
+        u->count = 1;
+        if (!joinsRun(*run, u))
+            *run = NULL;
+        *at = (char)byte;
+    } else {
+        u->kind = UNDO_INSERT;
+        if (!openGap(E.cy, E.cx, 1))
+            return 0;
+        r->chars[E.cx] = (char)byte;
+        /* A run can also begin by typing over a selection. */
+        if (*run && (*run)->kind != UNDO_INSERT && (*run)->kind != UNDO_BLOCK)
+            *run = NULL;
+    }
+    ++E.cx;
+    return 1;
+}
+
+int editText(enum edit_action action, int byte, selection s)
+{
+    undo_entry u, *run;
+    int empty = s.y == s.endy && s.x == s.endx;
+    int erase = action == EDIT_ERASE_LEFT || action == EDIT_ERASE_RIGHT;
+    int grouped = action == EDIT_TYPE || (erase && empty);
+    run = editRun && grouped && empty ? history + history_count - 1 : NULL;
+    editRun = 0;
+    if (action == EDIT_MODE) {
         E.overwrite = !E.overwrite;
         editorMessage(E.overwrite ? "Overwrite mode." : "Insert mode.");
         return 1;
     }
-    if (key == CTRL_KEY('X') && !has_selection)
-        return copySelection(s);
-    if (key == CTRL_KEY('V') && !clipboard) {
-        strcpy(E.message, "Clipboard is empty.");
+    if (action == EDIT_CUT && empty) {
+        editorMessage(SELECT_HINT);
+        return 1;
+    }
+    if (action == EDIT_PASTE && !clipboard) {
+        editorMessage("Clipboard is empty.");
         return 1;
     }
     beginEdit(&u);
-    /* Turn a one-byte deletion into a range. Moving across a row boundary
-     * selects its newline, so joining lines uses the same undo path. */
-    if (!has_selection && (key == BACKSPACE_KEY || key == DEL_KEY)) {
-        editorStepByte(key == BACKSPACE_KEY ? -1 : 1);
-        if (key == BACKSPACE_KEY) {
-            s.x = E.cx;
-            s.y = E.cy;
-        } else {
-            s.endx = E.cx;
-            s.endy = E.cy;
-        }
-        E.cx = u.cx;
-        E.cy = u.cy;
+    if (empty && erase) {
+        selectErased(action, &s);
         if (s.y == s.endy && s.x == s.endx)
             return 1;
+        empty = 0;
     }
-    if (s.y != s.endy || s.x != s.endx) {
-        u.removed = saveBlock(s);
-        if (!u.removed)
+    u.range = s;
+    if (erase && s.y == s.endy && s.endx == s.x + 1) {
+        u.kind = (unsigned char)(action == EDIT_ERASE_LEFT ? UNDO_BACKSPACE : UNDO_DELETE);
+        u.byte = (unsigned char)text.row[s.y].chars[s.x];
+        u.count = 1;
+        if (!joinsRun(run, &u))
+            run = NULL;
+        deleteBytes(s.y, s.x, 1);
+        editorPlace(s.y, s.x);
+    } else if (empty && action == EDIT_TYPE) {
+        if (!typeByte(&u, &run, byte))
             return 0;
-    }
-    if (key == CTRL_KEY('X')) {
-        ok = replaceBlock(s, &empty_row, 1);
-        if (ok) {
-            releaseBlock(clipboard);
-            clipboard = u.removed;
-            ++clipboard->owners;
-            strcpy(E.message, "Cut.");
-        }
-    } else if (key == CTRL_KEY('V'))
-        ok = replaceBlock(s, clipboard->text.rows, clipboard->text.count);
-    else if (has_selection) {
-        insert[0] = empty_row;
-        insert[0].chars = &ch;
-        insert[0].size = key == TAB_KEY || (key >= 32 && key <= 255);
-        insert[0].eol = 2;
-        insert[1] = empty_row;
-        ok = replaceBlock(s, insert, key == ENTER_KEY ? 2 : 1);
-    } else if (key == BACKSPACE_KEY || key == DEL_KEY) {
-        E.cx = s.x;
-        E.cy = s.y;
-        ok = editorDelete();
-    } else if (key == ENTER_KEY)
-        ok = editorInsertNewline();
-    else if (E.overwrite && E.cx < text.row[E.cy].size) {
-        char *at = text.row[E.cy].chars + E.cx++;
-        if (*at == ch) {
+        /* Retyping the same byte only moves the caret, except in a run. */
+        if (!run && u.kind == UNDO_OVERWRITE && u.byte == (unsigned char)byte) {
             E.marked = 0;
             return 1;
         }
-        u.typed = (unsigned char)*at;
-        *at = ch;
-        ok = 1;
+    } else if (empty && action == EDIT_SPLIT) {
+        if (!editorInsertNewline())
+            return 0;
     } else {
-        u.typed = -1;
-        ok = editorInsertChar(key);
-    }
-    if (!ok) {
-        E.cx = u.cx;
-        E.cy = u.cy;
-        releaseBlock(u.removed);
-        return 0;
+        if (!empty) {
+            u.removed = saveBlock(s);
+            if (!u.removed)
+                return 0;
+        }
+        if (!editBlock(&u, action, byte, erase)) {
+            releaseBlock(u.removed);
+            return 0;
+        }
+        /* Joining two lines is a separate step. */
+        if (erase)
+            grouped = 0;
+        run = NULL;
     }
     E.marked = 0;
     E.dirty = 1;
     changedFrom(s.y, s.x);
-    /* Undo replaces what this edit inserted. Its end is the new caret,
-     * even if the old selection spanned several rows and is now empty. */
-    u.range = s;
+    editRun = grouped;
+    if (run) {
+        if (run->kind == UNDO_BACKSPACE)
+            run->range.x = E.cx;
+        run->range.endx = E.cx;
+        return 1;
+    }
+    /* Undo spans the inserted text, ending at the new caret. */
     u.range.endx = E.cx;
     u.range.endy = E.cy;
     rememberEdit(&u);
@@ -596,9 +724,14 @@ int applyEdit(int key, selection s)
 static char *findLiteral(char *text, const char *query, const unsigned char *fold)
 {
     unsigned i;
+    unsigned char c, first;
     if (!fold)
         return strstr(text, query);
-    for (; *text; ++text) {
+    /* Few positions pass the first byte, so test it before the full match. */
+    first = fold[(unsigned char)*query];
+    for (; (c = *text) != 0; ++text) {
+        if (fold[c] != first)
+            continue;
         for (i = 0; query[i]; ++i)
             if (!text[i] || fold[(unsigned char)text[i]] != fold[(unsigned char)query[i]])
                 break;
@@ -796,6 +929,7 @@ int replaceMatches(char *from, char *to, unsigned char *fold, match_prompt revie
     undo_entry u;
     long total = 0;
     int y, status = 1;
+    editRun = 0;
     if (!*from)
         return 1;
     beginEdit(&u);
@@ -842,11 +976,11 @@ void freeRows(row_table *doc)
 void installDocument(row_table *doc, const char *name)
 {
     typingLine = -1;
+    editRun = 0;
     freeRows(&text);
     while (history_count) {
-        undo_entry *u = &history[--history_count];
-        freeChanges(u->changes);
-        releaseBlock(u->removed);
+        --history_count;
+        freeEntry(history + history_count);
     }
     text = *doc;
     E.cx = E.cy = E.marked = E.ax = E.ay = E.dirty = 0;
@@ -855,15 +989,9 @@ void installDocument(row_table *doc, const char *name)
     changedFrom(0, 0);
 }
 
-/* After saving an edit, every older undo position differs from the new
- * disk baseline. A failed save must leave those positions untouched. */
 void markSaved(const char *name)
 {
-    int i;
+    editRun = 0;
     memmove(E.filename, name, strlen(name) + 1);
-    if (E.dirty) {
-        for (i = 0; i < history_count; ++i)
-            history[i].dirty = 1;
-        E.dirty = 0;
-    }
+    E.dirty = 0;
 }

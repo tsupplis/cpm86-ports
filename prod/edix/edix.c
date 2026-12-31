@@ -5,12 +5,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <errno.h>
 #include <unistd.h>
-#include "fsave.h"
 #include "screen.h"
-
-#include "editor.h"
+#include "docfile.h"
+#include "edcmd.h"
 
 static const char helpTitle[] = "EDIX Help";
 
@@ -140,7 +138,7 @@ int main(int argc, char **argv)
         return 1;
     }
     if (!editorOpen(argc == 2 ? argv[1] : "", 1)) {
-        fputs("EDIX: Cannot load complete text file.\n", stderr);
+        fprintf(stderr, "EDIX: %s\n", editorOpenError());
         return 1;
     }
     if (!screenOpen(&height, &width)) {

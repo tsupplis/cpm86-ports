@@ -4,7 +4,10 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "editor.h"
+#include "edcore.h"
+#include "edview.h"
+#include "docfile.h"
+#include "edcmd.h"
 #include "screen.h"
 #include "profile.h"
 #define PROMPT_LIMIT 64
@@ -91,84 +94,113 @@ static void showPrompt(const char *label, const char *text, int length)
 }
 
 /* Preview uses the real caret so the viewport follows each hit. Keep the
- * entry position and viewport for cancellation or a miss. Only acceptance
- * turns a successful preview into the profile's persistent result. */
+ * entry position and viewport for cancellation or a miss. */
+typedef struct {
+    int x, y, marked;
+    int row, col; /* where a new or changed pattern starts searching */
+    screen_row top;
+} find_origin;
+
+static void leaveOrigin(find_origin *from)
+{
+    const editor_state *doc = editorState();
+    selection s;
+    s = selected();
+    from->x = doc->cx;
+    from->y = doc->cy;
+    from->marked = doc->marked;
+    from->row = SEARCH_SELECTS_MATCH ? s.y : doc->cy;
+    from->col = SEARCH_SELECTS_MATCH ? s.x + doc->marked : doc->cx;
+    from->top = view.top;
+    editorMark(0);
+}
+
+/* The core still holds the old anchor, although it is no longer active. */
+static void returnToOrigin(const find_origin *from)
+{
+    const editor_state *doc = editorState();
+    if (from->marked) {
+        editorPlace(doc->ay, doc->ax);
+        editorMark(1);
+    }
+    editorPlace(from->y, from->x);
+    view.top = from->top;
+}
+
+/* Direction of a key that visits another match, or zero for other keys. */
+static int matchStep(int key)
+{
+    switch (key) {
+    case ARROW_UP: case ARROW_LEFT: case CTRL_KEY('P'): return -1;
+    case ARROW_DOWN: case ARROW_RIGHT: case CTRL_KEY('N'): return 1;
+    }
+    return 0;
+}
+
 static void editorFind(int folded)
 {
     const editor_state *doc = editorState();
     char query[PROMPT_LIMIT + 1];
-    int len = 0, x = doc->cx, y = doc->cy, row, col, step, c;
-    screen_row top;
     unsigned char fold[256];
-    selection origin;
-    int marked = doc->marked;
-    origin = selected();
-    top = view.top;
-    editorMark(0);
+    find_origin from;
+    int len = 0, row, col, step, c;
+    leaveOrigin(&from);
     if (folded)
         caseTable(fold);
-    query[0] = 0;
     for (;;) {
+        query[len] = 0;
         showPrompt(folded ? "Find (ignore case): " : FIND_EXACT_LABEL, query, len);
         c = readSearchKey();
+        if (c == ENTER_KEY || c == ESC_KEY)
+            break;
         if (c == HELP_KEY) {
             help(view.height);
             continue;
         }
-        if (c == ENTER_KEY && !len && SEARCH_SELECTS_MATCH && *last_query) {
-            strcpy(query, last_query);
-            len = strlen(query);
-            view.matchlen = findOccurrence(query, folded ? fold : NULL, origin.y, origin.x + marked, 1)
-                             ? len
-                             : 0;
-        }
-        if (c == ESC_KEY || c == ENTER_KEY) {
-            if (c == ENTER_KEY && len) {
-                strcpy(last_query, query);
-                last_folded = folded;
-            }
-            editorMessage(c == ENTER_KEY && len && !view.matchlen ? "Text not found." : "");
-            break;
-        }
-        row = SEARCH_SELECTS_MATCH ? origin.y : y;
-        col = SEARCH_SELECTS_MATCH ? origin.x + marked : x;
-        step = 1;
-        if (c == CTRL_KEY('S')) {
-            search_folded = folded = !folded;
-            if (folded)
-                caseTable(fold);
-        } else if (c == ARROW_UP || c == ARROW_LEFT || c == ARROW_DOWN || c == ARROW_RIGHT ||
-                   c == CTRL_KEY('N') || c == CTRL_KEY('P')) {
-            step = c == ARROW_UP || c == ARROW_LEFT || c == CTRL_KEY('P') ? -1 : 1;
+        row = from.row;
+        col = from.col;
+        step = matchStep(c);
+        if (step) {
             if (view.matchlen) {
                 row = doc->cy;
                 col = doc->cx + step;
             }
-        } else {
-            if (c == BACKSPACE_KEY && len)
-                len--;
-            else if (c == TAB_KEY || (c >= 32 && c <= 255)) {
-                if (len == PROMPT_LIMIT) {
-                    rejectLongPrompt(PROMPT_LIMIT, 1);
-                    break;
-                }
-                query[len++] = (char)c;
-            } else
-                continue;
+        } else if (c == CTRL_KEY('S')) {
+            search_folded = folded = !folded;
+            if (folded)
+                caseTable(fold);
+        } else if (c == BACKSPACE_KEY && len)
+            query[--len] = 0;
+        else if (c == TAB_KEY || (c >= 32 && c <= 255)) {
+            if (len == PROMPT_LIMIT) {
+                rejectLongPrompt(PROMPT_LIMIT, 1);
+                view.matchlen = 0;
+                returnToOrigin(&from);
+                return;
+            }
+            query[len++] = (char)c;
             query[len] = 0;
-        }
-        view.matchlen = len && findOccurrence(query, folded ? fold : NULL, row, col, step) ? len : 0;
+        } else
+            continue;
+        view.matchlen = len && findOccurrence(query, folded ? fold : NULL, row, col,
+                                              step ? step : 1) ? len : 0;
     }
-    if (c != ENTER_KEY || !view.matchlen) {
-        if (marked) {
-            editorPlace(doc->ay, doc->ax);
-            editorMark(1);
-        }
-        editorPlace(y, x);
-        view.top = top;
-    } else {
+    /* Enter in an empty field reuses the last search. */
+    if (c == ENTER_KEY && !len && SEARCH_SELECTS_MATCH && *last_query) {
+        strcpy(query, last_query);
+        len = strlen(query);
+        if (findOccurrence(query, folded ? fold : NULL, from.row, from.col, 1))
+            view.matchlen = len;
+    }
+    if (c == ENTER_KEY && len) {
+        strcpy(last_query, query);
+        last_folded = folded;
+    }
+    editorMessage(c == ENTER_KEY && len && !view.matchlen ? "Text not found." : "");
+    if (c == ENTER_KEY && view.matchlen)
         acceptMatch(len);
-    }
+    else
+        returnToOrigin(&from);
     view.matchlen = 0;
 }
 
@@ -281,7 +313,7 @@ static int editorReplace(int folded, int review)
 
 static int promptName(const char *label, char *name)
 {
-    if (!textPrompt(label, name, FS_NAME - 1, NAME_FIELD, NULL))
+    if (!textPrompt(label, name, DOC_NAME - 1, NAME_FIELD, NULL))
         return 0;
     if (!validName(name)) {
         editorMessage("Invalid filename.");
@@ -292,7 +324,7 @@ static int promptName(const char *label, char *name)
 
 static void openDocument(void)
 {
-    char name[FS_NAME];
+    char name[DOC_NAME];
     int key;
     if (!promptName("Open: ", name))
         return;
@@ -306,7 +338,7 @@ static void openDocument(void)
         }
     }
     if (!editorOpen(name, 0))
-        editorMessage("Cannot load complete text file.");
+        editorMessage(editorOpenError());
 }
 
 /* The file adapter may name a recovery copy. Keep that information on
@@ -327,7 +359,7 @@ static void overwriteNotice(const char *message, const char *suffix)
 static void saveDocument(int choose_name)
 {
     const editor_state *doc = editorState();
-    char name[FS_NAME], notice[160];
+    char name[DOC_NAME], notice[160];
     const char *prompt = "Save as: ";
     int status;
     if (!choose_name && *doc->filename) {
@@ -336,7 +368,7 @@ static void saveDocument(int choose_name)
             overwriteNotice(doc->message, " Ctrl-S replaces.");
         if (status != SAVE_OTHER_NAME)
             return;
-        prompt = "Path not found. Save as: ";
+        prompt = RETRY_NAME_LABEL;
     }
     while (promptName(prompt, name)) {
         do {
@@ -353,31 +385,57 @@ static void saveDocument(int choose_name)
         } while (overwritePending());
         if (status != SAVE_OTHER_NAME)
             return;
-        prompt = "Path not found. Save as: ";
+        prompt = RETRY_NAME_LABEL;
     }
 }
 
+/* Only commands interpret key codes. Text and undo operate on bytes
+ * and ranges, independent of the keyboard or console. */
+int applyEdit(int key, selection range)
+{
+    enum edit_action action;
+    switch (key) {
+    case CTRL_KEY('K'):
+    case INSERT_KEY:    action = EDIT_MODE; break;
+    case BACKSPACE_KEY: action = EDIT_ERASE_LEFT; break;
+    case DEL_KEY:       action = EDIT_ERASE_RIGHT; break;
+    case ENTER_KEY:     action = EDIT_SPLIT; break;
+    case CTRL_KEY('X'): action = EDIT_CUT; break;
+    case CTRL_KEY('V'): action = EDIT_PASTE; break;
+    default:
+        if (key != TAB_KEY && (key < 32 || key > 255))
+            return 1;
+        return editText(EDIT_TYPE, key, range);
+    }
+    return editText(action, 0, range);
+}
+
 /* Each iteration paints the result of the previous command, reads a key,
- * then dispatches it. Selection and confirmation persist across iterations. */
+ * then dispatches it. Painting waits while more keys are ready, so a held key
+ * never runs ahead of the display. The limit keeps slow commands visible.
+ * Selection and confirmation persist across iterations. */
 void editorLoop(help_page showHelp, int height, int width)
 {
     const editor_state *doc = editorState();
-    int c, movement, confirm = 0, ok;
-    selection s;
+    int c, movement, confirm = 0, ok, plain, line, rows, skipped = 0;
     help = showHelp;
     memset(&view, 0, sizeof(view));
     view.height = height;
     view.width = width;
     editorMessage(HELP_HINT);
     for (;;) {
-        editorRefreshScreen(&view);
+        if (!screenKeyWaiting() || ++skipped > 10) {
+            editorRefreshScreen(&view);
+            view.moved = 1;
+            view.changed = -1;
+            skipped = 0;
+        }
         c = editorReadKey();
         movement = c & ~SELECT_KEY;
         if (movement != ARROW_UP && movement != ARROW_DOWN && movement != PAGE_UP &&
             movement != PAGE_DOWN)
             view.goal = 0;
-        /* Overwrite consent applies only to the immediately repeated Save.
-         * editorSave rechecks the observed version even on that retry. */
+        /* Overwrite consent applies only to the immediately repeated Save. */
         if (c != CTRL_KEY('S'))
             cancelOverwrite();
         if (c == CTRL_KEY('Q')) {
@@ -389,7 +447,9 @@ void editorLoop(help_page showHelp, int height, int width)
         }
         confirm = 0;
         ok = 1;
-        s = selected();
+        /* Any other command may change the text or its highlighting. */
+        plain = view.moved && !doc->marked;
+        view.moved = 0;
         if (c & SELECT_KEY) {
             if (!doc->marked)
                 editorMark(1);
@@ -402,7 +462,7 @@ void editorLoop(help_page showHelp, int height, int width)
             editorMessage(doc->marked ? "Select with movement keys." : "Selection cleared.");
             break;
         case CTRL_KEY('C'):
-            ok = copySelection(s);
+            ok = copySelection(selected());
             if (ok && LATCH_SELECTION)
                 editorMark(0);
             break;
@@ -414,19 +474,8 @@ void editorLoop(help_page showHelp, int height, int width)
         case CTRL_KEY('T'):
             ok = editorReplace(c == CTRL_KEY('T') || search_folded, c == CTRL_KEY('W'));
             break;
-        case CTRL_KEY('K'):
-        case INSERT_KEY:
-            ok = applyEdit(INSERT_KEY, s);
-            break;
         case UNDO_KEY:
             ok = undoEdit();
-            break;
-        case BACKSPACE_KEY:
-        case ENTER_KEY:
-        case CTRL_KEY('V'):
-        case CTRL_KEY('X'):
-        case DEL_KEY:
-            ok = applyEdit(c, s);
             break;
         case ESC_KEY:
             editorMark(0);
@@ -449,13 +498,24 @@ void editorLoop(help_page showHelp, int height, int width)
         case CTRL_KEY('D'):
             editorFind(c == CTRL_KEY('D') || search_folded);
             break;
+        case ARROW_LEFT: case ARROW_RIGHT:
+        case ARROW_UP: case ARROW_DOWN:
+        case HOME_KEY: case END_KEY:
+        case PAGE_UP: case PAGE_DOWN:
+        case WORD_LEFT: case WORD_RIGHT:
+            if (!LATCH_SELECTION)
+                editorMark(0);
+            editorMoveCursor(&view, c);
+            view.moved = plain;
+            break;
         default:
-            if (c >= ARROW_LEFT) {
-                if (!LATCH_SELECTION)
-                    editorMark(0);
-                editorMoveCursor(&view, c);
-            } else if (c == TAB_KEY || (c >= 32 && c <= 255))
-                ok = applyEdit(c, s);
+            line = doc->cy;
+            rows = editorRows();
+            ok = applyEdit(c, selected());
+            /* With no selection and the same lines, only this one changed. */
+            view.moved = plain && rows == editorRows() && line == doc->cy &&
+                         (view.changed < 0 || view.changed == line);
+            view.changed = line;
         }
         if (!ok)
             editorMessage("Edit refused. Line limit or insufficient memory.");

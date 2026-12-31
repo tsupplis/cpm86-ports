@@ -11,4 +11,6 @@
 #define SEARCH_SELECTS_MATCH 1
 #define FIND_EXACT_LABEL "Find (exact case): "
 #define REPLACE_EXACT_LABEL "Replace all (exact case): "
+#define RETRY_NAME_LABEL "Cannot save there. Save as: "
+#define TEXT_AFTER_EOF 1 /* CP/M leaves record padding after Ctrl-Z */
 #endif

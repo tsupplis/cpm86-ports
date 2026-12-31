@@ -37,8 +37,26 @@ def first_frame(child, timeout):
             return bytes(output), end + 2
 
 
+def next_frame(child, timeout):
+    """Read until a frame has ended and the editor waits for a key again."""
+    output = bytearray()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        ended = output.endswith((b"\x1bm", b"\x1be"))
+        if select.select([child.stdout], [], [], .1 if ended else 1)[0]:
+            chunk = os.read(child.stdout.fileno(), 8192)
+            if not chunk:
+                break
+            output.extend(chunk)
+        elif ended:
+            break
+    return bytes(output)
+
+
 def capture(program, args, folder=None, env=None, keys=None, timeout=12, trace=False):
-    """Run a diagnostic to exit, or deliver editor keys after its first frame."""
+    """Run a diagnostic to exit, or deliver editor keys after its first frame.
+    EDIX does not paint while keys are ready. A list of key batches waits for
+    the frame that follows each batch."""
     master, slave = pty.openpty()
     try:
         tty.setraw(slave)
@@ -53,7 +71,11 @@ def capture(program, args, folder=None, env=None, keys=None, timeout=12, trace=F
                 if keys is not None:
                     output, mark = first_frame(child, timeout)
                     if mark and keys:
-                        os.write(master, keys)
+                        batches = [keys] if isinstance(keys, bytes) else keys
+                        for batch in batches[:-1]:
+                            os.write(master, batch)
+                            output += next_frame(child, timeout)
+                        os.write(master, batches[-1])
                     elif mark and trace:
                         return output, mark, True
                 try:

@@ -33,10 +33,15 @@ int screenOpen(int *rows, int *cols);
 /* Borrow length bytes, then pad with blanks. Highlight columns [first,last),
  * including trailing blanks for a selected newline. attr is 7 or 0x70 (reverse). */
 void screenLine(int row, const char *text, int length, int attr, int first, int last);
+/* Move the text in rows first through last up by count rows, or down if count
+ * is negative. The exposed rows are blank. At least one row must remain. */
+void screenScroll(int first, int last, int count);
 /* End the frame and flush any buffered output before reading the next key. */
 void screenCursor(int row, int col);
 /* Force the next frame to repaint after output from outside the renderer. */
 void screenInvalidate(void);
 void screenClose(void);
+/* Nonzero if a key is ready, so that editorReadKey would not wait. */
+int screenKeyWaiting(void);
 int editorReadKey(void);
 #endif

@@ -4,6 +4,7 @@
 #include <cpm.h>
 #include <string.h>
 #include "fsave.h"
+#include "fsplat.h"
 
 extern unsigned bdosver(void);
 
@@ -73,7 +74,7 @@ int fs_setlength(const char *name, long length)
 
 /* Aztec accepts [user/][drive:]name. A slash elsewhere is not a path
  * separator. Check the user range before Aztec packs it into one byte. */
-int validName(const char *name)
+int fs_valid(const char *name)
 {
     unsigned char fcb[36];
     const char *slash, *p;

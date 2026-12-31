@@ -54,6 +54,13 @@ class Guest:
         if f"ejecting disk {drive}".encode() not in reply or b"***" in reply:
             raise RuntimeError(f"Failed to eject drive {drive}", reply)
 
+    def cursor(self, cycles=2000):
+        """Run briefly, then return the BIOS cursor column, row and shape of page 0."""
+        self.monitor(f"c {cycles}")
+        self.monitor("save shape.bin bin 40:50 12")
+        data = (self.work / "shape.bin").read_bytes()
+        return data[0], data[1], int.from_bytes(data[16:18], "little")
+
     def screen(self):
         self.monitor(f"save screen.bin bin {self.text_segment}:0 fa0")
         chars = (self.work / "screen.bin").read_bytes()[::2].decode("cp437")

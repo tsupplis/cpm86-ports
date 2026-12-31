@@ -26,7 +26,7 @@ def check(build, mode):
         assert (wd / 'BASE.DAT').read_bytes() == b'DEFAULT DRIVE'
         assert (drive / 'FS0000.TMP').read_bytes() == b'OCCUPIED'
         contents = [f.read_bytes().rstrip(b'\0\x1a') for f in drive.iterdir()]
-        if mode == 6:
+        if mode == 4:
             assert (drive / 'BASE.DAT').read_bytes() == b'OLD'
             assert len(contents) == 2, contents
             return
@@ -38,7 +38,7 @@ def check(build, mode):
         assert b'NEW' in contents, (mode, contents)
 
 
-for build, count in (('cmd', 6), ('com', 7)):
+for build, count in (('cmd', 4), ('com', 5)):
     for mode in range(count):
         check(build, mode)
     print(f'{count} replacement and recovery cases passed (.{build})')
