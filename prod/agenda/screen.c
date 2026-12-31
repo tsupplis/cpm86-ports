@@ -2,28 +2,20 @@
  * and prompts. Never print in column 80 on the last line. */
 #include <stdio.h>
 #include <string.h>
-#include "conio.h"
 #include "keys.h"
+#include "paint.h"
 #include "screen.h"
 
-#define NORMAL   "\033bG\033c@"
-#define TITLE    "\033b@\033cB"
-#define SELECTED "\033b@\033cG"
-#define ACCENT   "\033bC\033c@"
-#define WIDTH 79
 #define SIDE 39
+#define DATE_WIDTH 3
 
-/* Attribute changes also invalidate a row. A calendar highlight is
- * painted separately, so its two affected rows are explicitly dirtied. */
-static char previous[INPUT_ROW][WIDTH + 1];
-static const char *colors[INPUT_ROW];
-static int highlight;
+/* The highlighted date is painted over its row and restored before the
+ * next rows are drawn. A negative row means none. */
+static int highlight, highlight_column;
 
 static void reset_screen(void)
 {
-    cputs(NORMAL);
-    clrscr();
-    memset(colors, 0, sizeof(colors));
+    paint_clear();
     highlight = -1;
 }
 
@@ -35,24 +27,8 @@ void screen_open(void)
 
 void screen_close(void)
 {
-    cputs(NORMAL);
-    clrscr();
+    paint_clear();
     keys_close();
-}
-
-static void line(int row, const char *text, const char *style)
-{
-    if (row < INPUT_ROW) {
-        if (colors[row] == style && !strcmp(previous[row], text))
-            return;
-        colors[row] = style;
-        strcpy(previous[row], text);
-    }
-    gotoxy(row, 0);
-    cputs((char *)style);
-    clreol();
-    cputs((char *)text);
-    cputs(NORMAL);
 }
 
 /* Copy a caption into the space-padded calendar without terminating
@@ -67,8 +43,8 @@ static void caption(char *row, const char *label)
 static void month_view(const book_t *book, const view_t *v)
 {
     date_t d;
-    char marks[32], text[80], field[80], stamp[11];
-    int i, row, day, offset, last, column, tasks = 0, appointments = 0;
+    char marks[32], text[80], field[80];
+    int i, row, day, offset, last, tasks = 0, appointments = 0;
     const entry_t *e;
 
     d = v->date;
@@ -88,7 +64,7 @@ static void month_view(const book_t *book, const view_t *v)
     offset = weekday(&d);
     day_title(field, &v->date);
     sprintf(text, "  %-10s %04d                      %s", month_name(d.month), d.year, field);
-    line(2, text, ACCENT);
+    paint_line(2, text, ACCENT);
     for (row = 0; row < PAGE_ROWS; ++row) {
         memset(text, ' ', SIDE);
         text[SIDE] = 0;
@@ -121,23 +97,19 @@ static void month_view(const book_t *book, const view_t *v)
             sprintf(text + SIDE, "+ %d more, Enter for day", v->count - row + 1);
         else if (row <= v->count) {
             entry_text(field, &book->items[v->rows[row - 1]]);
-            if (strlen(field) > WIDTH - SIDE) {
-                field[WIDTH - SIDE - 1] = '>';
-                field[WIDTH - SIDE] = 0;
+            if (strlen(field) > LINE_WIDTH - SIDE) {
+                field[LINE_WIDTH - SIDE - 1] = '>';
+                field[LINE_WIDTH - SIDE] = 0;
             }
             strcpy(text + SIDE, field);
         } else if (row == 1)
             strcpy(text + SIDE, "No entries.");
-        line(row + 3, text, row == 0 ? ACCENT : NORMAL);
+        paint_line(row + 3, text, row == 0 ? ACCENT : NORMAL);
     }
     i = offset + v->date.day - 1;
     highlight = 4 + i / 7;
-    column = 2 + 5 * (i % 7);
-    gotoxy(highlight, column);
-    cputs(SELECTED);
-    sprintf(stamp, "%2d%c", v->date.day, marks[v->date.day]);
-    cputs(stamp);
-    cputs(NORMAL);
+    highlight_column = 2 + 5 * (i % 7);
+    paint_cells(highlight, highlight_column, DATE_WIDTH, SELECTED);
 }
 
 static void list_view(const book_t *book, const view_t *v)
@@ -153,7 +125,7 @@ static void list_view(const book_t *book, const view_t *v)
         day_title(field, &v->date);
         sprintf(text, " %s     %d of %d", field, v->count ? v->selected + 1 : 0, v->count);
     }
-    line(2, text, ACCENT);
+    paint_line(2, text, ACCENT);
     for (i = 0; i < PAGE_ROWS; ++i) {
         at = start + i;
         text[0] = 0;
@@ -167,7 +139,7 @@ static void list_view(const book_t *book, const view_t *v)
                 strcpy(text, field);
         } else if (!v->count && !i)
             strcpy(text, v->mode == TASKS ? "  Press T to add a task." : "No entries.");
-        line(i + 3, text, at == v->selected && v->count ? SELECTED : NORMAL);
+        paint_line(i + 3, text, at == v->selected && v->count ? SELECTED : NORMAL);
     }
 }
 
@@ -175,13 +147,13 @@ void screen_draw(const book_t *book, const view_t *v, const char *name, const ch
 {
     char text[80];
     if (highlight >= 0) {
-        colors[highlight] = NULL;
+        paint_cells(highlight, highlight_column, DATE_WIDTH, NORMAL);
         highlight = -1;
     }
     sprintf(text, " AGENDA   %s%s    %d/%d    ? Help    S Save    Q Quit",
             *name ? name : "Untitled", book->dirty ? " *" : "", book->count, MAX_ENTRIES);
-    line(0, text, TITLE);
-    line(1, v->mode == MONTH ? " [M Month]    D Day      V Tasks       / Go to date    Y Today" :
+    paint_line(0, text, TITLE);
+    paint_line(1, v->mode == MONTH ? " [M Month]    D Day      V Tasks       / Go to date    Y Today" :
             v->mode == DAY ? "  M Month    [D Day]     V Tasks       / Go to date    Y Today" :
                              "  M Month     D Day     [V Tasks]      / Go to date    Y Today", NORMAL);
     if (v->mode == MONTH)
@@ -194,12 +166,12 @@ void screen_draw(const book_t *book, const view_t *v, const char *name, const ch
         entry_text(text, &book->items[v->rows[v->selected]]);
     else
         strcpy(text, " A Appointment    N Note    T Task");
-    line(21, text, ACCENT);
-    line(22, message ? message : v->mode == MONTH ?
+    paint_line(21, text, ACCENT);
+    paint_line(22, message ? message : v->mode == MONTH ?
          " A Appointment   N Note   T Task   F Find   G Next   O Open   W Save as" :
          " A Add  N Note  T Task  Enter Edit  R Reschedule  Space Done  X Delete  Z Undo",
          NORMAL);
-    line(INPUT_ROW, "Ready", NORMAL);
+    paint_line(INPUT_ROW, "Ready", NORMAL);
 }
 
 void show_help(void)
@@ -231,8 +203,8 @@ void show_help(void)
     int i;
     reset_screen();
     for (i = 0; help[i]; ++i)
-        line(i, help[i], i ? NORMAL : TITLE);
-    line(INPUT_ROW, "Press any key to return", NORMAL);
+        paint_line(i, help[i], i ? NORMAL : TITLE);
+    paint_line(INPUT_ROW, "Press any key to return", NORMAL);
     read_key();
     reset_screen();
 }

@@ -1,6 +1,6 @@
 CC = aztec43_acc
 CFLAGS = -target=cpm86 -I. -Osize -squeeze
-OBJS = agenda.o calendar.o entries.o files.o fsave.o screen.o editor.o keys.o clock.o
+OBJS = agenda.o calendar.o entries.o files.o fsave.o screen.o editor.o keys.o paint.o clock.o
 
 all: agenda.cmd
 
@@ -13,13 +13,15 @@ util.lib: ../../util/util.lib
 %.o: %.c Makefile
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-agenda.o calendar.o entries.o clock.o files.o screen.o editor.o: calendar.h
-agenda.o entries.o files.o screen.o editor.o: entries.h
+agenda.o calendar.o entries.o clock.o files.o screen.o: calendar.h
+agenda.o entries.o files.o screen.o: entries.h
 agenda.o files.o: files.h
 files.o fsave.o: fsave.h
-agenda.o screen.o editor.o: screen.h
+agenda.o screen.o: screen.h
+agenda.o editor.o: editor.h
+screen.o editor.o paint.o: paint.h
 agenda.o screen.o editor.o keys.o: keys.h
-screen.o editor.o keys.o: conio.h
+editor.o keys.o paint.o: conio.h
 keys.o fsave.o clock.o: util.h
 agenda.o clock.o: clock.h
 

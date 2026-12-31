@@ -66,6 +66,7 @@ static const char *preview(FILE *file, int cga)
 
     plot.cancel = screen_cancel;
     plot.emit = measure;
+    puts("Measuring plot...");
     error = plot_read(file, &plot);
     if (error) return error;
     if (!ink) return "No visible strokes";

@@ -1,6 +1,7 @@
 /* Indexed PC Paintbrush files. Coordinates are inclusive, and bytes per
  * line counts one plane, including any padding at its right edge. */
 #include <string.h>
+#include <unistd.h>
 #include "pcx.h"
 
 static unsigned word(const byte_t *p)
@@ -8,48 +9,97 @@ static unsigned word(const byte_t *p)
     return p[0] | ((unsigned)p[1] << 8);
 }
 
+/* Encoded bytes are read in blocks past the stream's own buffer. Reset by
+ * raster_seek, because only one image is open at a time. */
+static byte_t block[1024];
+static const byte_t *next, *end;
+
+static int raster_seek(pcx_t *pcx)
+{
+    next = end = block;
+    return lseek(fileno(pcx->file), 128L, 0) >= 0;
+}
+
+static int refill(pcx_t *pcx)
+{
+    int size = read(fileno(pcx->file), block, sizeof(block));
+
+    next = block;
+    end = block + (size > 0 ? size : 0);
+    return next != end;
+}
+
 /* PCX encodes the complete row as one stream. Runs can span planes,
  * but cannot spill into the next row. A null destination skips expansion
  * while locating the palette of a 256-color file. */
-static const char *decode(pcx_t *pcx, byte_t *pixels)
+static const char *decode(pcx_t *pcx, byte_t *packed)
 {
-    int pos = 0, end = pcx->stride * pcx->planes;
-    int value, count, bit, x, plane;
+    register const byte_t *from = next;
+    register byte_t *to = packed;
+    int left = pcx->stride * pcx->planes;
+    int value, count;
 
-    if (pixels && pcx->planes == 4)
-        memset(pixels, 0, pcx->image.width);
-    while (pos < end) {
-        value = getc(pcx->file);
-        if (value == EOF) return "Truncated PCX raster";
-        count = 1;
-        if (value >= 0xc0) {
-            count = value & 63;
-            if (!count || count > end - pos) return "Invalid PCX run length";
-            value = getc(pcx->file);
-            if (value == EOF) return "Truncated PCX run";
+    while (left) {
+        if (from == end) {
+            if (!refill(pcx)) return "Truncated PCX raster";
+            from = next;
         }
-        if (!pixels) {
-            pos += count;
-        } else if (pcx->planes == 1) {
-            /* The caller reserves space for the padded stride as well. */
-            memset(pixels + pos, value, count);
-            pos += count;
-        } else {
-            while (count--) {
-                plane = pos / pcx->stride;
-                x = (pos % pcx->stride) * 8;
-                for (bit = 128; bit && x < pcx->image.width; bit >>= 1, ++x)
-                    if (value & bit) pixels[x] |= 1 << plane;
-                ++pos;
+        value = *from++;
+        if (value < 0xc0) {
+            if (to) *to++ = value;
+            --left;
+            continue;
+        }
+        count = value & 63;
+        if (!count || count > left) return "Invalid PCX run length";
+        if (from == end) {
+            if (!refill(pcx)) return "Truncated PCX run";
+            from = next;
+        }
+        value = *from++;
+        if (to) {
+            memset(to, value, count);
+            to += count;
+        }
+        left -= count;
+    }
+    next = from;
+    return NULL;
+}
+
+/* Merge the four bit planes into one index per pixel. The last byte of a
+ * plane can set pixels past the visible width, up to a multiple of eight. */
+static void expand(const pcx_t *pcx, const byte_t *packed, byte_t *pixels)
+{
+    register const byte_t *from;
+    register byte_t *to;
+    byte_t *group;
+    int plane, bit, value;
+
+    memset(pixels, 0, pcx->image.width);
+    for (plane = 0; plane < 4; ++plane) {
+        from = packed + plane * pcx->stride;
+        bit = 1 << plane;
+        for (group = pixels; group < pixels + pcx->image.width; group += 8) {
+            to = group;
+            for (value = *from++; value; value = (value << 1) & 255) {
+                if (value & 128) *to |= bit;
+                ++to;
             }
         }
     }
-    return NULL;
 }
 
 const char *pcx_row(pcx_t *pcx, byte_t *pixels)
 {
-    return decode(pcx, pixels);
+    static byte_t packed[MAX_WIDTH];
+    const char *error;
+
+    /* The caller reserves space for the padded stride of a single plane. */
+    if (pcx->planes == 1) return decode(pcx, pixels);
+    error = decode(pcx, packed);
+    if (!error) expand(pcx, packed, pixels);
+    return error;
 }
 
 const char *pcx_open(pcx_t *pcx, FILE *file)
@@ -85,6 +135,7 @@ const char *pcx_open(pcx_t *pcx, FILE *file)
     pcx->planes = h[65];
     pcx->file = file;
     if (image->colors == 16) memcpy(image->rgb, h + 16, 48);
+    if (!raster_seek(pcx)) return "Cannot seek PCX raster";
     return NULL;
 }
 
@@ -92,8 +143,14 @@ const char *pcx_open(pcx_t *pcx, FILE *file)
  * records, so seeking 769 bytes back from physical EOF is unreliable. */
 const char *pcx_palette(pcx_t *pcx)
 {
-    if (getc(pcx->file) != 12) return "Missing PCX palette";
-    if (fread(pcx->image.rgb, 1, 768, pcx->file) != 768)
+    int size;
+
+    if ((next == end && !refill(pcx)) || *next++ != 12) return "Missing PCX palette";
+    size = end - next;
+    if (size > 768) size = 768;
+    memcpy(pcx->image.rgb, next, size);
+    if (size < 768 &&
+        read(fileno(pcx->file), (byte_t *)pcx->image.rgb + size, 768 - size) != 768 - size)
         return "Truncated PCX palette";
     return NULL;
 }
@@ -110,6 +167,6 @@ const char *pcx_prescan(pcx_t *pcx, int (*cancel)(void))
     }
     error = pcx_palette(pcx);
     if (error) return error;
-    if (fseek(pcx->file, 128L, 0)) return "Cannot rewind PCX raster";
+    if (!raster_seek(pcx)) return "Cannot rewind PCX raster";
     return NULL;
 }

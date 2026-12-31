@@ -20,7 +20,9 @@ def main():
             return result.stdout.decode('ascii').strip().splitlines()
 
         def lines(data, *flags):
-            return [tuple(map(int, row.split())) for row in run(data, *flags)]
+            progress, *rows = run(data, *flags)
+            assert progress == 'Measuring plot...', progress
+            return [tuple(map(int, row.split())) for row in rows]
 
         horizontal = b'IN;PU-50,0;PD50,0;'
         expected = lines(horizontal)
@@ -33,6 +35,11 @@ def main():
         assert lines(b'inpu-50,0prpd100,0pu;') == expected
         assert lines(b'SP0;PD800,900;IN;PU-0.5,0;PD+.5,0;') == expected
         assert lines(b'PU0,0;PR;PD' + b'1,1,' * 999 + b'1,1;')[-1][-1] <= 11
+        assert lines(b'PU-0000000000050.000,+0;PD50.,-.0;') == expected
+        tenths = b'PU.1,0;PD1000000.7,0;'
+        assert lines(tenths) == lines(b'PU0.10,0;PD+1000000.70000000000000,0;')
+        limit = lines(b'PD1073741824,0;')
+        assert len(limit) == 1 and abs(limit[0][3] - limit[0][1] - 620) <= 1
         print('PASS coordinates, long lists, pen selection and record padding')
 
         probe = (HERE / 'samples/probe.plt').read_bytes()
@@ -182,10 +189,14 @@ def main():
                             (b'LT2,0;', 'Invalid LT'), (b'WG1,0;', 'Invalid wedge'),
                             (b'RA10;', 'Invalid rectangle'), (b'PA1;', 'Missing Y'), (b'SP256;', 'Invalid pen'),
                             (b'CI5,0;', 'Invalid chord'), (b'AA0,1;', 'Incomplete'),
-                            (b'PU0,0;', 'No visible'), (b'PA1,,2;', 'Expected plot')]:
+                            (b'PU0,0;', 'No visible'),
+                            (b'PD1073741825,0;', 'Plot number out of range'),
+                            (b'PD-1073741830,0;', 'Plot number out of range'),
+                            (b'PD4294967297,0;', 'Plot number out of range'),
+                            (b'PD99999999999999999999,0;', 'Plot number out of range'), (b'PA1,,2;', 'Expected plot')]:
             assert error in run(data, cmd='hpglview.cmd')[-1]
         result = run(b'XX3,4;' + horizontal)
-        assert len(result) == 2 and 'Incomplete preview' in result[-1]
+        assert len(result) == 3 and 'Incomplete preview' in result[-1]
         print('PASS malformed commands, empty plots, labels and unsupported commands')
 
 

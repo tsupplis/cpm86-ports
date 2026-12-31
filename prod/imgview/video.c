@@ -100,6 +100,9 @@ const char *video_open(const image_t *image)
 
 void video_row(int y, const byte_t *pixels)
 {
+    register const byte_t *from;
+    register byte_t *to = row;
+    byte_t *stop = row + width;
     int x;
 
     /* Downsampling never emits more than one line per source row. */
@@ -111,6 +114,8 @@ void video_row(int y, const byte_t *pixels)
             return;
         }
         for (x = 0; x < width; ++x) row[x] = pixels[column[x]];
+    } else if (width == source_width) {
+        for (from = pixels; to < stop; ++from) *to++ = palette.slot[*from];
     } else {
         for (x = 0; x < width; ++x) row[x] = palette.slot[pixels[column[x]]];
     }

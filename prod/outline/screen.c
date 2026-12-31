@@ -2,26 +2,18 @@
  * The application supplies the document and owns the selected index. */
 #include <stdio.h>
 #include <string.h>
-#include "conio.h"
 #include "keys.h"
+#include "paint.h"
 #include "screen.h"
 
-#define NORMAL   "\033bG\033c@"
-#define TITLE    "\033b@\033cB"
-#define SELECTED "\033b@\033cG"
-#define WIDTH 79
+#define TREE_ROW 1
 
-/* Cache rendered text rather than document indices. Edits can move a
- * whole branch while leaving most of the visible screen unchanged. */
-static char previous[PAGE_ROWS][WIDTH + 1];
-static int highlight, first;
+/* Position of the top tree row in the visible sequence. */
+static int first;
 
 static void reset_screen(void)
 {
-    cputs(NORMAL);
-    clrscr();
-    memset(previous, 0, sizeof(previous));
-    highlight = -1;
+    paint_clear();
     first = 0;
 }
 
@@ -33,25 +25,15 @@ void screen_open(void)
 
 void screen_close(void)
 {
-    cputs(NORMAL);
-    clrscr();
+    paint_clear();
     keys_close();
-}
-
-static void line(int row, const char *text, const char *style)
-{
-    gotoxy(row, 0);
-    cputs((char *)style);
-    clreol();
-    cputs((char *)text);
-    cputs(NORMAL);
 }
 
 static void item_text(char *out, const Tree *tree, int index)
 {
     const Item *item = &tree->items[index];
     int indent = 2 * item->depth;
-    int width = WIDTH - indent - 2;
+    int width = LINE_WIDTH - indent - 2;
     char marker = '-';
     if (item->kind != NOTE) {
         if (index + 1 == tree->count || tree->items[index + 1].depth <= item->depth)
@@ -63,9 +45,9 @@ static void item_text(char *out, const Tree *tree, int index)
     out[indent] = item->kind == NOTE ? '|' : marker;
     out[indent + 1] = ' ';
     strncpy(out + indent + 2, item->text, width);
-    out[WIDTH] = 0;
+    out[LINE_WIDTH] = 0;
     if (strlen(item->text) > width)
-        out[WIDTH - 1] = '>';
+        out[LINE_WIDTH - 1] = '>';
 }
 
 static int visible_items(const Tree *tree, int *rows)
@@ -88,24 +70,23 @@ static int visible_items(const Tree *tree, int *rows)
 
 static void paint_items(const Tree *tree)
 {
-    int rows[MAX_ITEMS], count = visible_items(tree, rows);
-    int row, index, selected = -1;
-    char text[WIDTH + 1];
+    int rows[MAX_ITEMS], top = first, count = visible_items(tree, rows);
+    int row, index, style;
+    char text[LINE_WIDTH + 1];
+    if (first == top + 1 || first == top - 1)
+        paint_scroll(TREE_ROW, TREE_ROW + PAGE_ROWS - 1, first > top);
     for (row = 0; row < PAGE_ROWS; ++row) {
         text[0] = 0;
+        style = NORMAL;
         if (first + row < count) {
             index = rows[first + row];
             item_text(text, tree, index);
             if (index == tree->current)
-                selected = row;
+                style = SELECTED;
         } else if (!count && !row)
             strcpy(text, "  Press H to create the first heading.");
-        if (strcmp(previous[row], text) || (row == highlight) != (row == selected)) {
-            line(row + 1, text, row == selected ? SELECTED : NORMAL);
-            strcpy(previous[row], text);
-        }
+        paint_line(TREE_ROW + row, text, style);
     }
-    highlight = selected;
 }
 
 void screen_draw(const Tree *tree, const char *name, const char *message)
@@ -115,17 +96,17 @@ void screen_draw(const Tree *tree, const char *name, const char *message)
     sprintf(buffer, " OUTLINE   %s%s    %d/%d    ? Help    S Save    Q Quit",
             *name ? name : "Untitled", tree->dirty ? " *" : "",
             tree->count ? tree->current + 1 : 0, tree->count);
-    line(0, buffer, TITLE);
+    paint_line(0, buffer, TITLE);
     paint_items(tree);
     if (tree->count) {
         item = &tree->items[tree->current];
         sprintf(buffer, "%d %s  %s", item->depth + 1, item->kind == NOTE ? "N" : "H", item->text);
-        line(21, buffer, NORMAL);
+        paint_line(21, buffer, NORMAL);
     } else
-        line(21, "", NORMAL);
-    line(22, message ? message : "H Heading   A Child   N Note   Enter Edit   Space Fold   F Find   Z Undo",
+        paint_line(21, "", NORMAL);
+    paint_line(22, message ? message : "H Heading   A Child   N Note   Enter Edit   Space Fold   F Find   Z Undo",
          NORMAL);
-    line(INPUT_ROW, "Ready", NORMAL);
+    paint_line(INPUT_ROW, "Ready", NORMAL);
 }
 
 void show_help(void)
@@ -158,7 +139,7 @@ void show_help(void)
     int i;
     reset_screen();
     for (i = 0; i < sizeof(help) / sizeof(help[0]); ++i)
-        line(i, help[i], !i ? TITLE : NORMAL);
+        paint_line(i, help[i], !i ? TITLE : NORMAL);
     read_key();
     reset_screen();
 }

@@ -1,5 +1,6 @@
 /* Uncompressed Windows bitmaps. Read the fields explicitly so the file
  * layout is independent of structure alignment and Aztec's 16-bit int. */
+#include <unistd.h>
 #include "bmp.h"
 
 static unsigned word(const byte_t *p)
@@ -68,24 +69,28 @@ const char *bmp_open(bmp_t *bmp, FILE *file)
         image->rgb[i][1] = image->rgb[0][1];
         image->rgb[i][2] = image->rgb[0][2];
     }
-    if (offset != 14 + dib + 4 * bmp->entries && fseek(file, (long)offset, 0))
-        return "Cannot seek BMP raster";
+    /* Rows bypass the stream, which has already read ahead of the raster. */
+    if (lseek(fileno(file), (long)offset, 0) < 0) return "Cannot seek BMP raster";
     bmp->file = file;
     return NULL;
 }
 
 const char *bmp_row(bmp_t *bmp, byte_t *pixels)
 {
+    register byte_t *from, *to;
     int x, value;
 
-    if (fread(pixels, 1, bmp->stride, bmp->file) != bmp->stride)
+    if (read(fileno(bmp->file), pixels, bmp->stride) != bmp->stride)
         return "Truncated BMP raster";
     if (bmp->image.colors == 16) {
-        /* Expand backwards in place. The left pixel uses the high nibble,
-         * and the unused low nibble of an odd-width row is ignored. */
-        for (x = bmp->image.width - 1; x >= 0; --x) {
-            value = pixels[x >> 1];
-            pixels[x] = (x & 1) ? value & 15 : value >> 4;
+        /* Expand backwards in place. The left pixel uses the high nibble.
+         * An odd-width row leaves its unused low nibble past the last pixel. */
+        from = pixels + (bmp->image.width + 1) / 2;
+        to = from + (from - pixels);
+        while (from > pixels) {
+            value = *--from;
+            *--to = value & 15;
+            *--to = value >> 4;
         }
     }
     if (bmp->entries < bmp->image.colors)

@@ -355,8 +355,8 @@ DBF. A failed attachment preserves the previous index. Subsequent seeks
 check the index header and file extent, follow the path to the key and
 verify the matching DBF row before moving the cursor. Keep both disks
 mounted throughout the session. NDX headers have no unique table identity.
-Building uses two page buffers and a bounded path stack, independent of
-the number of records.
+Building uses two page buffers, a four-page cache and a bounded path stack,
+independent of the number of records.
 
 Before an append or indexed-field edit, DBUNK marks the index incomplete
 on disk. It remembers one pending row and its original key. Repeated edits
@@ -369,14 +369,16 @@ DBUNK updates the affected leaves and branch keys, splitting full pages
 as needed. Duplicate keys retain physical record order. If removing a key
 would empty a non-root leaf, DBUNK rebuilds the tree from the DBF. A failed
 page update also triggers a rebuild on the next flush. The root becomes
-visible again only after DBUNK has closed the page writer.
+visible again only after DBUNK has written the cached pages and closed the
+page writer.
 
 A failed attempt to mark the index prevents that DBF edit.
 
 ## Build and tests
 
-Build with `make` and run the targeted command and file-content tests with
-`make test`. The Makefile builds the in-tree DBF and PDCurses archives when needed.
+Run `make libraries` in the repository root once to build the DBF and PDCurses
+archives that DBUNK links. Then build with `make` and run the targeted command and
+file-content tests with `make test`.
 The production console uses PDCurses exclusively. Automated command tests
 link the same command and database objects with `stream.c` as `DBTEST.CMD`
 for redirected input and plain-text assertions. Only DBUNK ships.

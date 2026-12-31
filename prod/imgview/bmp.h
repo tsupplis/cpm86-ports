@@ -5,7 +5,9 @@
 #include "image.h"
 
 /* The caller owns the stream and a MAX_WIDTH byte row buffer. Read rows
- * sequentially, even for bottom-up files. Padding is never displayed. */
+ * sequentially, even for bottom-up files. They bypass the stream buffer, so
+ * after a successful open the caller may only close the stream. Padding is
+ * never displayed. */
 typedef struct {
     image_t image;
     FILE *file;

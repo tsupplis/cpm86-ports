@@ -51,9 +51,9 @@ needed at runtime.
 ## Memory and file layout
 
 The readers accept dimensions up to 4096 x 4096 and at most 4096 bytes
-per decoded row, including padding. They share one row buffer. BMP rows
-are read sequentially and drawn in file order. The 4-bit reader expands
-packed pixels in place.
+per decoded row, including padding. They share one row buffer. BMP rows are
+read directly into it and drawn in file order. The 4-bit reader expands
+packed pixels in place. PCX data is read in 1 KB blocks.
 
 For 256-color PCX on VGA, the viewer copies the original indices directly
 to video memory in a single pass. The display stays black until the trailing

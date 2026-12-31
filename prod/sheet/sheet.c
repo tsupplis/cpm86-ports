@@ -127,12 +127,90 @@ static int draw_heading(const Pane *p)
     return spare;
 }
 
-static void paint_cursor(const Pane *p, const Selection *s, int style)
+static void paint_cell(const Pane *p, int r, int c, int style)
 {
     int y, x, width;
-    if (view_position(p, s->row, s->col, &y, &x, &width)) {
+    if (view_position(p, r, c, &y, &x, &width)) {
         gotoxy(y, x);
-        draw_cell(s->row, s->col, width, style);
+        draw_cell(r, c, width, style);
+    }
+}
+
+/* A committed entry changes only itself and calculated results. Labels,
+ * numbers, headings and blank cells keep their text on the terminal. */
+static void paint_values(const Pane *p, const Selection *now, int active)
+{
+    int i, r;
+    unsigned cursor;
+    Cell cell;
+    for (i = 0; i < p->height; ++i) {
+        r = p->rows[i];
+        cursor = 0;
+        while (cell_next(r, &cursor, &cell))
+            if (cell.kind == FORMULA && (r != now->row || cell.col != now->col))
+                paint_cell(p, r, cell.col, PLAIN);
+    }
+    paint_cell(p, now->row, now->col, active ? CURSOR_CELL : PLAIN);
+}
+
+/* Mark the occupied columns so that a cleared row can skip its blanks. */
+static void occupied(int r, char *used)
+{
+    unsigned cursor = 0;
+    Cell cell;
+    memset(used, 0, COLS);
+    while (cell_next(r, &cursor, &cell))
+        used[cell.col] = 1;
+}
+
+/* Draw one pane row and its number. A row that reaches the edge of the
+ * screen is erased first and skips its blanks. Otherwise pad spaces cover
+ * what variable-width scrolling left of the old last cell. */
+static void draw_row(const Pane *p, int line, const Selection *now, int active, int pad)
+{
+    int c, style, r = p->rows[line], x = p->x + ROW_HEADER;
+    int clear = p->x + p->span == VIEW_COLS, placed = 1;
+    char part[VIEW_COLS], used[COLS];
+    gotoxy(p->y + line + 1, p->x);
+    cputs(HEADER);
+    sprintf(part, "%3d ", r + 1);
+    cputs(part);
+    cputs(NORMAL);
+    if (clear) {
+        clreol();
+        occupied(r, used);
+    }
+    for (c = 0; c < p->count; ++c) {
+        style = cell_style(now, r, p->cols[c], active);
+        if (clear && style == PLAIN && !used[p->cols[c]])
+            placed = 0;
+        else {
+            if (!placed)
+                gotoxy(p->y + line + 1, x);
+            draw_cell(r, p->cols[c], p->widths[c], style);
+            placed = 1;
+        }
+        x += p->widths[c];
+    }
+    if (!clear) {
+        memset(part, ' ', pad);
+        part[pad] = 0;
+        cputs(part);
+    }
+}
+
+/* Redraw only the cells of a pane row whose highlight changed. */
+static void restyle_row(const Pane *p, int line, const Selection *now, int active,
+                        const Selection *old, int old_active)
+{
+    int c, style, r = p->rows[line], x = p->x + ROW_HEADER;
+    for (c = 0; c < p->count; ++c) {
+        style = cell_style(now, r, p->cols[c], active);
+        if (style != cell_style(old, r, p->cols[c], old_active)) {
+            gotoxy(p->y + line + 1, x);
+            draw_cell(r, p->cols[c], p->widths[c], style);
+        }
+        x += p->widths[c];
     }
 }
 
@@ -167,16 +245,18 @@ static int scroll_row(const Pane *p, int old_top)
     return expose;
 }
 
-/* Data or layout changes invalidate the whole grid. Navigation changes only
- * the scrolled pane, or individual highlights when its origin is stable. */
-static void grid(int full)
+/* Layout and block changes invalidate the whole grid. A single entry leaves
+ * the layout alone. Navigation changes only the scrolled pane, or individual
+ * highlights when its origin is stable. */
+enum { NAVIGATION, ENTRY, WHOLE_GRID };
+
+static void grid(int redraw)
 {
     static Selection previous;
     static int top[2], left[2];
     Selection now;
-    int i, r, c, x, style, repaint, spare;
-    int first, end, exposed;
-    char part[VIEW_COLS];
+    int i, r, repaint, spare, gutter;
+    int first, end, exposed, full = redraw == WHOLE_GRID;
 
     /* A large clipboard may leave no room. A cache miss or allocation
      * failure only costs formatting time, never worksheet capacity. */
@@ -188,13 +268,17 @@ static void grid(int full)
     for (i = 0; i <= (view.split != 0); ++i) {
         Pane *p = &view.panes[i];
         repaint = full || p->top != top[i] || p->left != left[i];
+        /* A whole repaint also blanks the separator between panes. */
+        gutter = full && p->x + p->span < VIEW_COLS;
         if (!repaint && now.bottom < 0 && previous.bottom < 0) {
             if (previous.row != row || previous.col != col || previous.pane != now.pane) {
                 if (i == previous.pane)
-                    paint_cursor(p, &previous, PLAIN);
+                    paint_cell(p, previous.row, previous.col, PLAIN);
                 if (i == now.pane)
-                    paint_cursor(p, &now, CURSOR_CELL);
+                    paint_cell(p, row, col, CURSOR_CELL);
             }
+            if (redraw == ENTRY)
+                paint_values(p, &now, i == now.pane);
             continue;
         }
         /* Split panes share console lines and range highlights may change
@@ -208,45 +292,26 @@ static void grid(int full)
         if (exposed >= 0) {
             /* view_position already uses the new origin. Clear the old
              * highlight after the shift, if that cell is still visible. */
-            paint_cursor(p, &previous, PLAIN);
+            paint_cell(p, previous.row, previous.col, PLAIN);
             first = exposed;
             end = exposed + 1;
             spare = 0;
         } else if (repaint) {
             gotoxy(p->y, p->x);
             spare = draw_heading(p);
-            if (full && p->x + p->span < VIEW_COLS) {
+            if (gutter) {
                 cputs(NORMAL);
                 cputs(" ");
             }
         }
         for (r = first; r < end; ++r) {
-            if (repaint) {
-                gotoxy(p->y + r + 1, p->x);
-                cputs(HEADER);
-                sprintf(part, "%3d ", p->rows[r] + 1);
-                cputs(part);
-                cputs(NORMAL);
-            }
-            x = p->x + ROW_HEADER;
-            for (c = 0; c < p->count; ++c) {
-                style = cell_style(&now, p->rows[r], p->cols[c], i == view.active);
-                if (repaint || style != cell_style(&previous, p->rows[r], p->cols[c],
-                                                   i == previous.pane)) {
-                    if (!repaint)
-                        gotoxy(p->y + r + 1, x);
-                    draw_cell(p->rows[r], p->cols[c], p->widths[c], style);
-                }
-                x += p->widths[c];
-            }
-            /* Variable-width scrolling can expose part of the old last cell. */
-            if (repaint) {
-                int pad = spare + (full && p->x + p->span < VIEW_COLS);
-                memset(part, ' ', pad);
-                part[pad] = 0;
-                cputs(part);
-            }
+            if (repaint)
+                draw_row(p, r, &now, i == now.pane, spare + gutter);
+            else
+                restyle_row(p, r, &now, i == now.pane, &previous, i == previous.pane);
         }
+        if (redraw == ENTRY)
+            paint_values(p, &now, i == now.pane);
         top[i] = p->top;
         left[i] = p->left;
     }
@@ -305,6 +370,25 @@ static void status_line(int y, const char *text, int force)
         gotoxy(y, strlen(text));
 }
 
+static int calculable(const Cell *cell)
+{
+    return cell->kind == NUMBER || cell->kind == FORMULA;
+}
+
+/* Formulas read a blank and a label alike: zero to an operator, nothing
+ * to a list. Replacing one with the other cannot change any result. */
+static int commit_cell(Cell *cell)
+{
+    Cell old;
+    cell_get(row, col, &old);
+    if (!cell_put(row, col, cell))
+        return 0;
+    dirty = 1;
+    if (calculable(&old) || calculable(cell))
+        recalc();
+    return 1;
+}
+
 static void clear_cell(void)
 {
     Cell cell;
@@ -312,9 +396,7 @@ static void clear_cell(void)
     if (cell.kind != BLANK) {
         cell.kind = BLANK;
         cell.text[0] = 0;
-        cell_put(row, col, &cell);
-        recalc();
-        dirty = 1;
+        commit_cell(&cell);
     }
 }
 
@@ -496,7 +578,7 @@ int main(int argc, char **argv)
 {
     char line[128], *s;
     const char *message = "";
-    int ch, redraw = 1, prompts = 1, editing, id;
+    int ch, redraw = WHOLE_GRID, prompts = 1, editing, id;
     char info[80], original[TEXTLEN + 2], address[ADDRESS_LEN + 1], anchor[ADDRESS_LEN + 1];
     Cell cell;
     /* Aztec shares DATA between the heap and stack. Its default 2 KiB
@@ -538,7 +620,8 @@ int main(int argc, char **argv)
             status_line(23, info, prompts);
         } else
             status_line(23, "Ready", prompts);
-        redraw = prompts = 0;
+        redraw = NAVIGATION;
+        prompts = 0;
         ch = read_key();
         message = "";
         if (ch == K_IGNORE)
@@ -572,7 +655,7 @@ int main(int argc, char **argv)
                 }
                 message = ch == K_CTRL_C ? "Copied" : ch == K_CTRL_X ? "Cut" : "Pasted";
                 marking = 0;
-                redraw = ch != K_CTRL_C;
+                redraw = ch != K_CTRL_C ? WHOLE_GRID : NAVIGATION;
             }
             continue;
         }
@@ -580,7 +663,7 @@ int main(int argc, char **argv)
             marking = 0;
         if (ch == K_BACKSPACE || ch == K_DELETE) {
             clear_cell();
-            redraw = 1;
+            redraw = ENTRY;
             continue;
         }
         editing = (ch == K_ENTER);
@@ -599,10 +682,13 @@ int main(int argc, char **argv)
                     id != CMD_UP && id != CMD_DOWN)
                     release_display();
                 message = apply_command(id, line);
-                redraw = id == CMD_LOAD || id == CMD_CLEAR || id == CMD_ROW ||
-                         id == CMD_COL || id == CMD_WIDTH || id == CMD_FREEZE ||
-                         id == CMD_DELROW || id == CMD_DELCOL || id == CMD_MOVE ||
-                         id == CMD_SPLIT || id == CMD_FORMAT || id == CMD_FILLDOWN || id == CMD_FILLRIGHT;
+                if (id == CMD_CLEAR)
+                    redraw = ENTRY;
+                else if (id == CMD_LOAD || id == CMD_ROW || id == CMD_COL ||
+                         id == CMD_WIDTH || id == CMD_FREEZE || id == CMD_DELROW ||
+                         id == CMD_DELCOL || id == CMD_MOVE || id == CMD_SPLIT ||
+                         id == CMD_FORMAT || id == CMD_FILLDOWN || id == CMD_FILLRIGHT)
+                    redraw = WHOLE_GRID;
             }
             continue;
         } else {
@@ -645,13 +731,10 @@ int main(int argc, char **argv)
             strcpy(cell.text, s);
         }
         cell.state = READY;
-        if (!cell_put(row, col, &cell))
+        if (commit_cell(&cell))
+            redraw = ENTRY;
+        else
             message = "Worksheet full";
-        else {
-            dirty = 1;
-            recalc();
-            redraw = 1;
-        }
     }
     release_display();
     clip_close();

@@ -24,17 +24,15 @@ ndx.o ndxkey.o: ndxkey.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 # The Aztec linker reads libraries by local 8.3 name.
-$(DBFDIR)/dbf.lib: $(DBFDIR)/dbf.c $(DBFDIR)/dbf.h $(DBFDIR)/Makefile
-	$(MAKE) -C $(DBFDIR) dbf.lib
-
 dbf.lib: $(DBFDIR)/dbf.lib
-	ln -sf $(DBFDIR)/dbf.lib $@
-
-$(PDC_DIR)/pdcurses.lib: $(wildcard $(PDC_DIR)/pdcurses/*.c $(PDC_DIR)/cpm86/*.c $(PDC_DIR)/*.h) $(PDC_DIR)/Makefile
-	$(MAKE) -C $(PDC_DIR) pdcurses.lib
+	ln -sf $< $@
 
 pdcurses.lib: $(PDC_DIR)/pdcurses.lib
 	ln -sf $< $@
+
+# Runs only when a library is missing.
+$(DBFDIR)/dbf.lib $(PDC_DIR)/pdcurses.lib:
+	@echo "$@ is missing. Run make libraries in the repository root." >&2; exit 1
 
 # Aztec scans each archive once. PDCurses needs a second pass.
 dbunk.cmd: $(OBJS) dbf.lib pdcurses.lib

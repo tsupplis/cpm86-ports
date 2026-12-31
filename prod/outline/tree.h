@@ -22,7 +22,8 @@ typedef struct {
 } Tree;
 
 /* A subtree occupies [index, branch_end). Navigation returns -1 for a
- * missing relative. Visible traversal alone skips folded descendants. */
+ * missing relative. Visible traversal alone skips folded descendants
+ * and must start from a visible item. */
 int branch_end(const Tree *tree, int index);
 int parent_of(const Tree *tree, int index);
 int sibling(const Tree *tree, int index, int direction);

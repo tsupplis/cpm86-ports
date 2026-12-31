@@ -80,17 +80,9 @@ static void status(table_t *t, page_t *p)
     mvaddstr(21, 1, text);
 }
 
-static int paint(table_t *t, page_t *p)
+static void headings(table_t *t, page_t *p)
 {
-    int i, rc, x = DATA_COL, end = layout(t->db, p->left);
-    char title[80];
-    erase();
-    box(stdscr, (chtype)0, (chtype)0);
-    sprintf(title, " DBUNK   BROWSE    %s", t->name);
-    mvaddstr(1, 1, title);
-    sprintf(title, "Order  %s", t->index.ordered ? t->index.tree.field : "Natural");
-    mvaddstr(1, 78 - strlen(title), title);
-    mvaddstr(2, 2, "Record");
+    int i, x = DATA_COL, end = layout(t->db, p->left);
     for (i = p->left; i < end; ++i) {
         const dbf_field_t *f = dbf_field(t->db, i);
         int width = column_width(f);
@@ -100,6 +92,20 @@ static int paint(table_t *t, page_t *p)
         attroff(A_REVERSE);
         x += width + 2;
     }
+}
+
+static int paint(table_t *t, page_t *p)
+{
+    int i, rc;
+    char title[80];
+    erase();
+    box(stdscr, (chtype)0, (chtype)0);
+    sprintf(title, " DBUNK   BROWSE    %s", t->name);
+    mvaddstr(1, 1, title);
+    sprintf(title, "Order  %s", t->index.ordered ? t->index.tree.field : "Natural");
+    mvaddstr(1, 78 - strlen(title), title);
+    mvaddstr(2, 2, "Record");
+    headings(t, p);
     mvhline(3, 1, ACS_HLINE, 78);
     mvhline(20, 1, ACS_HLINE, 78);
     for (i = 0; i < p->count; ++i) {
@@ -132,7 +138,7 @@ static int fill(table_t *t, page_t *p, int reverse)
 
 static int navigate(table_t *t, page_t *p, int key)
 {
-    int previous = p->selected, rc, step;
+    int previous = p->selected, left = p->left, rc, step;
     long saved;
     if (key == '\n' || key == '\r' || key == KEY_ENTER) {
         rc = screen_edit(t, p->field);
@@ -147,7 +153,10 @@ static int navigate(table_t *t, page_t *p, int key)
         p->field += step;
         if (p->field < p->left) p->left = p->field;
         while (p->field >= layout(t->db, p->left)) ++p->left;
-        return paint(t, p);
+        if (p->left != left) return paint(t, p);
+        headings(t, p);
+        status(t, p);
+        return DBF_OK;
     }
     if (key == KEY_HOME || key == KEY_END) {
         rc = table_edge(t, key == KEY_END);

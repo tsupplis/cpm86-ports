@@ -10,7 +10,11 @@ import select
 import time
 import termios
 import tty
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from vt52 import screens
 
 cmd = Path(__file__).resolve().with_name("outline.cmd")
 
@@ -67,6 +71,10 @@ def run(folder, commands, *args, after_load=None, steps=()):
     finally:
         os.close(slave)
         os.close(master)
+
+
+def ready_screens(output):
+    return [screen for screen in screens(output) if screen.text[23] == "Ready"]
 
 
 def contents(path):
@@ -126,8 +134,12 @@ def check_undo(root):
 def check_search(root):
     (root / "in.otl").write_bytes(native("C0 One", "C1 Two", "N2 Big Apple", "H0 Apple pie"))
     output = run(root, "fapple\nggfabsent\nwFOUND.OTL\nq", "IN.OTL")
-    assert output.count(b"3 N  Big Apple") >= 2 and b"1 H  Apple pie" in output
-    assert output.count(b"Found - G for next") == 3 and b"No match" in output
+    # Skip the opening screen, then check the result of each search command.
+    results = [(s.text[21], s.text[22]) for s in ready_screens(output)][1:5]
+    assert results == [("3 N  Big Apple", "Found - G for next"),
+                       ("1 H  Apple pie", "Found - G for next"),
+                       ("3 N  Big Apple", "Found - G for next"),
+                       ("3 N  Big Apple", "No match")], results
     assert contents(root / "found.otl") == native("H0 One", "H1 Two", "N2 Big Apple", "H0 Apple pie")
 
 
@@ -186,15 +198,46 @@ def check_editor(root):
     # emu2 maps terminal Ctrl-H to forward Delete and DEL to Backspace.
     # Delete at end of line is a no-op, then Backspace removes the o.
     out = run(root, "? hRoot\naChild\nnTypo\n\n\x08\x7fe\n-+sTEST.OTL\nq")
-    assert b"Keyboard reference" in out and b"3 N  Type" in out
+    assert b"Keyboard reference" in out
+    assert "3 N  Type" in [screen.text[21] for screen in ready_screens(out)]
     assert contents(root / "test.otl") == native("H0 Root", "H1 Child", "N2 Type")
     out = run(root, "wSAME.OTL\nq", "TEST.OTL", steps=[("\nEdited\x1b", READY)])
     assert contents(root / "same.otl") == contents(root / "test.otl")
 
 
+def check_scrolling(root):
+    # Branches 5, 9 and 20 are closed, so stepping up must land on them
+    # rather than on a hidden descendant. Compare every complete screen.
+    source, visible = [], []
+    for i in range(40):
+        kind = "C" if i in (5, 9, 20) else "H"
+        source.append(f"{kind}0 Item {i}")
+        visible.append((len(source), f"{'+' if kind == 'C' else '.'} Item {i}"))
+        if kind == "C":
+            source += [f"C1 Inner {i}", f"H2 Hidden {i}", f"N1 Note {i}"]
+    (root / "long.otl").write_bytes(native(*source))
+    moves = "j" * 30 + "k" * 30 + "j" * 25 + "k" * 3 + "j" * 25
+    output = run(root, moves + "q", "LONG.OTL")
+    frames = ready_screens(output)
+    assert len(frames) == len(moves) + 1, len(frames)
+    at = first = 0
+    for step, frame in enumerate(frames):
+        rows = frame.text
+        marked = [i for i, colors in enumerate(frame.colors) if colors[0] == "G"]
+        if step:
+            at = max(0, min(len(visible) - 1, at + (1 if moves[step - 1] == "j" else -1)))
+        first = min(max(first, at - 19), at)
+        assert rows[1:21] == [text for _, text in visible[first:first + 20]], (step, rows)
+        assert marked == [1 + at - first], (step, marked)
+        assert f"{visible[at][0]}/{len(source)}  " in rows[0], (step, rows[0])
+        assert rows[21] == f"1 H  Item {at}", (step, rows[21])
+        assert rows[22].startswith("H Heading   A Child"), (step, rows[22])
+
+
 if __name__ == "__main__":
     for check in (check_round_trip, check_siblings, check_undo, check_search,
-                  check_limits, check_load_errors, check_files, check_save_as, check_editor):
+                  check_limits, check_load_errors, check_files, check_save_as, check_editor,
+                  check_scrolling):
         with tempfile.TemporaryDirectory() as folder:
             check(Path(folder))
         print("PASS", check.__name__, flush=True)

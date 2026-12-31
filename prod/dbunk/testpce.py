@@ -102,8 +102,12 @@ def exercise(guest):
     key("pageup", "Record 16 of 30")
     key("end", "Record 30 of 30")
     key("home", "Record 1 of 30")
-    key("down", "Record 2 of 30")
-    key("right", "Field 2 of 3")
+    before = key("down", "Record 2 of 30").splitlines()
+    # A field move without a column scroll changes only the status line.
+    # Line 25 is the CP/M-86 clock, which ticks on its own.
+    after = key("right", "Field 2 of 3").splitlines()
+    changed = [i for i, rows in enumerate(zip(before[:24], after[:24])) if rows[0] != rows[1]]
+    assert len(changed) == 1 and "Field 2 of 3" in after[changed[0]], changed
     key("return", "Ctrl-W Save")
     key("+ctrl u -ctrl", "Unsaved changes")
     guest.type("cancel")

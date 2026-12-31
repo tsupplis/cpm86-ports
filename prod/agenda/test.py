@@ -10,7 +10,11 @@ import select
 import time
 import termios
 import tty
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from vt52 import screens
 
 cmd = Path(__file__).resolve().with_name("agenda.cmd")
 
@@ -115,7 +119,8 @@ def check_edits(root):
     out = run(root, "/2025-01-01\nt4\nnFirst\nnSecond\n"
               "xyzk\n!\nsEDIT.AGD\nzsq")
     assert b"Use priority" in out
-    assert b"First!" in out and b"Deleted" in out
+    assert any("First!" in screen.text[3] for screen in screens(out))
+    assert b"Deleted" in out
     assert contents(root / "edit.agd") == native("2025-01-01 N ----- First",
                                                "2025-01-01 N ----- Second")
     # Deliver Esc on its own, then wait for the command loop before Quit.
@@ -182,9 +187,32 @@ def check_capacity(root):
     assert len(lines) == 202 and lines[-1] == b"Note    199" + b"x"*57
 
 
+def check_highlight(root):
+    # Only the selected date is reversed, in its Monday-first cell. Cross a
+    # week, a month and the day view, with an entry on some of the dates.
+    from datetime import date, timedelta
+    (root / "mark.agd").write_bytes(native("2027-01-03 N ----- One", "2027-01-31 N ----- Two"))
+    day, moves = date(2027, 1, 1), {"j": 7, "k": -7}
+    keys = ["j", "j", "k", "j", "j", "j", "k", "k", "k"]
+    out = run(root, "/2027-01-01\n" + "".join(keys) + "dmq", "MARK.AGD")
+    frames = [s for s in screens(out) if s.text[23] == "Ready"][1:]
+    expected = [day]
+    for key in keys:
+        expected.append(expected[-1] + timedelta(days=moves[key]))
+    assert len(frames) == len(expected) + 2, len(frames)
+    for frame, day in zip(frames[:-2] + frames[-1:], expected + expected[-1:]):
+        cell = day.day - 1 + day.replace(day=1).weekday()
+        row, column = 4 + cell // 7, 2 + 5 * (cell % 7)
+        mark = "*" if (day.month, day.day) in ((1, 3), (1, 31)) else " "
+        assert frame.text[row][column:column + 3] == f"{day.day:2d}{mark}", (day, frame.text[row])
+        marked = [(r, c) for r in range(4, 10) for c in range(80) if frame.colors[r][c] == "G"]
+        assert marked == [(row, column + i) for i in range(3)], (day, marked)
+    assert not any("G" in colors for colors in frames[-2].colors)
+
+
 if __name__ == "__main__":
     for check in (check_round_trip, check_dates, check_edits, check_tasks,
-                  check_conflict, check_bad_files, check_capacity):
+                  check_conflict, check_bad_files, check_capacity, check_highlight):
         with tempfile.TemporaryDirectory() as folder:
             check(Path(folder))
         print("PASS", check.__name__, flush=True)

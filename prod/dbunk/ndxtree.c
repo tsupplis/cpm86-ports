@@ -19,6 +19,19 @@ typedef struct {
  * pages off the 8086 stack. The extra slot holds one insertion until split. */
 static byte block[PAGE + NDX_WIDTH + 12], sibling[PAGE];
 
+/* Tree pages of the open descriptor, with normalized keys. A build descends
+ * from the root for each record, and each page is four floppy records. The
+ * header page never enters the cache, so its write order stays explicit. */
+#define FRAMES 4
+typedef struct {
+    long page; /* zero marks a free frame */
+    int dirty;
+    unsigned used;
+    byte data[PAGE];
+} frame_t;
+static frame_t frames[FRAMES];
+static unsigned touches;
+
 static long number(const byte *p)
 {
     if (p[3] & 128) return -1;
@@ -46,6 +59,72 @@ static int pageio(int fd, long pg, byte *buf, int writing)
     return writing || n < 0 ? DBF_IO : NDX_INVALID;
 }
 
+/* Descriptors are reused, so every opening must start with no pages. */
+static void forget(void)
+{
+    int i;
+    for (i = 0; i < FRAMES; ++i) frames[i].page = frames[i].dirty = 0;
+}
+
+static int writeback(int fd, frame_t *f)
+{
+    int rc;
+    if (!f->dirty) return DBF_OK;
+    rc = pageio(fd, f->page, f->data, 1);
+    if (!rc) f->dirty = 0;
+    return rc;
+}
+
+static frame_t *cached(long page)
+{
+    int i;
+    for (i = 0; i < FRAMES; ++i)
+        if (frames[i].page == page) {
+            frames[i].used = ++touches;
+            return &frames[i];
+        }
+    return NULL;
+}
+
+/* Reuse the frame idle for longest. The unsigned age survives a wrap. */
+static int assign(int fd, long page, frame_t **out)
+{
+    int i, rc;
+    frame_t *f = frames;
+    for (i = 0; i < FRAMES && f->page; ++i)
+        if (!frames[i].page || touches - frames[i].used > touches - f->used)
+            f = &frames[i];
+    rc = writeback(fd, f);
+    if (rc) return rc;
+    f->page = page;
+    f->used = ++touches;
+    *out = f;
+    return DBF_OK;
+}
+
+static int store(ndxtree_t *t, long page, const byte *data)
+{
+    frame_t *f = cached(page);
+    int rc;
+    if (!f) {
+        rc = assign(t->fd, page, &f);
+        if (rc) return rc;
+    }
+    memcpy(f->data, data, PAGE);
+    f->dirty = 1;
+    return DBF_OK;
+}
+
+int tree_flush(ndxtree_t *t)
+{
+    int i, rc;
+    for (i = 0; i < FRAMES; ++i) {
+        rc = writeback(t->fd, &frames[i]);
+        if (rc) return rc;
+    }
+    return DBF_OK;
+}
+
 static int sameword(const byte *p, int value)
 {
     return p[0] == (value & 255) && p[1] == (value >> 8);
@@ -53,7 +132,9 @@ static int sameword(const byte *p, int value)
 
 int tree_header(ndxtree_t *t)
 {
-    int i, rc = pageio(t->fd, 0L, block, 0);
+    int i, rc;
+    forget();
+    rc = pageio(t->fd, 0L, block, 0);
     if (rc) return rc;
     t->width = block[12];
     t->numeric = sameword(block + 16, 1);
@@ -108,6 +189,7 @@ int tree_publish(ndxtree_t *t, long count)
 int tree_begin(ndxtree_t *t)
 {
     int rc;
+    forget();
     t->root = 1;
     t->pages = 2;
     t->stride = (t->width + 11) & ~3;
@@ -115,7 +197,7 @@ int tree_begin(ndxtree_t *t)
     rc = tree_invalidate(t);
     if (rc) return rc;
     memset(block, 0, PAGE);
-    return pageio(t->fd, 1L, block, 1);
+    return store(t, 1L, block);
 }
 
 static byte *slot(ndxtree_t *t, int i)
@@ -163,12 +245,11 @@ static int keycmp(ndxtree_t *t, const char *a, const char *b)
     return 0;
 }
 
-static int load(ndxtree_t *t, long page, int *n)
+/* Read and validate a page in block. */
+static int fetch(ndxtree_t *t, long page, int *n)
 {
     long count;
-    int i, rc;
-    if (page < 1 || page >= t->pages) return NDX_INVALID;
-    rc = pageio(t->fd, page, block, 0);
+    int i, rc = pageio(t->fd, page, block, 0);
     if (rc) return rc;
     count = number(block);
     if (count < 0 || count > t->capacity) return NDX_INVALID;
@@ -179,6 +260,24 @@ static int load(ndxtree_t *t, long page, int *n)
         if (rc) return rc;
     }
     return DBF_OK;
+}
+
+/* Leave a private copy of the page in block for the caller to edit. */
+static int load(ndxtree_t *t, long page, int *n)
+{
+    frame_t *f;
+    int rc;
+    if (page < 1 || page >= t->pages) return NDX_INVALID;
+    f = cached(page);
+    if (f) {
+        memcpy(block, f->data, PAGE);
+        *n = (int)number(block);
+        return DBF_OK;
+    }
+    rc = fetch(t, page, n);
+    if (!rc) rc = assign(t->fd, page, &f);
+    if (!rc) memcpy(f->data, block, PAGE);
+    return rc;
 }
 
 /* Return with the leaf in block and its insertion/lookup slot in path.
@@ -333,7 +432,7 @@ static int remove_pair(ndxtree_t *t, const char *key, long rec)
     memmove(slot(t, i), slot(t, i + 1), (n - i) * t->stride);
     memset(slot(t, n), 0, t->stride);
     putlong(block, (long)n);
-    rc = pageio(t->fd, path[d].page, block, 1);
+    rc = store(t, path[d].page, block);
     if (rc || i != n || !d) return rc;
     memcpy(maximum, slot(t, n - 1) + 8, t->width);
     while (d) {
@@ -344,7 +443,7 @@ static int remove_pair(ndxtree_t *t, const char *key, long rec)
         if (i < n) {
             if (!memcmp(slot(t, i) + 8, maximum, t->width)) return DBF_OK;
             memcpy(slot(t, i) + 8, maximum, t->width);
-            return pageio(t->fd, path[d].page, block, 1);
+            return store(t, path[d].page, block);
         }
     }
     return DBF_OK;
@@ -368,13 +467,13 @@ static int insert_pair(ndxtree_t *t, const char *key, long rec, int newest)
         entry(t, i, left, rec, key);
         putlong(slot(t, i + 1), right);
         putlong(block, (long)++n);
-        if (n <= t->capacity) return pageio(t->fd, pg, block, 1);
+        if (n <= t->capacity) return store(t, pg, block);
 
         split(t, n, left != 0, fence);
         left = pg;
         right = t->pages++;
-        rc = pageio(t->fd, left, block, 1);
-        if (!rc) rc = pageio(t->fd, right, sibling, 1);
+        rc = store(t, left, block);
+        if (!rc) rc = store(t, right, sibling);
         if (rc) return rc;
         key = fence;
         rec = 0;
@@ -384,7 +483,7 @@ static int insert_pair(ndxtree_t *t, const char *key, long rec, int newest)
             entry(t, 0, left, 0L, key);
             putlong(slot(t, 1), right);
             t->root = t->pages++;
-            return pageio(t->fd, t->root, block, 1);
+            return store(t, t->root, block);
         }
         rc = load(t, path[--d].page, &n);
         if (rc) return rc;

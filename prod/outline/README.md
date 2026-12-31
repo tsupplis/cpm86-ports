@@ -104,4 +104,6 @@ conio utilities. Run `make test` for the emulator checks.
 edits before taking the undo snapshot. `files.c` reads and writes documents
 using the file replacement routines in `fsave.c`. The command loop in
 `outline.c` connects these modules to the display, prompts and keyboard
-in `screen.c`, `editor.c` and `keys.c`.
+in `screen.c`, `editor.c` and `keys.c`. `paint.c` sends only changed
+columns to the terminal. `editor.c`, `fsave.c`, `keys.c` and `paint.c` are
+links to [common/](../common/).

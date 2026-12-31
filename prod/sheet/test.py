@@ -8,10 +8,14 @@ import pty
 import subprocess
 import select
 import shutil
+import sys
 import time
 import termios
 import tty
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from vt52 import screens
 
 cmd = Path(__file__).resolve().with_name("sheet.cmd")
 GRID_ORIGIN = b"\x1bY  "
@@ -75,37 +79,32 @@ def run(folder, commands, *args, after_load=None, until_saved=False, steps=()):
         os.close(master)
 
 
+def ready_screens(output):
+    return [screen for screen in screens(output) if screen.text[23] == "Ready"]
+
+
 def check_layout(folder):
-    frames = run(folder, "/goto A20\n/goto A22\n/goto AZ255\n/help\n/quit\n").split(
-        GRID_ORIGIN
-    )[1:]
+    out = run(folder, "/goto A20\n/goto A22\n/goto AZ255\n/help\n/quit\n")
+    frames = ready_screens(out)
     expected = [
         (1, 1, "A"),
+        (1, 20, "A"),
         (3, 22, "A"),
         (236, 255, "AZ"),
+        (236, 255, "AZ"),
     ]
-    header = b"\x1bb@\x1bcB"
-    normal = b"\x1bbG\x1bc@"
-    selected = b"\x1bb@\x1bcG"
     assert len(frames) == len(expected), len(frames)
     for frame, (first, active, col) in zip(frames, expected):
-        head, body = frame.split(b"\x1bY! ", 1)
-        assert head.startswith(header) and col.encode() in head.split(), head
+        assert col in frame.text[0].split() and frame.colors[0] == "B" * 80, frame.text[0]
         for offset in range(20):
-            prefix = header + f"{first + offset:3d} ".encode() + normal
-            if offset:
-                prefix = b"\x1bY" + bytes([33 + offset, 32]) + prefix
-            assert body.startswith(prefix), (first, offset)
-            body = body[len(prefix) :]
-            fields, body = body.split(b"\x1bY", 1)
-            body = b"\x1bY" + body
+            colors = ["B"] * 4 + ["@"] * 76
             if first + offset == active:
-                index = 5 if col == "AZ" else 0
-                assert fields[11 * index :].startswith(selected + b" " * 11 + normal)
-            assert fields.replace(selected, b"").replace(normal, b"") == b" " * 76
-        assert body.startswith(b"\x1bY5 \x1bK" + f"{col}{active}  ".encode())
-        assert b"\x1bY6 \x1bKArrows move" in body
-        assert b"\x1bY7 \x1bKReady" in body
+                index = 4 + 11 * (5 if col == "AZ" else 0)
+                colors[index : index + 11] = "G" * 11
+            assert frame.text[1 + offset] == f"{first + offset:3d}", (first, offset)
+            assert frame.colors[1 + offset] == "".join(colors), (first, offset)
+        assert frame.text[21] == f"{col}{active}"
+        assert frame.text[22].startswith("Arrows move")
     formula = "=" + "1+" * 34 + "10"
     out = run(folder, f"/goto AZ255\n{formula}\n/quit!\n")
     assert b"\x1bY5 \x1bKAZ255  " + formula.encode() in out
@@ -130,7 +129,7 @@ def check_vertical_scroll(root):
             clear = at(old, 4) + b" " * 11
             heading = at(insert) + b"\x1bb@\x1bcB" + f"{number:3d} ".encode() + b"\x1bbG\x1bc@"
             cursor = b"\x1bb@\x1bcG" + b" " * 11 + b"\x1bbG\x1bc@"
-            assert shift + clear + heading + cursor + b" " * 55 + at(21) in frame, frame
+            assert shift + clear + heading + b"\x1bK" + cursor + at(21) in frame, frame
             assert GRID_ORIGIN not in frame and frame.count(b"\x1bcB") == 1
             assert at(21) + b"\x1bK" + f"A{number}  ".encode() in frame
 
@@ -227,23 +226,44 @@ def check_horizontal_cache(root):
     # its result, and changing the format changes only the displayed text.
     out = run(root, "2\n/goto B1\n=A1*5\n/goto G1\n/goto A1\n3\n/goto G1\n"
               "/goto B1\n/format fixed 2\n/goto A1\n/goto G1\n/quit!\n")
-    frames = out.split(GRID_ORIGIN)[1:]
-    def first_row(frame):
-        line = frame.split(b"\x1bY! ", 1)[1].split(b"\x1bY", 1)[0]
-        return re.sub(rb"\x1b[bc].", b"", line)[4:]
-
-    right = [first_row(f) for f in frames if b"\x1bKG1  " in f]
-    assert [r[:11].strip() for r in right] == [b"10.00000", b"15.00000", b"15.00"], right
+    right = [frame.text[1][4:15].strip() for frame in ready_screens(out) if frame.text[21] == "G1"]
+    assert right == ["10.00000", "15.00000", "15.00"], right
 
     # A and G, and rows 1 and 21, share cache slots. Show all four
     # simultaneously with frozen titles, then return to the original view.
     out = run(root, "Alpha\n/goto G1\nGolf\n/goto A21\nApril\n/goto G21\nGamma\n"
               "/goto B2\n/freeze\n/goto G21\n/goto B2\n/quit!\n")
-    away, back = out.split(GRID_ORIGIN)[-2:]
-    assert first_row(away).split() == [b"Alpha", b"Golf"]
-    last = away.split(b"\x1bY4 ", 1)[1].split(b"\x1bY", 1)[0]
-    assert b"April" in last and b"Gamma" in last, last
-    assert first_row(back).split() == [b"Alpha"]
+    away, back = ready_screens(out)[-2:]
+    assert away.text[1].split() == ["1", "Alpha", "Golf"]
+    assert away.text[20].split() == ["21", "April", "Gamma"]
+    assert back.text[1].split() == ["1", "Alpha"]
+
+
+def check_entry_repaint(root):
+    # B2 and D2 are constants, C1 and C3 depend on A1. A committed entry must
+    # update every visible result in each pane without sending other cells.
+    setup = ("2\n/goto B2\nName\n/goto D2\n9\n/goto C1\n=A1*5\n/goto C3\n=C1+SUM(A1:B2)\n"
+             "/goto A1\n")
+    entries = [("3\n", "3", "15.00000", "18.00000"), ("Text\n", "Text", "0", "0"),
+               ("\x7f", "", "0", "0"), ("=D2-1\n", "8.000000", "40.00000", "48.00000")]
+    for split, tops in (("", (0,)), ("/split h\n", (0, 10))):
+        out = run(root, setup + split + "".join(e[0] for e in entries) + "/quit!\n")
+        frames = ready_screens(out)[-len(entries):]
+        for frame, (_, a1, c1, c3) in zip(frames, entries):
+            for top in tops:
+                row = [frame.text[top + 1 + i].ljust(80) for i in range(3)]
+                cells = [row[0][4:15], row[0][26:37], row[2][26:37], row[1][15:26], row[1][37:48]]
+                numbers = [value.strip() for value in cells]
+                assert numbers[3] == "Name" and float(numbers[4]) == 9, numbers
+                for shown, wanted in zip(numbers, (a1, c1, c3)):
+                    if wanted[:1].isdigit():
+                        assert float(shown) == float(wanted), (numbers, a1, c1, c3)
+                    else:
+                        assert shown == wanted, (numbers, a1, c1, c3)
+        # Grid writes after the last commit: the two results, then the entry.
+        last = re.split(rb"Edit: ", out)[-1]
+        writes = [(y[0] - 32, x[0] - 32) for y, x in re.findall(rb"\x1bY(.)(.)", last) if y[0] < 53]
+        assert writes == [(top + r, c) for top in tops for r, c in ((1, 26), (3, 26), (1, 4))], writes
 
 
 def check_saved_view(root):
@@ -820,11 +840,9 @@ def check_operations(root):
 
 
 def final_cell(output, row, col):
-    """Read a field at a visible position in the final complete grid redraw."""
-    frame = output.rsplit(GRID_ORIGIN, 1)[1]
-    line = frame.split(b"\x1bY" + bytes([32 + row, 32]), 1)[1].split(b"\x1bY", 1)[0]
-    line = re.sub(rb"\x1b[bc].", b"", line)
-    return line[4 + 11 * col : 4 + 11 * (col + 1)].strip()
+    """Read a field of the grid shown when the program last waited for a key."""
+    line = screens(output)[-1].text[row]
+    return line[4 + 11 * col : 4 + 11 * (col + 1)].strip().encode("latin1")
 
 
 def check_formula_baseline(root):
@@ -1109,6 +1127,7 @@ if __name__ == "__main__":
         check_pane_focus,
         check_wide_column_scroll,
         check_horizontal_cache,
+        check_entry_repaint,
         check_views,
         check_saved_view,
         check_load_origin,

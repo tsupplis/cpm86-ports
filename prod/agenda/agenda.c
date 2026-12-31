@@ -7,6 +7,7 @@
 #include "clock.h"
 #include "files.h"
 #include "keys.h"
+#include "editor.h"
 #include "screen.h"
 
 static book_t book;

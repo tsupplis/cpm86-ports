@@ -3,7 +3,6 @@
 
 #include "entries.h"
 
-#define INPUT_ROW 23
 #define PAGE_ROWS 18
 enum { MONTH, DAY, TASKS };
 
@@ -19,9 +18,5 @@ void screen_close(void);
 void screen_draw(const book_t *book, const view_t *view, const char *name,
                  const char *message);
 void show_help(void);
-
-/* Scratch buffer holds capacity + 1 bytes. Esc cancels the entire prompt. */
-int edit_line(const char *label, char *text, int capacity);
-int confirm(const char *question);
 
 #endif

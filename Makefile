@@ -16,15 +16,24 @@ libs-2   = libraries/dbf libraries/uzlib
 
 SUBDIRS = $(foreach v,$(VOLUMES),$($(v)))
 
-all:
-	for d in $(SUBDIRS); do \
+# Programs link the libraries, so the libraries build first.
+LIBRARIES = $(filter libraries/%,$(SUBDIRS))
+
+all: libraries
+	for d in $(filter-out $(LIBRARIES),$(SUBDIRS)); do \
 		$(MAKE) -j1 -C $$d $@ || exit $$?; \
+	done
+
+libraries:
+	for d in $(LIBRARIES); do \
+		$(MAKE) -j1 -C $$d all || exit $$?; \
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
 TEST_SUBDIRS=$(filter $(addprefix %/,agenda dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry sheet sweep sprolog),$(SUBDIRS))
 
-test:
+test: libraries
+	python3 tools/test-makefiles.py
 	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
 
 # Package the CP/M programs from each project's all target. Most programs
@@ -112,7 +121,7 @@ ccpm86test: dist/prod-1.img dist/system-1.img dist/games-1.img
 	./ccpm86 
 
 .DELETE_ON_ERROR:
-.PHONY: all clean test cpm86test ccpm86test dist $(SUBDIRS)
+.PHONY: all libraries clean test cpm86test ccpm86test dist $(SUBDIRS)
 
 .PHONY: test-sheet-pce
 test-sheet-pce:

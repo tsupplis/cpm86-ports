@@ -8,6 +8,7 @@
 #include "change.h"
 #include "files.h"
 #include "keys.h"
+#include "editor.h"
 #include "screen.h"
 
 static Tree outline;

@@ -84,7 +84,7 @@ void select_item(Tree *tree, int index)
 
 int visible_step(const Tree *tree, int index, int direction)
 {
-    int previous, ancestor;
+    int previous, ancestor, depth = tree->items[index].depth;
     if (direction > 0) {
         if (tree->items[index].kind == FOLDED)
             index = branch_end(tree, index);
@@ -95,11 +95,15 @@ int visible_step(const Tree *tree, int index, int direction)
     if (!index)
         return -1;
     /* The preceding physical record might be the last hidden descendant
-     * of a folded sibling. Its outermost closed ancestor is visible. */
+     * of a folded sibling. Its outermost closed ancestor is visible.
+     * Ancestors above that sibling also contain the visible index, so
+     * they are open and need no search. */
     previous = ancestor = index - 1;
-    while ((ancestor = parent_of(tree, ancestor)) >= 0)
+    while (tree->items[ancestor].depth > depth) {
+        ancestor = parent_of(tree, ancestor);
         if (tree->items[ancestor].kind == FOLDED)
             previous = ancestor;
+    }
     return previous;
 }
 

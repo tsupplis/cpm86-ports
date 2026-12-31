@@ -158,6 +158,7 @@ int ndx_prepare(ndx_t *idx, dbf_t *db, long pos)
 static int publish(ndx_t *idx, long count, int rc)
 {
     ndxtree_t *t = &idx->tree;
+    if (!rc) rc = tree_flush(t);
     rc = finish(t, rc);
     if (rc) return rc;
     rc = reopen(idx, O_RDWR, 1);

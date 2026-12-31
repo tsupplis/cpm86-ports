@@ -21,6 +21,9 @@ int tree_header(ndxtree_t *t);
 int tree_begin(ndxtree_t *t);
 int tree_publish(ndxtree_t *t, long count);
 int tree_invalidate(ndxtree_t *t);
+/* Insertions and replacements defer page writes. Flush before closing the
+ * descriptor. Closing without a flush abandons the deferred pages. */
+int tree_flush(ndxtree_t *t);
 /* Insert a new highest record number. Use tree_replace for existing rows. */
 int tree_insert(ndxtree_t *t, const char *key, long record);
 /* NDX_REPACK requests a rebuild before a leaf would become empty. */

@@ -23,9 +23,10 @@ Hercules (720 x 348), then CGA (640 x 200) in that order. Use `-C` or
 is unsupported. Concurrent CP/M needs an XIOS supporting the selected
 graphics mode, including the Hercules extension for monochrome graphics.
 
-The first pass measures visible strokes. A second pass draws them centered
-on a 4:3 display, with positive Y pointing up. A raw screenshot without
-pixel aspect correction can look flattened. No plot-sized buffer is needed.
+The first pass measures visible strokes and shows `Measuring plot...`. A
+second pass draws them centered on a 4:3 display, with positive Y
+pointing up. A raw screenshot without pixel aspect correction can look
+flattened. No plot-sized buffer is needed.
 
 ## Command subset
 

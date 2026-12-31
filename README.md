@@ -176,10 +176,11 @@ Ancillary goals:
 
 ## Build notes
 
-The root Makefile builds the subprojects in order:
+The root Makefile builds the libraries first, then the programs that link them:
 
 ```sh
 make
+make libraries   # only the libraries, before building one program that links them
 make test        # available automated suites and build checks; no PCE
 make test-games-pce  # check game displays in disposable CP/M and Concurrent CP/M guests
 make dist        # build the release ZIPs and floppy images in dist/
@@ -187,7 +188,10 @@ make cpm86test   # manual PCE session with Prod, System and Games disk 1
 make clean
 ```
 
-Projects live under the seven category directories listed above. Each project has its own Makefile. Shared headers and the prebuilt utility library live in the top-level `util/` directory.
+Projects live under the seven category directories listed above. Each project has its own Makefile,
+which builds only that project; `make test` checks this. Shared headers and the prebuilt utility library live in the top-level `util/` directory.
+Sources shared by the `prod/` programs live in `prod/common/`. Each program links to the
+files it uses and compiles them with its own Makefile.
 `make test` runs the projects listed in `TEST_SUBDIRS`, reports every failed suite,
 and returns failure if any fail. Projects without runnable suites are excluded.
 Archive round trips, multi-page binary database persistence, and XLISP behavior

@@ -5,6 +5,8 @@
 #include "image.h"
 
 /* The caller owns the binary stream and supplies one MAX_WIDTH buffer.
+ * After a successful open the caller may only close the stream. Open one
+ * image at a time.
  * Read exactly image.height rows after a successful open. Operations
  * return NULL on success or a static diagnostic on malformed input. */
 typedef struct {

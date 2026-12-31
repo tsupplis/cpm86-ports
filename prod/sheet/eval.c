@@ -206,7 +206,9 @@ static double aggregate(Parser *p, int id)
             for (; r <= r2; r++) {
                 cursor = 0;
                 while (cell_next(r, &cursor, &cell)) {
-                    if (cell.col < c || cell.col > c2 || cell.kind == LABEL)
+                    if (cell.col > c2)
+                        break;
+                    if (cell.col < c || cell.kind == LABEL)
                         continue;
                     if (cell.state != READY)
                         p->status = combined(p->status, cell.state);

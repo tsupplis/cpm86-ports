@@ -1,6 +1,7 @@
 """Small deterministic PCX and BMP fixtures and native decoder checks."""
 from pathlib import Path
 import itertools
+import random
 import shutil
 import struct
 import subprocess
@@ -93,6 +94,30 @@ def check_bmp(work):
     print('PASS 4/8-bit BMP rows, both orientations, odd widths and padding')
 
 
+def check_large(work):
+    """Rows and runs cross every reader's buffer at changing offsets."""
+    noise = random.Random(4771)
+    for planar, bits in ((True, 4), (False, 8)):
+        rows = []
+        for _ in range(40):
+            row = []
+            while len(row) < 403:
+                row += [noise.randrange(1 << bits)] * noise.choice((1, 1, 2, 9, 70))
+            rows.append(bytes(row[:403]))
+        for name, data, bottom_up in (('big.pcx', pcx(planar, rows), False),
+                                      ('big.bmp', bmp(bits, rows), True)):
+            assert len(data) > 2048, len(data)
+            (work / name).write_bytes(data)
+            result = subprocess.run(['emu2', 'ivtest.cmd', 'A:' + name.upper()], cwd=work,
+                                    capture_output=True, timeout=10, check=True)
+            lines = result.stdout.decode('ascii').lower().strip().splitlines()
+            expected = [f'403 40 {1 << bits}']
+            for y in reversed(range(40)) if bottom_up else range(40):
+                expected.append((f'{y} ' if bottom_up else '') + rows[y].hex())
+            assert lines == expected, (name, bits)
+    print('PASS 4/8-bit PCX and BMP files larger than the read buffers')
+
+
 def check_bad_bmp(work):
     good = bmp(8, [bytes(257)] * 4)
     cases = [
@@ -144,6 +169,7 @@ def run():
         print('PASS planar and indexed rows, RLE, padding and binary input')
 
         check_bmp(work)
+        check_large(work)
         check_bad_bmp(work)
 
         def invoke(*args):

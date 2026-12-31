@@ -91,12 +91,17 @@ int scan_command(scan_t *s, char *name)
     return !s->error;
 }
 
+/* Largest whole part of a plot number. */
+#define LIMIT 1073741824L
+
 /* Return zero at a command boundary. Distinguish invalid numbers from
- * absent optional parameters through s->error. */
+ * absent optional parameters through s->error. Collect the whole part in
+ * a long, because the target multiplies floating-point values in software. */
 int scan_number(scan_t *s, double *value)
 {
-    int negative, digits = 0;
-    double n = 0.0, place = 0.1;
+    int negative, digit, digits = 0;
+    long whole = 0;
+    double n, place = 0.1;
 
     spaces(s);
     if (s->ch == EOF || s->ch == ';' || letter(s->ch)) return 0;
@@ -107,14 +112,16 @@ int scan_number(scan_t *s, double *value)
     negative = s->ch == '-';
     if (negative || s->ch == '+') advance(s);
     while (s->ch >= '0' && s->ch <= '9') {
-        n = n * 10.0 + (s->ch - '0');
-        if (n > 1073741824.0) {
+        digit = s->ch - '0';
+        if (whole > LIMIT / 10 || (whole == LIMIT / 10 && digit > LIMIT % 10)) {
             s->error = "Plot number out of range";
             return 0;
         }
+        whole = whole * 10 + digit;
         digits = 1;
         advance(s);
     }
+    n = whole;
     if (s->ch == '.') {
         advance(s);
         while (s->ch >= '0' && s->ch <= '9') {
