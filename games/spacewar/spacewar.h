@@ -5,11 +5,11 @@
 #ifndef SPACEWAR_H
 #define SPACEWAR_H
 
+#include "sine.h"
+
 #define OBJECTS 24              /* ships, torpedoes and explosions together */
 #define SHIPS 2                 /* objects 0 and 1 */
 #define SPACE_HALF 131072L
-
-#define FRAMES_PER_SECOND 18    /* the pace the constants below assume */
 
 /* The controls of one ship. Both turns together ask for hyperspace. */
 #define TURN_LEFT 8
@@ -69,9 +69,5 @@ void game_start(struct game *g, int switches, unsigned seed);   /* scores 0, fir
 /* One frame. controls: CONTROLS(first ship, second ship). Returns nonzero
  * when the round ended: the scores are updated and the next round is set up. */
 int game_step(struct game *g, int controls);
-
-int sine(unsigned angle);       /* -32767 .. 32767 */
-#define cosine(angle) sine((angle) + 16384u)
-int part(int v, int places);    /* v / 2^places, rounded towards zero as on the PDP-1 */
 
 #endif

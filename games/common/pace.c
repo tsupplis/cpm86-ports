@@ -1,13 +1,12 @@
 #include "host.h"
-#include "swclock.h"
+#include "pace.h"
 
 #define MOST 4              /* frames made up for; beyond that the game slows down */
 #define P_DELAY 141
 
 extern int bdos();
 
-/* A frame lasts one tick of the 18.2 Hz clock. */
-int clock_frames(void)
+int pace_frames(void)
 {
     static unsigned last;
     unsigned due;

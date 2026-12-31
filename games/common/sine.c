@@ -1,4 +1,4 @@
-#include "spacewar.h"
+#include "sine.h"
 
 /* 32767 * sin(i * pi / 512): a quarter turn in 256 steps. */
 static const int quarter[257] = {

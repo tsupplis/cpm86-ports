@@ -2,8 +2,8 @@
 #include <stdio.h>
 #include "host.h"
 #include "keys.h"
+#include "pace.h"
 #include "spacewar.h"
-#include "swclock.h"
 #include "swctl.h"
 #include "swscreen.h"
 #include "swstars.h"
@@ -59,7 +59,7 @@ static void play(void)
         stars_open();
     view_scores(&game);
     for (;;) {
-        for (frames = clock_frames(); frames; frames--) {
+        for (frames = pace_frames(); frames; frames--) {
             controls = controls_read();
             if (controls == QUIT)
                 return;

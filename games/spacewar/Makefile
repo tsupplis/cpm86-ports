@@ -3,22 +3,25 @@ HOSTCC?=cc
 EMU2?=emu2
 CFLAGS=-target=cpm86 -I. -squeeze
 OBJS=swmain.o swview.o swstars.o swsky.o swshape.o swscreen.o swctl.o \
-	swclock.o spacewar.o swsine.o keys.o host.o
+	spacewar.o sketch.o tube.o pace.o sine.o keys.o host.o
 
 all: spacewar.cmd
 
 spacewar.cmd: $(OBJS) util.lib
 	$(CC) -target=cpm86 -o $@ $(OBJS) util.lib
 
-swmain.o: spacewar.h swclock.h swctl.h swscreen.h swstars.h swview.h host.h keys.h
-swview.o: swview.h swscreen.h swshape.h spacewar.h
+swmain.o: spacewar.h swctl.h swscreen.h swstars.h swview.h host.h keys.h pace.h sine.h
+swview.o: swview.h swscreen.h swshape.h spacewar.h sketch.h sine.h
 swstars.o: swstars.h swsky.h swscreen.h
 swsky.o: swsky.h
 swshape.o: swshape.h
-swscreen.o: swscreen.h host.h gfx.h conio.h
-swctl.o: swctl.h spacewar.h keys.h
-swclock.o: swclock.h host.h
-spacewar.o swsine.o: spacewar.h
+swscreen.o: swscreen.h tube.h gfx.h
+swctl.o: swctl.h spacewar.h keys.h sine.h
+spacewar.o: spacewar.h sine.h
+sketch.o: sketch.h
+tube.o: tube.h host.h gfx.h conio.h
+pace.o: pace.h host.h
+sine.o: sine.h
 keys.o: keys.h host.h conio.h
 host.o: host.h util.h
 %.o: %.c
@@ -28,7 +31,7 @@ HOSTFLAGS=-std=c89 -Wall -Wextra -Werror
 
 test: spacewar.cmd
 	@set -e; testbin=$$(mktemp); trap 'rm -f "$$testbin"' EXIT; \
-	$(HOSTCC) $(HOSTFLAGS) swtest.c spacewar.c swsine.c -lm -o "$$testbin"; \
+	$(HOSTCC) $(HOSTFLAGS) -I. swtest.c spacewar.c sine.c -lm -o "$$testbin"; \
 	"$$testbin"; \
 	$(HOSTCC) $(HOSTFLAGS) -I. swshptst.c swshape.c -o "$$testbin"; \
 	"$$testbin"; \

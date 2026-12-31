@@ -72,15 +72,14 @@ keyboard repeats a held key, so the controls last:
 
 | File | Purpose |
 | --- | --- |
-| `spacewar.c`, `swsine.c` | The rules of the game, frame by frame |
+| `spacewar.c` | The rules of the game, frame by frame |
 | `swshape.c` | Decodes the ship outlines of the original |
 | `swsky.c` | The star catalogue of the original |
 | `swview.c` | Draws ships, torpedoes, explosions and the star |
 | `swstars.c` | Draws the slowly passing background |
 | `swscreen.c` | The graphics mode and the square of space on it |
 | `swctl.c` | Key presses to controls |
-| `swclock.c` | Pace |
-| `keys.c`, `host.c` | Keys and facts about the machine, shared from `../common` |
+| `sketch.c`, `tube.c`, `pace.c`, `sine.c`, `keys.c`, `host.c` | Shared from `../common`: the picture of lines, the graphics mode, the pace, sines, keys and facts about the machine |
 | `swmain.c` | Options and the game loop |
 
 `make test` checks the rules, the outlines and the controls on the host,

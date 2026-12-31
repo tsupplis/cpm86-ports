@@ -1,9 +1,9 @@
 #include <stdio.h>
+#include "sketch.h"
 #include "swscreen.h"
 #include "swshape.h"
 #include "swview.h"
 
-#define MARKS 160
 #define NOSE 16             /* steps from a ship's position to its nose */
 #define ENLARGED 3          /* a ship is drawn this many times its size, to be seen
                              * on 200 lines; it still collides at its true size */
@@ -12,23 +12,6 @@
 #define FEWEST_DOTS 2       /* a quarter of the original's for the sake of speed */
 #define STAR_REACH 16       /* the star's rays: up to 16 steps of up to 7 * 8 */
 
-struct mark {
-    int x0, y0, x1, y1;     /* pixels */
-    char ink;
-};
-
-/* What is on the screen and what comes next, each in groups: the star,
- * then one group for each object. A group changes as a whole. */
-#define GROUPS (OBJECTS + 1)
-
-struct picture {
-    struct mark mark[MARKS];
-    int end[GROUPS];            /* one past the last mark of each group */
-};
-
-static struct picture pictures[2];
-static struct picture *shown = &pictures[0], *coming = &pictures[1];
-static int count;               /* marks in the coming picture so far */
 static unsigned chance = 1;
 
 static unsigned roll(void)
@@ -41,53 +24,7 @@ static unsigned roll(void)
 
 static void mark(int x0, int y0, int x1, int y1, enum ink ink)
 {
-    struct mark *m;
-
-    if (count == MARKS)
-        return;
-    m = &coming->mark[count++];
-    m->x0 = x0;
-    m->y0 = y0;
-    m->x1 = x1;
-    m->y1 = y1;
-    m->ink = ink;
-}
-
-static int same(const struct mark *a, const struct mark *b, int marks)
-{
-    for (; marks; marks--, a++, b++)
-        if (a->x0 != b->x0 || a->y0 != b->y0 || a->x1 != b->x1 || a->y1 != b->y1
-            || a->ink != b->ink)
-            return 0;
-    return 1;
-}
-
-static void draw(const struct mark *m, int marks, int erase)
-{
-    for (; marks; marks--, m++)
-        screen_line(m->x0, m->y0, m->x1, m->y1, erase ? BLACK : (enum ink)m->ink);
-}
-
-/* Puts the coming picture in place of the shown one, group by group. */
-static void show(void)
-{
-    struct picture *p;
-    int group, was = 0, is = 0, were, are;
-
-    for (group = 0; group < GROUPS; group++) {
-        were = shown->end[group] - was;
-        are = coming->end[group] - is;
-        if (were != are || !same(&shown->mark[was], &coming->mark[is], are)) {
-            draw(&shown->mark[was], were, 1);
-            draw(&coming->mark[is], are, 0);
-        }
-        was += were;
-        is += are;
-    }
-    p = shown;
-    shown = coming;
-    coming = p;
-    count = 0;
+    sketch_line(x0, y0, x1, y1, ink);
 }
 
 static int quarter(long v)      /* a position in the units of the screen */
@@ -209,17 +146,19 @@ static void star(void)
     mark(middle_x - x, middle_y - y, middle_x + x, middle_y + y, STAR_INK);
 }
 
+static void line(int x0, int y0, int x1, int y1, int ink)
+{
+    screen_line(x0, y0, x1, y1, (enum ink)ink);
+}
+
 void view_open(void)
 {
-    int group;
-
     shapes_build();
-    count = 0;
-    for (group = 0; group < GROUPS; group++)
-        shown->end[group] = 0;
+    sketch_open(line);
     poses[0].known = poses[1].known = 0;
 }
 
+/* One group for the star and one for each object. */
 void view_draw(const struct game *g)
 {
     const struct object *o;
@@ -227,7 +166,7 @@ void view_draw(const struct game *g)
 
     if (!(g->switches & SW_NO_STAR))
         star();
-    coming->end[0] = count;
+    sketch_group();
     for (i = 0; i < OBJECTS; i++) {
         o = &g->object[i];
         switch (o->kind) {
@@ -236,9 +175,9 @@ void view_draw(const struct game *g)
         case EMERGING: dot(o, i == 0 ? NEEDLE_INK : WEDGE_INK); break;
         case EXPLOSION: cloud(o); break;
         }
-        coming->end[i + 1] = count;
+        sketch_group();
     }
-    show();
+    sketch_show();
 }
 
 void view_scores(const struct game *g)
