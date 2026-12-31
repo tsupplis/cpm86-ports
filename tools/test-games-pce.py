@@ -24,7 +24,8 @@ def memory(guest, address, size):
 def region(guest, mode, x, y, width, height):
     """Read byte-aligned cells. CGA interleaves rows, EGA reads one plane."""
     segment, stride, pixels = {
-        4: ("b800", 80, 4), 13: ("a000", 40, 8), 19: ("a000", 320, 1)
+        4: ("b800", 80, 4), 13: ("a000", 40, 8), 16: ("a000", 80, 8),
+        19: ("a000", 320, 1)
     }[mode]
     end = 16384 if mode == 4 else stride * (y + height)
     frame = memory(guest, segment + ":0", end)
@@ -136,7 +137,7 @@ def play(guest, game, mode):
     guest.until(PROMPT)
 
 
-def spacewar(guest, mode):
+def spacewar(guest, mode, lowest):
     """Without stars and gravity only the keys change the needle's corner."""
     guest.until(PROMPT)
     guest.type("b:spacewar -w 46\n")
@@ -147,6 +148,8 @@ def spacewar(guest, mode):
 
     def corner():
         # The needle starts a quarter of the square up and right of the middle.
+        if mode == 16:
+            return region(guest, mode, 384, 43, 128, 88)
         return region(guest, mode, 192, 25, 64, 50)
 
     until(guest, f"Spacewar: expected BIOS mode {mode:02x}",
@@ -161,6 +164,40 @@ def spacewar(guest, mode):
     until(guest, "Spacewar hyperspace", lambda: not any(corner()))
     guest.type("q")
     guest.until("Spacewar: needle 0, wedge 0")
+    # The lower resolutions: 640 x 200, then 320 x 200 as VGA or EGA has it.
+    for option, coarse in (("-l", 14), ("-ll", lowest)):
+        if mode != 16:
+            break
+        guest.until(PROMPT)
+        guest.type("b:spacewar " + option + "\n")
+        until(guest, f"Spacewar {option}: expected BIOS mode {coarse:02x}",
+              lambda: memory(guest, "40:49", 1) == bytes([coarse]))
+        guest.type("q")
+        guest.until("Spacewar: needle 0, wedge 0")
+    guest.until(PROMPT)
+
+
+def rubble(guest, mode):
+    """The ship waits in the middle; a turn changes it and Q ends the game."""
+    guest.until(PROMPT)
+    guest.type("b:rubble\n")
+    if mode == 7:
+        guest.until("Rubble needs a graphics display")
+        guest.until(PROMPT)
+        return
+
+    def middle():
+        return region(guest, mode, 144, 88, 32, 24)
+
+    until(guest, f"Rubble: expected BIOS mode {mode:02x}",
+          lambda: memory(guest, "40:49", 1) == bytes([mode]))
+    until(guest, "Rubble ship", lambda: any(middle()))
+    until(guest, "Rubble status line", lambda: any(region(guest, mode, 0, 0, 56, 8)))
+    still = middle()
+    guest.type("a")
+    until(guest, "Rubble turn", lambda: middle() != still)
+    guest.type("q")
+    guest.until("Rubble: wave 1, score 0")
     guest.until(PROMPT)
 
 
@@ -172,7 +209,7 @@ def main():
         run(sys.executable, "tools/pack_floppy_320.py", logical, "--format", "cpm86-320",
             "--boot", "ref/bootsect.bin", "--loader", "ref/loader.bin")
         run("cpmcp", "-f", "cpm86-320", logical,
-            *(ROOT/"games"/g/(g+".cmd") for g in (*GAMES, "ladder", "spacewar")), "0:")
+            *(ROOT/"games"/g/(g+".cmd") for g in (*GAMES, "ladder", "spacewar", "rubble")), "0:")
         run(sys.executable, "tools/pack_floppy_order.py", "twist", logical, work/"games.img")
         displays = (("vga", 19), ("cga", 4), ("mda", 7), ("ega", 13))
         for system, boot, adapters in (
@@ -193,8 +230,11 @@ def main():
                     for game in (("blackjak", "rock") if adapter == "ega" else GAMES):
                         play(guest, game, mode)
                         print("PASS", system, game, adapter, flush=True)
-                    spacewar(guest, mode)
+                    # VGA and EGA start in 640 x 350; their 320 x 200 mode is the lowest.
+                    spacewar(guest, 16 if mode in (19, 13) else mode, mode)
                     print("PASS", system, "spacewar", adapter, flush=True)
+                    rubble(guest, mode)
+                    print("PASS", system, "rubble", adapter, flush=True)
                 finally:
                     guest.close()
 

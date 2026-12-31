@@ -9,12 +9,14 @@ background stars come from the original listing.
 
 | Command | Display |
 | --- | --- |
-| `SPACEWAR` | 320 × 200 in 16 colors on VGA or EGA |
+| `SPACEWAR` | 640 × 350 in 16 colors on VGA or EGA |
+| `SPACEWAR -L` | 640 × 200 in 16 colors on VGA or EGA |
+| `SPACEWAR -LL` | 320 × 200 in 16 colors on VGA or EGA |
 | `SPACEWAR -C` | 320 × 200 in the four colors of CGA |
 
-Without an option the game uses VGA, then EGA, then CGA, whichever the
-machine has first, and 720 × 348 on a Hercules card. There is no text
-display. The two numbers in the top corners are the scores.
+Without an option the game uses the first of these the machine has, and
+720 × 348 on a Hercules card. The lower resolutions draw faster. There is
+no text display. The two numbers in the top corners are the scores.
 `SPACEWAR -W 25` turns on sense switches 2 and 5 of the PDP-1 console.
 Options may be in lower case.
 
@@ -79,10 +81,11 @@ keyboard repeats a held key, so the controls last:
 | `swstars.c` | Draws the slowly passing background |
 | `swscreen.c` | The graphics mode and the square of space on it |
 | `swctl.c` | Key presses to controls |
-| `sketch.c`, `tube.c`, `pace.c`, `sine.c`, `keys.c`, `host.c` | Shared from `../common`: the picture of lines, the graphics mode, the pace, sines, keys and facts about the machine |
+| `sketch.c`, `wrap.c`, `tube.c`, `pace.c`, `sine.c`, `keys.c`, `host.c` | Shared from `../common`: the picture of lines, lines that wrap, the graphics mode, the pace, sines, keys and facts about the machine |
 | `swmain.c` | Options and the game loop |
 
-`make test` checks the rules, the outlines and the controls on the host,
+`make test` checks the rules, the outlines, the controls and the wrapping
+at the edges of the screen on the host,
 with expected values worked out from the listing, and the options of the
 native CMD under three emu2 CP/M profiles. `make test-games-pce` in the
 repository root plays the game in PCE on VGA, EGA and CGA adapters.

@@ -18,11 +18,12 @@ def run(version, *args):
 
 
 for version in ("2.2", "3.1", "4.1"):
-    assert b"Usage: SPACEWAR [-C] [-W switches]" in run(version, "-X")
+    assert b"Usage: SPACEWAR [-L|-LL|-C] [-W switches]" in run(version, "-X")
     assert b"Usage: SPACEWAR" in run(version, "-W", "7")
     assert b"Usage: SPACEWAR" in run(version, "-W")
+    assert b"Usage: SPACEWAR" in run(version, "-LLL")
     print("PASS", version, "options")
 # Concurrent CP/M-86 without the graphics XIOS.
-for args in ((), ("-c",), ("-w", "125")):
+for args in ((), ("-c",), ("-l",), ("-LL",), ("-w", "125")):
     assert b"Spacewar needs a graphics display." in run("3.1", *args), args
 print("PASS 3.1 no display")

@@ -1,6 +1,7 @@
 #include "gfx.h"
 #include "swscreen.h"
 #include "tube.h"
+#include "wrap.h"
 
 #define LABEL 3             /* characters */
 
@@ -12,15 +13,17 @@ static const struct tube *tube;
 static int across, down;    /* pixels to 4096 quarter units: the square is 16 times that */
 static int left, bottom;
 
-int screen_open(int reduced)
+int screen_open(int coarse, int reduced)
 {
-    tube = tube_open(reduced);
+    tube = tube_open(coarse >= 2 ? TUBE_320X200 : coarse ? TUBE_640X200 : TUBE_640X350,
+        reduced);
     if (!tube)
         return 0;
-    across = tube->width > 320 ? 34 : 15;
-    down = tube->height > 200 ? 22 : 12;
+    across = tube->width == 720 ? 34 : tube->width == 640 ? 30 : 15;
+    down = tube->height > 200 ? 22 : 12;        /* 350 lines lose one at each edge */
     left = (tube->width - 16 * across) / 2;
     bottom = (tube->height + 16 * down) / 2 - 1;
+    wrap_frame(left, bottom - 16 * down + 1, left + 16 * across - 1, bottom);
     return 1;
 }
 
@@ -60,7 +63,7 @@ static int color(enum ink ink)
 
 void screen_line(int x0, int y0, int x1, int y1, enum ink ink)
 {
-    gfx_line(x0, y0, x1, y1, color(ink));
+    wrap_line(x0, y0, x1, y1, color(ink));
 }
 
 void screen_label(int right, char *text, enum ink ink)

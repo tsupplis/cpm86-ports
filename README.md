@@ -160,6 +160,7 @@ Ancillary goals:
 | [ladder](games/ladder/README.md) | Climb Easy Street and dodge rolling rocks in 640 × 200 EGA/VGA or monochrome CGA | Aztec C rewrite of Yahoo Software's Ladder | MIT |
 | [life](games/life/README.md) | Conway's Game of Life for VT52 terminals, 20×60 grid | Kevin Boone, May 2021 | Public domain |
 | [rock](games/rock/README.md) | Dig for gems under falling rocks in fifteen caves, in 16-color VGA or EGA, CGA or text, with loadable cave files | Original C game | MIT |
+| [rubble](games/rubble/README.md) | Break up drifting rocks with a ship drawn in lines, on VGA, EGA, CGA or Hercules | Original C game | MIT |
 | [spacewar](games/spacewar/README.md) | Two ships duel around a star with torpedoes, gravity and hyperspace, drawn in lines on VGA, EGA, CGA or Hercules | Aztec C port of Spacewar! 3.1 for the PDP-1 (1962) | MIT |
 | [rogue](games/rogue/README.md) | Rogue 5.4, the classic dungeon exploration adventure | RetroBSD / DiscoBSD / Tim Stoehr | BSD 3-Clause |
 | [sokoban](games/sokoban/README.md) | Sokoban with VGA tiles, CGA and VT52 display options | CP/M-80 C sources | Freeware / Copyright |

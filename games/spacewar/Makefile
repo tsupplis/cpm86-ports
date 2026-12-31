@@ -3,7 +3,7 @@ HOSTCC?=cc
 EMU2?=emu2
 CFLAGS=-target=cpm86 -I. -squeeze
 OBJS=swmain.o swview.o swstars.o swsky.o swshape.o swscreen.o swctl.o \
-	spacewar.o sketch.o tube.o pace.o sine.o keys.o host.o
+	spacewar.o sketch.o wrap.o tube.o pace.o sine.o keys.o host.o
 
 all: spacewar.cmd
 
@@ -15,7 +15,8 @@ swview.o: swview.h swscreen.h swshape.h spacewar.h sketch.h sine.h
 swstars.o: swstars.h swsky.h swscreen.h
 swsky.o: swsky.h
 swshape.o: swshape.h
-swscreen.o: swscreen.h tube.h gfx.h
+swscreen.o: swscreen.h tube.h wrap.h gfx.h
+wrap.o: wrap.h gfx.h
 swctl.o: swctl.h spacewar.h keys.h sine.h
 spacewar.o: spacewar.h sine.h
 sketch.o: sketch.h
@@ -36,6 +37,8 @@ test: spacewar.cmd
 	$(HOSTCC) $(HOSTFLAGS) -I. swshptst.c swshape.c -o "$$testbin"; \
 	"$$testbin"; \
 	$(HOSTCC) $(HOSTFLAGS) -I. swctltst.c swctl.c -o "$$testbin"; \
+	"$$testbin"; \
+	$(HOSTCC) $(HOSTFLAGS) -I. swscrtst.c swscreen.c wrap.c -o "$$testbin"; \
 	"$$testbin"
 	python3 swtest.py "$(EMU2)"
 

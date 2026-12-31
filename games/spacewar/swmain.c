@@ -10,6 +10,7 @@
 #include "swview.h"
 
 struct options {
+    int coarse;         /* 0, or 1 for -L and 2 for -LL */
     int reduced;
     int switches;
 };
@@ -33,14 +34,24 @@ static int is_option(char *text, int letter)
     return text[0] == '-' && (text[1] & 0x5f) == letter && !text[2];
 }
 
+static int is_doubled(char *text, int letter)
+{
+    return text[0] == '-' && (text[1] & 0x5f) == letter && (text[2] & 0x5f) == letter
+        && !text[3];
+}
+
 static int parse(struct options *o, int argc, char **argv)
 {
     int i;
 
-    o->reduced = o->switches = 0;
+    o->coarse = o->reduced = o->switches = 0;
     for (i = 1; i < argc; ++i)
         if (is_option(argv[i], 'C'))
             o->reduced = 1;
+        else if (is_option(argv[i], 'L'))
+            o->coarse = 1;
+        else if (is_doubled(argv[i], 'L'))
+            o->coarse = 2;
         else if (is_option(argv[i], 'W') && i + 1 < argc) {
             if (!switches(argv[++i], &o->switches))
                 return 0;
@@ -77,11 +88,11 @@ int main(int argc, char **argv)
     struct options options;
 
     if (!parse(&options, argc, argv)) {
-        puts("Usage: SPACEWAR [-C] [-W switches]");
+        puts("Usage: SPACEWAR [-L|-LL|-C] [-W switches]");
         return 1;
     }
     keys_open();
-    if (!screen_open(options.reduced)) {
+    if (!screen_open(options.coarse, options.reduced)) {
         keys_close();
         puts("Spacewar needs a graphics display.");
         return 1;

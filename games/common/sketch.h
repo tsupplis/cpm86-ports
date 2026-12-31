@@ -4,7 +4,7 @@
 #ifndef SKETCH_H
 #define SKETCH_H
 
-#define SKETCH_LINES 200        /* in one picture; more are left out */
+#define SKETCH_LINES 256        /* in one picture; more are left out */
 #define SKETCH_GROUPS 48
 
 /* line: draws on the screen, in pixels; ink 0 erases. */

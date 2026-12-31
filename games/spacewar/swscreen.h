@@ -8,13 +8,16 @@ enum ink {
     SKY_INK             /* and three fainter ones after it */
 };
 
-int screen_open(int reduced);   /* 0 if no mode works; reduced: at most four colors */
+/* 0 if no mode works. coarse: 0 for the finest mode, 1 for 640 x 200 at
+ * most, 2 for 320 x 200. reduced: at most four colors. */
+int screen_open(int coarse, int reduced);
 void screen_close(void);        /* leaves an empty text screen */
 int screen_x(int x);            /* the pixel of a position */
 int screen_y(int y);
 int screen_across(void);        /* pixels to 4096 quarter units */
 int screen_down(void);
-void screen_line(int x0, int y0, int x1, int y1, enum ink ink);     /* pixels */
+/* Pixels. What leaves the square on one side enters on the other. */
+void screen_line(int x0, int y0, int x1, int y1, enum ink ink);
 void screen_label(int right, char *text, enum ink ink);    /* three characters beside the square */
 
 #endif
