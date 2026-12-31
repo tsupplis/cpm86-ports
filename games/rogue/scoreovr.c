@@ -137,28 +137,23 @@ real_put_scores(monster, other)
 
 /* The 640x200 display has tall pixels. Expand each art pixel to a
  * three-by-two block and reflect the engraving around the screen center.
- * clear() has already painted the black background.
  */
 static void
 paint_skull()
 {
-	int x, y, i, j, color, left, top;
+	unsigned char line[240];
+	int x, y, i, color;
 
 	for (y = 0; y < 60; y++) {
-		top = 24 + y * 2;
 		for (x = 0; x < 40; x++) {
 			color = skull_rows[y][x / 2];
 			color = (x & 1) ? (color & 15) : (color >> 4);
-			if (color) {
-				left = 200 + x * 3;
-				for (j = 0; j < 2; j++) {
-					for (i = 0; i < 3; i++) {
-						gfx_pixel(left+i, top+j, color);
-						gfx_pixel(639-left-i, top+j, color);
-					}
-				}
+			for (i = x * 3; i < x * 3 + 3; i++) {
+				line[i] = line[239 - i] = color;
 			}
 		}
+		gfx_scanline(200, 24 + y * 2, line, 240);
+		gfx_scanline(200, 25 + y * 2, line, 240);
 	}
 }
 

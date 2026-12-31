@@ -66,6 +66,7 @@ score.ovr: scoreovr.o rogue.rsm
 	$(LD) -target=cpm86 -overlay=rogue.rsm $< -o $@
 
 test: all
+	python3 ../../tools/test-overlays.py init.ovr save.ovr load.ovr score.ovr
 	ROGUE_TEST_CC="$(CC)" ROGUE_TEST_MAKE="$(MAKE)" python3 test-colors.py
 
 clean:

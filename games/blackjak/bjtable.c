@@ -10,7 +10,6 @@
 extern int bjvideo(int bios);
 extern void bjfill(unsigned segment, unsigned offset, int bytes, int rows,
                    int stride, int pattern);
-extern void bjblit(unsigned offset, const unsigned char *pixels);
 extern void bjefill(unsigned offset, int bytes, int rows, int color);
 extern void bjglyph(unsigned offset, int ch, int color);
 static int table_mode, native_vga;
@@ -33,6 +32,7 @@ static char last[41];
 #define FELT_LEFT 16
 #define FELT_RIGHT (319 - FELT_LEFT)
 #define CARD_WIDTH 24
+#define CARD_HEIGHT 32
 #define FELT_TOP 24
 #define FELT_BOTTOM 127
 #define CARD_STEP 11
@@ -173,48 +173,37 @@ static unsigned char suits[][7] = {
     {54,127,127,62,28,8,0}, {28,28,107,127,107,8,28}
 };
 
+/* Ink the set bits of a mark, the leftmost of width pixels first. */
+static void mark(unsigned char *line, int bits, int width, int ink)
+{
+    for (; width--; ++line)
+        if (bits & (1 << width))
+            *line = ink;
+}
+
 static void draw_card(int lane, int left, int card)
 {
-    gfx_tile_t tile;
-    int tx, ty, x, y, px, py, col, ink = dark, rank = 0, suit = 0, width;
-    if (card >= 0) {
-        rank = card % 13;
-        suit = card / 13;
-        if (suit == 1 || suit == 2) ink = red;
+    unsigned char line[CARD_WIDTH];
+    int x, y, rank = card % 13, suit = card / 13;
+    int ink = card >= 0 && (suit == 1 || suit == 2) ? red : dark;
+    int top = lane ? 84 : 33;
+    for (y = 0; y < CARD_HEIGHT; ++y) {
+        /* The corners are cut out of the edge. */
+        x = y == 0 || y == CARD_HEIGHT - 1;
+        memset(line, x ? 0 : paper, CARD_WIDTH);
+        line[0] = line[CARD_WIDTH - 1] = x ? felt : 0;
+        if (card < 0) {
+            if (y >= 2 && y <= 28)
+                for (x = 2; x <= 20; ++x)
+                    line[x] = (x + y) % 6 == 0 || (x - y + 30) % 6 == 0 ? paper : dark;
+        } else if (y >= 2 && y < 7)
+            mark(line + 2, ranks[rank][y - 2], rank == 9 ? 5 : 3, ink);
+        else if (y >= 10 && y < 17)
+            mark(line + 2, suits[suit][y - 10], 7, ink);
+        else if (y >= 21 && y < 28)
+            mark(line + 12, suits[suit][y - 21], 7, ink);
+        gfx_scanline(left, top + y, line, CARD_WIDTH);
     }
-    width = rank == 9 ? 5 : 3;
-    tile.mask = 0;
-    for (ty = 0; ty < 4; ++ty)
-        for (tx = 0; tx < 3; ++tx) {
-            for (y = 0; y < 8; ++y)
-                for (x = 0; x < 8; ++x) {
-                    px = 8*tx + x;
-                    py = 8*ty + y;
-                    col = paper;
-                    if ((px == 0 || px == 23) && (py == 0 || py == 31))
-                        col = felt;
-                    else if (px == 0 || px == 23 || py == 0 || py == 31)
-                        col = 0;
-                    else if (card < 0 && px >= 2 && px <= 20 && py >= 2 && py <= 28)
-                        col = ((px + py) % 6 == 0 || (px - py + 30) % 6 == 0) ? paper : dark;
-                    else if (card >= 0 && px >= 2 && px < 2+width && py >= 2 && py < 7 &&
-                             (ranks[rank][py-2] & (1 << (width+1-px))))
-                        col = ink;
-                    else if (card >= 0 && px >= 2 && px < 9 && py >= 10 && py < 17 &&
-                             (suits[suit][py-10] & (64 >> (px-2))))
-                        col = ink;
-                    else if (card >= 0 && px >= 12 && px < 19 && py >= 21 && py < 28 &&
-                             (suits[suit][py-21] & (64 >> (px-12))))
-                        col = ink;
-                    tile.pixels[y][x] = col;
-                }
-            x = left + 8*tx;
-            y = (lane ? 84 : 33) + 8*ty;
-            if (table_mode == MODE_VGA_320X200)
-                bjblit(320U*y + x, &tile.pixels[0][0]);
-            else
-                gfx_tile_draw(x, y, &tile, GFX_COPY);
-        }
 }
 
 /* Reserve two positions for the opening deal. Recenter the fan on a hit;

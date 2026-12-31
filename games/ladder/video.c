@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 #include "gfx.h"
 #include "video.h"
 
@@ -38,7 +39,7 @@ static const art_t art[] = {
 };
 
 #define ART_COUNT (sizeof(art) / sizeof(art[0]))
-static gfx_tile_t tiles[ART_COUNT];
+static unsigned char tiles[ART_COUNT][8][8];
 static point_t last[ROCKS + 1];
 static int monochrome;
 
@@ -60,7 +61,7 @@ int video_open(int mono)
     for (i = 0; i < (int)ART_COUNT; ++i)
         for (y = 0; y < 8; ++y)
             for (x = 0; x < 8; ++x)
-                tiles[i].pixels[y][x] = mono ? !!(art[i].mono[y] & (128 >> x)) :
+                tiles[i][y][x] = mono ? !!(art[i].mono[y] & (128 >> x)) :
                     art[i].ink[art[i].rows[y][x] - '0'];
     return 1;
 }
@@ -81,9 +82,23 @@ static point_t actor(const game_t *g, int i)
     return p;
 }
 
+/* Draw count adjacent tiles. The library transfers a whole row of pixels
+ * much faster than single tiles or pixels. */
+static void draw_tiles(int x, int y, const unsigned char *kind, int count)
+{
+    static unsigned char line[8 * COLS];
+    int row, i;
+    for (row = 0; row < 8; ++row) {
+        for (i = 0; i < count; ++i)
+            memcpy(line + 8 * i, tiles[kind[i]][row], 8);
+        gfx_scanline(8 * x, 16 + 8 * y + row, line, 8 * count);
+    }
+}
+
 static void cell(const game_t *g, point_t p)
 {
     char symbol = g->field[p.y][p.x];
+    unsigned char kind;
     int i;
     if (p.x == g->player.x && p.y == g->player.y)
         symbol = '@';
@@ -95,7 +110,8 @@ static void cell(const game_t *g, point_t p)
                 break;
             }
         }
-    gfx_tile_draw(8 * p.x, 16 + 8 * p.y, &tiles[index_of(symbol)], GFX_COPY);
+    kind = index_of(symbol);
+    draw_tiles(p.x, p.y, &kind, 1);
 }
 
 void video_update(const game_t *g)
@@ -117,13 +133,22 @@ void video_update(const game_t *g)
 
 void video_board(const game_t *g)
 {
-    point_t p;
-    int i;
+    unsigned char kind[COLS];
+    int x, y, first, count, i;
     gfx_text(0, 0, "L A D D E R    /    EASY STREET", monochrome ? 1 : 14);
-    for (p.y = 0; p.y < ROWS; ++p.y)
-        for (p.x = 0; p.x < COLS; ++p.x)
-            if (g->field[p.y][p.x] != ' ')
-                cell(g, p);
+    for (y = 0; y < ROWS; ++y) {
+        /* The screen is blank, so draw from the first to the last tile. */
+        first = count = 0;
+        for (x = 0; x < COLS; ++x)
+            if (g->field[y][x] != ' ') {
+                if (!count)
+                    first = x;
+                count = x - first + 1;
+            }
+        for (x = 0; x < count; ++x)
+            kind[x] = index_of(g->field[y][first + x]);
+        draw_tiles(first, y, kind, count);
+    }
     for (i = 0; i <= ROCKS; ++i)
         last[i].x = -1;
     video_update(g);
@@ -138,6 +163,7 @@ void video_status(int lives, int score, int bonus)
 
 void video_message(char *message)
 {
-    gfx_text(0, 24, "                                                                          ", 0);
-    gfx_text(0, 24, message, monochrome ? 1 : 7);
+    char line[75];
+    sprintf(line, "%-74s", message);
+    gfx_text(0, 24, line, monochrome ? 1 : 7);
 }

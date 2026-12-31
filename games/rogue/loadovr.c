@@ -9,7 +9,8 @@
 #include <string.h>
 #include "rogue.h"
 
-static unsigned int file_offset;
+/* Overlay statics need an initializer: see tools/test-overlays.py. */
+static unsigned int file_offset = 0;
 
 static void
 r_read(fd, buf, n)

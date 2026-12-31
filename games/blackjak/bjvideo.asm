@@ -77,32 +77,6 @@ fillrow:
         ret
 bjfill_ endp
 
-; Copy eight rows of eight palette bytes from a near tile in DS.
-        public bjblit_
-bjblit_ proc near
-        push bp
-        mov bp,sp
-        push es
-        push di
-        push si
-        mov ax,0A000h
-        mov es,ax
-        mov di,4[bp]
-        mov si,6[bp]
-        mov dx,8
-        cld
-tilerow:
-        mov cx,4
-        rep movsw
-        add di,312
-        dec dx
-        jnz tilerow
-        pop si
-        pop di
-        pop es
-        pop bp
-        ret
-bjblit_ endp
 ; EGA mode 0Dh. Fill whole bytes (eight pixels) using write mode 2,
 ; restoring mode 0 before interrupts resume on each scanline.
         public bjefill_

@@ -92,20 +92,23 @@ draw_cell(row, col, ch, color, dungeon)
 	int row, col, ch, color, dungeon;
 {
 	static gfx_tile_t tile;
-	int i, x, y, ink, paper, reverse;
+	register struct tile *t;
+	register unsigned char *pixel;
+	int x, y, bits, ink, paper, reverse;
 	char glyph[2];
 
 	reverse = ch & 0x80;
 	ch &= 0x7f;
-	if (dungeon) {
-		for (i = 0; i < sizeof(tiles) / sizeof(tiles[0]); i++) {
-			if (tiles[i].symbol == ch) {
-				ink = reverse ? tiles[i].paper : tiles[i].ink;
-				paper = reverse ? tiles[i].ink : tiles[i].paper;
+	/* Most of a map is blank, and a blank has no tile to search for. */
+	if (dungeon && ch != ' ') {
+		for (t = tiles; t < tiles + sizeof(tiles) / sizeof(tiles[0]); t++) {
+			if (t->symbol == ch) {
+				ink = reverse ? t->paper : t->ink;
+				paper = reverse ? t->ink : t->paper;
+				pixel = tile.pixels[0];
 				for (y = 0; y < 8; y++) {
-					for (x = 0; x < 8; x++) {
-						tile.pixels[y][x] = (tiles[i].rows[y] &
-							(0x80 >> x)) ? ink : paper;
+					for (bits = t->rows[y], x = 8; x; x--, bits <<= 1) {
+						*pixel++ = (bits & 0x80) ? ink : paper;
 					}
 				}
 				gfx_tile_draw(col * 8, row * 8, &tile, GFX_COPY);
