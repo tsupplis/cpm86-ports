@@ -8,7 +8,7 @@ import tempfile
 from pceguest import Guest
 
 ROOT = Path(__file__).resolve().parents[1]
-GAMES = ("sokoban", "foundry", "blackjak")
+GAMES = ("sokoban", "foundry", "blackjak", "rock")
 PROMPT = r"^\s*(?:0)?A>\s*$"
 
 
@@ -98,7 +98,7 @@ def play(guest, game, mode):
     guest.type("b:" + game + "\n")
     if mode == 7:
         guest.until({"sokoban": "(?i)packets:", "foundry": "INCOMING",
-                     "blackjak": "7777 shuffle"}[game])
+                     "blackjak": "7777 shuffle", "rock": "First Light"}[game])
         guest.type("0\n" if game == "blackjak" else "q")
     else:
         until(guest, f"{game}: expected BIOS mode {mode:02x}",
@@ -117,6 +117,12 @@ def play(guest, game, mode):
             guest.type("u")
             until(guest, "Sokoban undo", lambda: region(guest, mode, 80, 32, 160, 128) == original)
             guest.type("q")
+        elif game == "rock":
+            # The score is the last field of the status line to be drawn.
+            until(guest, "Rock score", lambda: any(region(guest, mode, 272, 0, 48, 8)))
+            cave = region(guest, mode, 0, 8, 320, 176)
+            assert len(set(cave)) > 2, "Rock cave is not drawn"
+            guest.type("q")
         elif game == "foundry":
             until(guest, "Foundry score label", lambda: any(region(guest, mode, 136, 96, 40, 8)))
             guest.type("q")
@@ -130,6 +136,34 @@ def play(guest, game, mode):
     guest.until(PROMPT)
 
 
+def spacewar(guest, mode):
+    """Without stars and gravity only the keys change the needle's corner."""
+    guest.until(PROMPT)
+    guest.type("b:spacewar -w 46\n")
+    if mode == 7:
+        guest.until("Spacewar needs a graphics display")
+        guest.until(PROMPT)
+        return
+
+    def corner():
+        # The needle starts a quarter of the square up and right of the middle.
+        return region(guest, mode, 192, 25, 64, 50)
+
+    until(guest, f"Spacewar: expected BIOS mode {mode:02x}",
+          lambda: memory(guest, "40:49", 1) == bytes([mode]))
+    until(guest, "Spacewar needle", lambda: any(corner()))
+    still = corner()
+    guest.monitor("c 2000000")
+    assert corner() == still, "Spacewar needle moves by itself"
+    guest.type("a")
+    until(guest, "Spacewar turn", lambda: corner() != still)
+    guest.type("x")
+    until(guest, "Spacewar hyperspace", lambda: not any(corner()))
+    guest.type("q")
+    guest.until("Spacewar: needle 0, wedge 0")
+    guest.until(PROMPT)
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="ports-games-") as tmp:
         work = Path(tmp)
@@ -137,7 +171,8 @@ def main():
         logical = work / "logical.img"
         run(sys.executable, "tools/pack_floppy_320.py", logical, "--format", "cpm86-320",
             "--boot", "ref/bootsect.bin", "--loader", "ref/loader.bin")
-        run("cpmcp", "-f", "cpm86-320", logical, *(ROOT/"games"/g/(g+".cmd") for g in (*GAMES, "ladder")), "0:")
+        run("cpmcp", "-f", "cpm86-320", logical,
+            *(ROOT/"games"/g/(g+".cmd") for g in (*GAMES, "ladder", "spacewar")), "0:")
         run(sys.executable, "tools/pack_floppy_order.py", "twist", logical, work/"games.img")
         displays = (("vga", 19), ("cga", 4), ("mda", 7), ("ega", 13))
         for system, boot, adapters in (
@@ -155,9 +190,11 @@ def main():
                     if adapter == "vga":
                         ladder_arrows(guest)
                         print("PASS", system, "ladder arrows and stop", flush=True)
-                    for game in (("blackjak",) if adapter == "ega" else GAMES):
+                    for game in (("blackjak", "rock") if adapter == "ega" else GAMES):
                         play(guest, game, mode)
                         print("PASS", system, game, adapter, flush=True)
+                    spacewar(guest, mode)
+                    print("PASS", system, "spacewar", adapter, flush=True)
                 finally:
                     guest.close()
 

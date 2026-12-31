@@ -1,75 +1,31 @@
-/* Options, the choice of display and caves, and the lives of the miner. */
+/* A session: the caves in order, the lives of the miner and the score. */
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "rkcaves.h"
 #include "rkclock.h"
-#include "rkdisp.h"
-#include "rkhost.h"
-#include "rkkeys.h"
+#include "host.h"
+#include "keys.h"
 #include "rkpanel.h"
-#include "rksource.h"
+#include "rkplay.h"
 
 #define LIVES 3
 #define AFTERMATH 8         /* steps shown after the death of the miner */
 #define HELP "P pause R retry Q quit"
 
-struct options {
-    int text, mono, cga, stepped, cave;
-    char *file;
-};
+enum outcome { WON, LOST, QUIT };
 
-struct session {
+static struct session {
     int cave, lives;
+    int playing;            /* the points of the cave are not in the score yet */
     long score;
     char name[CAVE_NAME];
     struct game start;      /* the cave as it was read */
     struct game game;
-};
-
-enum outcome { WON, LOST, QUIT };
+} session;
 
 static const struct display *display;
 static int stepped;
 
-static int is_option(char *text, int letter)
-{
-    return text[0] == '-' && (text[1] & 0x5f) == letter && !text[2];
-}
-
-static int parse(struct options *o, int argc, char **argv)
-{
-    int i;
-
-    memset(o, 0, sizeof(*o));
-    o->cave = 1;
-    for (i = 1; i < argc; ++i)
-        if (is_option(argv[i], 'C'))
-            o->cga = 1;
-        else if (is_option(argv[i], 'T'))
-            o->text = 1;
-        else if (is_option(argv[i], 'M'))
-            o->text = o->mono = 1;
-        else if (is_option(argv[i], 'S'))
-            o->stepped = 1;
-        else if (is_option(argv[i], 'F') && i + 1 < argc)
-            o->file = argv[++i];
-        else if ((o->cave = atoi(argv[i])) < 1)
-            return 0;
-    return 1;
-}
-
-static void open_display(struct options *o)
-{
-    display = &graphics_display;
-    if (o->text || !display->open(o->cga)) {
-        display = &text_display;
-        display->open(o->mono);
-    }
-    panel_open(display);
-}
-
-/* Manual stepping takes one key per step from standard input. */
+/* Manual stepping takes one key per step from standard input. A dot is a
+ * step without a key. */
 static int typed_key(void)
 {
     int c;
@@ -77,7 +33,9 @@ static int typed_key(void)
     do
         c = getchar();
     while (c == '\r' || c == '\n');
-    return c == EOF ? 'q' : c;
+    if (c == EOF)
+        return 'q';
+    return c == '.' ? 0 : c;
 }
 
 /* The last key pressed since the previous step, so that a held cursor key
@@ -94,12 +52,17 @@ static int step_key(void)
     return last;
 }
 
+static int lower(int key)
+{
+    return key >= 'A' && key <= 'Z' ? key + 'a' - 'A' : key;
+}
+
 static int wait_key(int first, int second)
 {
     int key;
 
     do
-        key = step_key();
+        key = lower(step_key());
     while (key != first && key != second);
     return key;
 }
@@ -115,58 +78,85 @@ static enum command command_of(int key)
     return STAY;
 }
 
-static void show_status(struct session *s)
+/* A shifted direction key keeps the miner going until the next key. */
+static enum command steer(int key, enum command *run)
+{
+    enum command command = command_of(lower(key));
+
+    if (!key)
+        return *run;
+    *run = key == lower(key) ? STAY : command;
+    return command;
+}
+
+static void show_status(void)
 {
     struct status status;
 
-    status.cave = s->cave;
-    status.gems = s->game.gems;
-    status.needed = s->game.needed;
-    status.seconds = game_seconds(&s->game);
-    status.lives = s->lives;
-    status.score = s->score + s->game.points;
+    status.cave = session.cave;
+    status.gems = session.game.gems;
+    status.needed = session.game.needed;
+    status.seconds = game_seconds(&session.game);
+    status.lives = session.lives;
+    status.score = session.score +
+                   (session.playing ? session.game.points : 0);
     panel_status(&status);
 }
 
-static void show_name(struct session *s)
+static void show_name(void)
 {
     char text[COLS];
 
-    sprintf(text, "%-*s %s", CAVE_NAME - 1, s->name, HELP);
+    sprintf(text, "%-*s %s", CAVE_NAME - 1, session.name, HELP);
     panel_message(text);
 }
 
 /* Returns 0 when the player quits. */
-static int pause(struct session *s)
+static int pause(void)
 {
     panel_message("Paused. P continues, Q quits");
     if (wait_key('p', 'q') == 'q')
         return 0;
-    show_name(s);
+    show_name();
     return 1;
 }
 
-static enum outcome play_cave(struct session *s)
+static enum outcome play_steps(struct game *g)
 {
-    struct game *g = &s->game;
+    enum command run = STAY;
     int key, after = 0;
 
-    *g = s->start;
-    game_seed(g, host_ticks());
-    display->cave(g);
-    show_name(s);
-    show_status(s);
     while (g->state == PLAYING || (g->state == DEAD && after++ < AFTERMATH)) {
         key = step_key();
-        if (key == 'q' || (key == 'p' && !pause(s)))
+        if (lower(key) == 'q' || (lower(key) == 'p' && !pause()))
             return QUIT;
-        if (key == 'r')
+        if (lower(key) == 'r')
             return LOST;
-        game_step(g, command_of(key));
+        game_step(g, steer(key, &run));
         display->changes(g);
-        show_status(s);
+        show_status();
     }
     return g->state == ESCAPED ? WON : LOST;
+}
+
+/* Points are kept however the cave ends. Seconds left count at the exit. */
+static enum outcome play_cave(void)
+{
+    struct game *g = &session.game;
+    enum outcome outcome;
+
+    *g = session.start;
+    game_seed(g, host_ticks());
+    display->cave(g);
+    session.playing = 1;
+    show_name();
+    show_status();
+    outcome = play_steps(g);
+    session.playing = 0;
+    session.score += g->points;
+    if (outcome == WON)
+        session.score += game_seconds(g);
+    return outcome;
 }
 
 /* Returns 0 when the player quits. */
@@ -177,110 +167,60 @@ static int ask(char *message)
 }
 
 /* Play one cave until it is won. Returns 0 when the player quits. */
-static int win_cave(struct session *s)
+static int win_cave(void)
 {
     enum outcome outcome;
 
-    while ((outcome = play_cave(s)) == LOST) {
-        --s->lives;
-        show_status(s);
-        if (!ask(s->lives ? "Space tries again, Q quits" :
+    while ((outcome = play_cave()) == LOST) {
+        --session.lives;
+        show_status();
+        if (!ask(session.lives ? "Space tries again, Q quits" :
                  "GAME OVER. Space starts anew, Q quits"))
             return 0;
-        if (!s->lives) {
-            s->lives = LIVES;
-            s->score = 0;
+        if (!session.lives) {
+            session.lives = LIVES;
+            session.score = 0;
         }
     }
-    if (outcome == QUIT)
-        return 0;
-    s->score += s->game.points + game_seconds(&s->game);
-    return 1;
+    return outcome == WON;
 }
 
-/* Play from the current cave to the last one, or until the player quits. */
-static enum cave_result play(struct session *s)
+enum cave_result session_start(int first)
 {
     enum cave_result result = CAVE_READ;
 
-    while (win_cave(s)) {
-        result = cave_read(&s->start, s->name);
+    session.lives = LIVES;
+    session.score = 0;
+    for (session.cave = 0; session.cave < first && result == CAVE_READ;
+         ++session.cave)
+        result = cave_read(&session.start, session.name);
+    return result;
+}
+
+enum cave_result session_play(const struct display *screen, int manual)
+{
+    enum cave_result result = CAVE_READ;
+
+    display = screen;
+    stepped = manual;
+    panel_open(display);
+    while (win_cave()) {
+        result = cave_read(&session.start, session.name);
         if (result == CAVE_END)
             ask("You cleared the last cave! Press Q");
         if (result != CAVE_READ || !ask("Well done! Space goes on, Q quits"))
             break;
-        ++s->cave;
+        ++session.cave;
     }
     return result;
 }
 
-/* Read up to the first cave to play. */
-static enum cave_result find_cave(struct session *s, int number)
+int session_cave(void)
 {
-    enum cave_result result = CAVE_READ;
-
-    for (s->cave = 0; s->cave < number && result == CAVE_READ; ++s->cave)
-        result = cave_read(&s->start, s->name);
-    return result;
+    return session.cave;
 }
 
-static int open_caves(char *file)
+long session_score(void)
 {
-    if (file ? !file_open(file) : !group_open()) {
-        printf("Cannot read the caves %s\n", file ? file : "in ROCK.CMD");
-        return 0;
-    }
-    caves_from(file ? file_next : group_next);
-    return 1;
-}
-
-static enum cave_result run(struct session *s, struct options *o)
-{
-    enum cave_result result;
-
-    s->lives = LIVES;
-    s->score = 0;
-    stepped = o->stepped;
-    if (!stepped)
-        keys_open();
-    open_display(o);
-    result = play(s);
-    display->close();
-    if (!stepped)
-        keys_close();
-    printf("Rock: cave %d, score %ld.\n", s->cave, s->score);
-    return result;
-}
-
-static int report(enum cave_result result)
-{
-    int line;
-    char *error;
-
-    if (result != CAVE_BAD)
-        return 0;
-    error = cave_error(&line);
-    printf("Caves, line %d: %s.\n", line, error);
-    return 1;
-}
-
-int main(int argc, char **argv)
-{
-    static struct session session;
-    struct options options;
-    enum cave_result result;
-
-    if (!parse(&options, argc, argv)) {
-        puts("Usage: ROCK [-C|-T|-M] [-S] [-F file] [cave]");
-        return 1;
-    }
-    if (!open_caves(options.file))
-        return 1;
-    result = find_cave(&session, options.cave);
-    if (result == CAVE_READ)
-        result = run(&session, &options);
-    else if (result == CAVE_END)
-        puts("There is no such cave.");
-    file_close();
-    return report(result);
+    return session.score;
 }

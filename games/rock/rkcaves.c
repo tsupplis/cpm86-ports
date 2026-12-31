@@ -35,8 +35,8 @@ static enum cave_result bad(char *text)
     return CAVE_BAD;
 }
 
-/* Returns 0 at the end of the text. The end of a long line is dropped, but
- * what is left is still too long for a cave. */
+/* Returns 0 at the end of the text, with an empty line. The end of a long
+ * line is dropped, but what is left is still too long for a cave. */
 static int read_line(char line[LINE])
 {
     int c, count = 0;
@@ -77,8 +77,7 @@ static enum cave_result read_map(struct game *g)
     int x, y, kind, miners = 0, exits = 0;
 
     for (y = 1; y <= HEIGHT; ++y) {
-        if (!read_line(line))
-            return bad("the cave needs 20 lines");
+        read_line(line);        /* rows missing at the end are empty */
         if (strlen(line) > WIDTH)
             return bad("the line is longer than 38 cells");
         for (x = 0; line[x]; ++x) {

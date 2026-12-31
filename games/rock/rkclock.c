@@ -1,5 +1,5 @@
 #include "rkclock.h"
-#include "rkhost.h"
+#include "host.h"
 #include "rock.h"
 
 #define TICKS_PER_STEP (18 / STEPS_PER_SECOND)   /* of the 18.2 Hz clock */

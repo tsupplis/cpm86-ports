@@ -1,14 +1,12 @@
 """Exercise the actual Sheet keyboard and VGA output in a disposable CP/M-86 PCE guest."""
 
 from pathlib import Path
-import os
-import pty
-import select
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
+
+from pceguest import Guest
 
 root = Path(__file__).resolve().parents[1]
 image = "cpm86-1.1.img"
@@ -17,7 +15,7 @@ with tempfile.TemporaryDirectory() as work:
     shutil.copytree(root / "rom", d / "rom")
     shutil.copyfile(root / "ref" / image, d / "boot.img")
     cfg = (root / "cpm86.cfg").read_text().split("disk {")[0]
-    (d / "demo.cfg").write_text(
+    (d / "test.cfg").write_text(
         cfg.replace("sdl:lowpass=5000", "null")
         + 'disk { drive=0 type="auto" file="boot.img" }\ndisk { drive=1 type="auto" file="demo.img" }\n'
     )
@@ -55,26 +53,8 @@ with tempfile.TemporaryDirectory() as work:
         d / "logical.img",
         d / "demo.img",
     )
-    m, s = pty.openpty()
-    proc = subprocess.Popen(
-        ["pce-ibmpc", "-c", "demo.cfg", "-t", "null", "-g", "vga"],
-        cwd=d,
-        stdin=s,
-        stdout=s,
-        stderr=s,
-    )
-
-    def mon(cmd=None):
-        if cmd:
-            os.write(m, cmd.encode() + b"\n")
-        out = b""
-        end = time.monotonic() + 15
-        while time.monotonic() < end:
-            if select.select([m], [], [], 0.3)[0]:
-                out += os.read(m, 65536)
-                if out.endswith(b"\n-"):
-                    return
-        raise RuntimeError(cmd, out[-300:])
+    guest = Guest(d)
+    mon = guest.monitor
 
     def screen():
         mon("save scr.bin bin b800:0 fa0")
@@ -334,7 +314,4 @@ with tempfile.TemporaryDirectory() as work:
         until(22, "Saved")
         print("PASS PCE Export menu, CSV reload and suggested SYLK name")
     finally:
-        proc.kill()
-        proc.wait()
-        os.close(m)
-        os.close(s)
+        guest.close()

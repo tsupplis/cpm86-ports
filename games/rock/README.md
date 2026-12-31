@@ -22,6 +22,7 @@ input, for scripted tests.
 | Key | Action |
 | --- | --- |
 | Cursor keys or W A S D | Move, dig, collect, push a rock sideways |
+| Shift with W A S D | Keep going that way until the next key |
 | P | Pause |
 | R | Give up this try and lose a life |
 | Q | Quit |
@@ -43,13 +44,14 @@ The game runs at 6 steps a second. The miner has three lives.
   that reaches 150 cells turns into rocks.
 - The exit opens when the required gems are collected. A gem is worth
   10 points, or 15 once the exit is open. Each second left at the exit
-  is worth 1 point.
+  is worth 1 point. Points stay when the miner dies. Losing the last
+  life resets the score and the lives, and the cave starts again.
 
 ## Cave files
 
 A cave file is plain text and holds any number of caves. Each cave is a
 header line followed by 20 rows of up to 38 cells. Short rows end in empty
-cells. The steel border is added by the game. Lines that begin with `;`
+cells, and rows missing at the end of the file are empty. The steel border is added by the game. Lines that begin with `;`
 and empty lines are allowed between caves.
 
 ```
@@ -81,12 +83,16 @@ EXTRA group of `ROCK.CMD`, so the program needs no other file.
 | `rkgfx.c`, `rkart.c` | The graphics display and its pictures |
 | `rktext.c` | The text display |
 | `rkpanel.c` | Status and message lines |
-| `rkkeys.c`, `rkclock.c`, `rkhost.c` | Keys, pace and facts about the machine |
-| `rkplay.c` | Options, lives and the order of the caves |
+| `rkclock.c` | Pace |
+| `keys.c`, `host.c` | Keys and facts about the machine, shared from `../common` |
+| `rkplay.c` | The session: the order of the caves, lives and score |
+| `rkmain.c` | Options, and the choice of caves and display |
+| `rksolve.c` | Host tool that finds a way through each cave |
 
-`make test` checks the rules and the cave reader on the host, and plays
-a recorded way through each of the fifteen caves. It then runs the
-native CMD under three emu2 CP/M profiles. The recorded ways use one
-fixed growth of the slime.
+`make test` checks the rules, the cave reader and the key decoder on the host, and plays
+the way through each of the fifteen caves recorded in `rock.sol`. It
+then runs the native CMD under three emu2 CP/M profiles. After a change
+to `rock.cav`, `make test` first finds the ways again with `rksolve.c`,
+which takes about 12 seconds. The ways use one fixed growth of the slime.
 `make test-games-pce` in the repository root starts the game in PCE on
 VGA, EGA, CGA and monochrome adapters.

@@ -159,6 +159,8 @@ Ancillary goals:
 | [foundry](games/foundry/README.md) | Falling-block puzzle with seven shapes, row clears, cursor keys and stamped VGA or CGA tiles | Original C game | MIT |
 | [ladder](games/ladder/README.md) | Climb Easy Street and dodge rolling rocks in 640 × 200 EGA/VGA or monochrome CGA | Aztec C rewrite of Yahoo Software's Ladder | MIT |
 | [life](games/life/README.md) | Conway's Game of Life for VT52 terminals, 20×60 grid | Kevin Boone, May 2021 | Public domain |
+| [rock](games/rock/README.md) | Dig for gems under falling rocks in fifteen caves, in 16-color VGA or EGA, CGA or text, with loadable cave files | Original C game | MIT |
+| [spacewar](games/spacewar/README.md) | Two ships duel around a star with torpedoes, gravity and hyperspace, drawn in lines on VGA, EGA, CGA or Hercules | Aztec C port of Spacewar! 3.1 for the PDP-1 (1962) | MIT |
 | [rogue](games/rogue/README.md) | Rogue 5.4, the classic dungeon exploration adventure | RetroBSD / DiscoBSD / Tim Stoehr | BSD 3-Clause |
 | [sokoban](games/sokoban/README.md) | Sokoban with VGA tiles, CGA and VT52 display options | CP/M-80 C sources | Freeware / Copyright |
 | [trek](games/trek/README.md) | Star Trek, the classic 1970s text-mode strategy game: hunt down the Klingon fleet before the stardate deadline (C port of the BASIC original) | Classic Star Trek BASIC game | Public domain / Abandonware |

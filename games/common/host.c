@@ -1,11 +1,12 @@
 #include <stdio.h>
 #include <x86.h>
 #include "util.h"
-#include "rkhost.h"
+#include "host.h"
 
 #define BIOS_DATA 0x40
 #define CRT_PORT 0x63
 #define TICKS 0x6c
+#define CPM86_1 0x22
 #define CONCURRENT 5    /* ostype() bits of the Concurrent family */
 
 unsigned host_ticks(void)
@@ -21,4 +22,9 @@ int host_color(void)
 int host_concurrent(void)
 {
     return osver() >= 0x30 && (ostype() & CONCURRENT) != 0;
+}
+
+int host_output_eats_keys(void)
+{
+    return osver() == CPM86_1;
 }

@@ -1,5 +1,6 @@
 /* Checks the rules, the cave reader and the shipped caves on the host. The
- * expected results follow from the rules in README.md, worked out by hand. */
+ * expected results follow from the rules in README.md, worked out by hand.
+ * rock.sol holds a way through each cave, found by rksolve.c. */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,51 +9,7 @@
 
 #define AT(x, y) ((y) * COLS + (x))
 #define CAVES 15
-
-/* A way through every cave: one character per step, a dot to stay. */
-static const char *solutions[CAVES][8] = {
-    {"aasdasssddwddddddwdwdwddddddsddsddddwwdddsddddddsssddsssddddssaasa",
-     "aaaaaaaaasaaaaaaaaaawaaaaasssdddddsddsdsdddddddsddddddddddddw"},
-    {"saswddsaswddwwddddsassaassssssssssdsaassssadddwddwwdddwdwdddsddwaa",
-     "wwwwddswddsswwdddddwddwwaawwwdddwwdwssddddssddsssssssssdsdssds"},
-    {"ssssssssssddwdddddwddddssdsssdssdsaaaawaawaasaawwddwdddwwdwwwwwwdw",
-     "dwdddsdsdddddddsssdsssdssssdddssdsdsdddddsdd"},
-    {".ssdssdssaasaw.ssdddaasddwdwwddddsdddasaaaswdsddwddwdd.wdsdw.dsass",
-     "awadasasasasssaaaasssaaaaaa"},
-    {"dwwwwddwaddwwdddddwwdddsdssssssaawssssawaaaaawdddddddsddddddddddww",
-     "waaassaawawawawaawaaaaawwaaawawwwwwaawwwddddswwswdddsaadssaddddddd",
-     "ddddddddddddwddddddwddwdddd"},
-    {"dddwwdwwawdwwdwsswdddsddddsdsdssdsdddwdddwwwawwwwwwwdddaaaawwaawaa",
-     "assassasasaasssssassssaawawawwwwwwwwaawwwddwddwdddddwwdddddssddddd",
-     "dddddddddsssdwdwdwddw"},
-    {"assawaaaawaaswa..ada.....sa.d.daw.aassw.sw..wd.ds.wa.d.sdawaad.da.",
-     "aadd..assda.adwdswaawaasaaasaaaaaaawaaaaaaaaassdsdddddddddddddasdd",
-     "sddwddddddddsdddddddsdssasaaaaaaaawaaawaaaaaassdaaaaawaaasaaaaaaas",
-     "sdsdddddddddddwddddddsdddd.ddddddddddsssddasasasaaaaaawwaaaaaaaaaa",
-     "aaaaaaaaaaasaaaaasaa"},
-    {"sasssssdsssssssasaawwwwwaaaawwaaaassdawwaawaaasaaasswwwddwwdddawdd",
-     "sdwassassassassddsassssddddddsssddddwdwdddsds"},
-    {"dddss.sawdwwddssssdsddddsssdwawwddawwdwwwdddsssawdwwdddddsssdwawwd",
-     "ddsssssasssdawwwdddsdssssdssasdwwwdddddsssdawwwaasasssssssawdwwdds",
-     "dwddsssdwawwaaaaaaaaaaaasssdwawwdwwwwwaaaawsddddddddddsssssddddddd",
-     "dssss"},
-    {"ddsddssddwwwdsddddssssdssadssasassssssddsddsdddwdwwsddwdwwwawwwawa",
-     "wwwawwwdwsdddwdddddaassdddssdsdsssasaassddsdsddddsdsssdsdd"},
-    {"dwwwwdddssssddddwwwwdwwwaawwwaawaawaaaaswdddwdddddwwdddddwdwddwddd",
-     "sdsdddddddsddwdwassssssssssssaassasssswddwddsdddddsdwwaaaaaawaaaaa",
-     "aawaaaaasaaaaaaawawwwwwddsssdddddwwawdwdsadddasaassaaaawawwaawwwww",
-     "wwddsdddddddddddddddddwwddwddd"},
-    {"aaasaaaawawwwdasaaaaawwdwdwddwddsdsddddddwwddd.dsds.daaaassdwdsddd",
-     "dddddsssswwddwdwddddwwaawawa.aw.assdwwwwwwwwdwddwdww"},
-    {"dwdddsdddsdddddasassssdddssssssssdddddssasasdaaaaaawawdddddddddsdd",
-     "ddsddddddwdddd"},
-    {"dssssassddssssaswddssddddsddasaaasaaasssddddddsddddddddddddddddwa.",
-     "a..awwaawwwwaaaaawwawwdwwdddsdddwdddsssdssssddwdddddsdsaws.ddddsds",
-     "sssd"},
-    {"dwwwwwdddddwwddwdwwdddwwwdsddsddsswaaasdadddssssdsssaaaasaasdddwww",
-     "dddwdddddddddddsddsddawdaddsdawaaaswaawasswawaawwwwwdddddwdwdwddww",
-     "dwwdwdww"}
-};
+#define LONGEST 6000       /* steps: 999 seconds and a line end */
 
 static struct game g;
 
@@ -70,35 +27,39 @@ static void steps(int count)
 /* A cave of solid wall with the given rows in the top left corner of its
  * inside. The exit, and the miner unless the rows have one, are in the
  * opposite corner. */
-static void build(const char *rows[], int count)
+static void build(const char *rows[], int count, int needed)
 {
     static const char symbols[] = " .#%O*@bm~";
     static const char kinds[] = {
         SPACE, DIRT, WALL, STEEL, ROCK, GEM, MINER, BUG, MOTH, SLIME
     };
-    int x, y;
+    int x, y, miners = 0;
 
-    game_clear(&g, 1, 100);
+    game_clear(&g, needed, 100);
     for (y = 1; y < ROWS - 1; ++y)
         for (x = 1; x < COLS - 1; ++x)
             game_place(&g, x, y, WALL);
     game_place(&g, COLS - 2, ROWS - 2, CLOSED);
-    game_place(&g, COLS - 3, ROWS - 2, MINER);
     for (y = 0; y < count; ++y)
-        for (x = 0; rows[y][x]; ++x)
+        for (x = 0; rows[y][x]; ++x) {
+            miners += rows[y][x] == '@';
             game_place(&g, x + 1, y + 1,
                        (enum kind)kinds[strchr(symbols, rows[y][x]) - symbols]);
-    if (g.miner != AT(COLS - 3, ROWS - 2))
-        game_place(&g, COLS - 3, ROWS - 2, WALL);
+        }
+    if (!miners)
+        game_place(&g, COLS - 3, ROWS - 2, MINER);
 }
 
-#define BUILD(rows) build(rows, (int)(sizeof(rows) / sizeof((rows)[0])))
+#define BUILD(rows) build(rows, (int)(sizeof(rows) / sizeof((rows)[0])), 1)
 
 static void test_fall(void)
 {
     static const char *shaft[] = {"O", " ", " ", "."};
     static const char *pile[] = {" O ", " O ", "###"};
     static const char *right[] = {"#O ", "#* ", "###"};
+    static const char *brick[] = {" O", " #", "##"};
+    static const char *steel[] = {" O", " %", "##"};
+    static const char *dirt[] = {" O", " .", "##"};
 
     BUILD(shaft);
     steps(1);
@@ -117,12 +78,23 @@ static void test_fall(void)
     BUILD(right);
     steps(2);
     assert(kind_at(3, 2) == ROCK && kind_at(2, 2) == GEM);
+
+    BUILD(brick);               /* rolls off a brick wall */
+    steps(2);
+    assert(kind_at(1, 2) == ROCK && kind_at(2, 1) == SPACE);
+    BUILD(steel);               /* but rests on steel and on dirt */
+    steps(3);
+    assert(kind_at(2, 1) == ROCK);
+    BUILD(dirt);
+    steps(3);
+    assert(kind_at(2, 1) == ROCK);
 }
 
 static void test_crush(void)
 {
     static const char *resting[] = {"O", "@", "#"};
     static const char *falling[] = {"O", " ", "@"};
+    static const char *gem[] = {"*", " ", "@"};
 
     BUILD(resting);
     steps(5);
@@ -131,6 +103,9 @@ static void test_crush(void)
     steps(1);
     assert(g.state == PLAYING);
     steps(1);
+    assert(g.state == DEAD);
+    BUILD(gem);
+    steps(2);
     assert(g.state == DEAD);
 }
 
@@ -166,8 +141,7 @@ static void test_exit(void)
     game_step(&g, RIGHT);
     assert(g.state == ESCAPED && kind_at(4, 1) == MINER);
 
-    BUILD(row);
-    g.needed = 3;
+    build(row, 2, 3);
     game_place(&g, 4, 1, CLOSED);
     game_step(&g, RIGHT);
     game_step(&g, RIGHT);
@@ -236,6 +210,10 @@ static void test_blast(void)
     BUILD(near_steel);
     steps(6);
     assert(kind_at(2, 4) == STEEL && kind_at(3, 4) == STEEL);
+    BUILD(on_moth);             /* the exit survives too */
+    game_place(&g, 4, 4, CLOSED);
+    steps(6);
+    assert(kind_at(4, 4) == CLOSED && count_kind(GEM) == 8);
     BUILD(touch);
     steps(1);
     assert(g.state == DEAD);
@@ -244,14 +222,25 @@ static void test_blast(void)
 static void test_slime(void)
 {
     static const char *trapped[] = {"~~"};
-    static const char *garden[] = {"......", "..~...", "......"};
+    static const char *field[14] = {
+        "............", "............", "............", "............",
+        "............", "............", "......~.....", "............",
+        "............", "............", "............", "............",
+        "............", "............"
+    };
+    int i, most = 0;
 
     BUILD(trapped);
     steps(1);
     assert(kind_at(1, 1) == GEM && kind_at(2, 1) == GEM);
-    BUILD(garden);
-    steps(200);
-    assert(count_kind(SLIME) > 1 || count_kind(GEM) == 18);
+
+    BUILD(field);               /* 168 cells: room for more than 150 */
+    for (i = 0; i < 30000 && count_kind(SLIME); ++i) {
+        if (count_kind(SLIME) > most)
+            most = count_kind(SLIME);
+        steps(1);
+    }
+    assert(most >= 149 && count_kind(ROCK) >= 150 && !count_kind(GEM));
 }
 
 static const char *text;
@@ -289,11 +278,17 @@ static void test_reader(void)
     assert(kind_at(0, 5) == STEEL && kind_at(39, 21) == STEEL);
     assert(cave_read(&g, name) == CAVE_END);
 
+    text = "cave 1 9 Short\n.@X";  /* the rows that are missing are empty */
+    caves_from(next_text);
+    assert(cave_read(&g, name) == CAVE_READ);
+    assert(kind_at(2, 1) == MINER && kind_at(1, 2) == SPACE);
+    assert(cave_read(&g, name) == CAVE_END);
+
     expect_bad("hello", 1);
     expect_bad("cave 0 60 x\n", 1);
     expect_bad("\ncave 5 1000 x\n", 2);
     expect_bad("cave 5 60 x\n@X\n?\n", 3);
-    expect_bad("cave 5 60 x\n@X\n", 3);
+    expect_bad("cave 5 60 x\n@\n", 21);
     expect_bad("cave 5 60 x\n123456789012345678901234567890123456789\n", 2);
     expect_bad("cave 5 60 x\n@@X\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n", 21);
 }
@@ -313,38 +308,41 @@ static void check_changes(unsigned char *shown)
         assert(shown[at] == KIND(g.cell[at]));
 }
 
-static void solve(int number)
+static void solve(const char *way)
 {
     static const char keys[] = "wdsa";      /* in the order of the commands */
     static unsigned char shown[CELLS];
-    const char *key, *found;
-    int part, at;
+    const char *found;
+    int at;
 
     for (at = 0; at < CELLS; ++at)
         shown[at] = KIND(g.cell[at]);
-    for (part = 0; part < 8 && solutions[number][part]; ++part)
-        for (key = solutions[number][part]; *key; ++key) {
-            assert(g.state == PLAYING);
-            found = strchr(keys, *key);
-            game_step(&g, found ? (enum command)(found - keys) : STAY);
-            check_changes(shown);
-        }
+    for (; *way && *way != '\n'; ++way) {
+        assert(g.state == PLAYING);
+        found = strchr(keys, *way);
+        game_step(&g, found ? (enum command)(found - keys) : STAY);
+        check_changes(shown);
+    }
     assert(g.state == ESCAPED && g.gems >= g.needed);
 }
 
 static void test_caves(void)
 {
+    static char way[LONGEST];
     char name[CAVE_NAME];
+    FILE *ways = fopen("rock.sol", "r");
     int i;
 
-    assert(file_open("rock.cav"));
+    assert(ways && file_open("rock.cav"));
     caves_from(file_next);
     for (i = 0; i < CAVES; ++i) {
         assert(cave_read(&g, name) == CAVE_READ);
-        solve(i);
+        assert(fgets(way, sizeof(way), ways));
+        solve(way);
     }
     assert(cave_read(&g, name) == CAVE_END);
     file_close();
+    fclose(ways);
 }
 
 int main(void)

@@ -6,7 +6,7 @@ import select
 import subprocess
 import time
 
-KEYS = {"?": "+shift slash -shift", " ": "space", ":": "+shift semicolon -shift", ".": "period", "\n": "return"}
+KEYS = {"?": "+shift slash -shift", " ": "space", "-": "minus", ":": "+shift semicolon -shift", ".": "period", "\n": "return"}
 
 
 class Guest:

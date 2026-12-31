@@ -20,18 +20,20 @@ enum state { PLAYING, DEAD, ESCAPED };
 /* A cell holds its kind in the low four bits. The others belong to rock.c. */
 #define KIND(cell) ((cell) & 15)
 
+/* Callers read the first group of fields. Only rock.c writes any of them. */
 struct game {
     unsigned char cell[CELLS];
     int changed[CELLS];     /* cells whose picture the last step replaced */
     int changes;
-    int miner, exit;        /* cell numbers */
     int needed, gems;
-    int steps_left;
     int points;
+    enum state state;
+
+    int miner, exit;        /* cell numbers */
+    int steps_left;
     int slime;              /* slime cells met in the current step */
     int slime_grows;
     unsigned random;
-    enum state state;
 };
 
 /* Empty the cave and surround it with steel. */
