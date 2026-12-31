@@ -1,7 +1,15 @@
 #include <string.h>
 #include "funcs.h"
 
+/* The search is linear, so the most common names come first. */
 static const Function functions[] = {
+    {"SUM", F_SUM, FN_LIST},
+    {"IF", F_IF, FN_COND},
+    {"AVERAGE", F_AVG, FN_LIST},
+    {"MIN", F_MIN, FN_LIST},
+    {"MAX", F_MAX, FN_LIST},
+    {"COUNT", F_COUNT, FN_LIST},
+    {"ROUND", F_ROUND, FN_OPTIONAL_TWO},
     {"NA", F_NA, FN_CONSTANT},
     {"ERROR", F_ERROR, FN_CONSTANT},
     {"ISNA", F_ISNA, FN_ONE},
@@ -27,11 +35,6 @@ static const Function functions[] = {
     {"PI", F_PI, FN_CONSTANT},
     {"TRUE", F_TRUE, FN_CONSTANT},
     {"FALSE", F_FALSE, FN_CONSTANT},
-    {"SUM", F_SUM, FN_LIST},
-    {"AVERAGE", F_AVG, FN_LIST},
-    {"MIN", F_MIN, FN_LIST},
-    {"MAX", F_MAX, FN_LIST},
-    {"COUNT", F_COUNT, FN_LIST},
     {"ABS", F_ABS, FN_ONE},
     {"SQRT", F_SQRT, FN_ONE},
     {"SQR", F_SQR, FN_ONE},
@@ -53,8 +56,6 @@ static const Function functions[] = {
     {"AND", F_AND, FN_LIST},
     {"OR", F_OR, FN_LIST},
     {"MOD", F_MOD, FN_TWO},
-    {"ROUND", F_ROUND, FN_OPTIONAL_TWO},
-    {"IF", F_IF, FN_COND},
     {"LOOKUP", F_LOOKUP, FN_SERIES},
     {"NPV", F_NPV, FN_SERIES},
 };

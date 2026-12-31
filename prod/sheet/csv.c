@@ -6,19 +6,19 @@
 
 /* Normalize CP/M and Unix text without treating a lone CR inside a field
  * as ordinary data. A bare CR is not a supported record terminator. */
-static int next_char(FILE *file)
+static int next_char(ReadRequest *request)
 {
-    int ch = fgetc(file);
+    int ch = sheet_byte(request);
     /* A short final CP/M record can be padded with zeroes instead of
      * Ctrl-Z. Reject a NUL in the data rather than losing the suffix. */
     if (!ch) {
         do {
-            ch = fgetc(file);
+            ch = sheet_byte(request);
         } while (!ch);
         return ch == EOF ? EOF : 0;
     }
     if (ch == '\r') {
-        ch = fgetc(file);
+        ch = sheet_byte(request);
         if (ch != '\n')
             return 0;
     }
@@ -37,15 +37,15 @@ static int separator(int ch, int *delimiter)
  * padded identifiers remain labels. Never interpret input as formulas. */
 enum { BAD_FIELD = -2, LONG_FIELD = -3 };
 
-static int read_field(FILE *file, int ch, int *delimiter, Cell *cell)
+static int read_field(ReadRequest *request, int ch, int *delimiter, Cell *cell)
 {
     int quoted = ch == '"', inside = quoted, n = 0;
     char *text = cell->text;
     if (quoted)
-        ch = next_char(file);
+        ch = next_char(request);
     for (;;) {
         if (inside && ch == '"') {
-            ch = next_char(file);
+            ch = next_char(request);
             if (ch != '"')
                 inside = 0;
         }
@@ -60,7 +60,7 @@ static int read_field(FILE *file, int ch, int *delimiter, Cell *cell)
         if (n == TEXTLEN)
             return LONG_FIELD;
         text[n++] = ch;
-        ch = next_char(file);
+        ch = next_char(request);
     }
     text[n] = 0;
     cell->state = READY;
@@ -73,20 +73,17 @@ static int read_field(FILE *file, int ch, int *delimiter, Cell *cell)
 
 /* The resident loader owns rollback and publishes the new layout only
  * after the entire input fits. Count empty fields toward the grid limits. */
-const char *read_csv(ReadRequest *r)
+const char *read_csv(ReadRequest *request)
 {
-    FILE *file = r->file;
-    int delimiter = r->delimiter, row = 0, col, ch = next_char(file);
+    int delimiter = request->delimiter, row = 0, col, ch = next_char(request);
     Cell cell;
-    layout_defaults(r->layout);
+    layout_defaults(request->layout);
     /* An 8-bit label may start with the same bytes as a UTF-8 BOM.
      * Replay the field unless the complete marker is present. */
     if (ch == 0xef) {
-        if (fgetc(file) != 0xbb || fgetc(file) != 0xbf) {
-            if (ferror(file) || fseek(file, 0L, SEEK_SET) != 0)
-                return "Cannot read CSV";
-        }
-        ch = next_char(file);
+        if (sheet_byte(request) != 0xbb || sheet_byte(request) != 0xbf)
+            request->next = request->block;
+        ch = next_char(request);
     }
     while (ch != EOF) {
         if (row == ROWS)
@@ -95,7 +92,7 @@ const char *read_csv(ReadRequest *r)
         for (;;) {
             if (col == COLS)
                 return "Too many columns";
-            ch = read_field(file, ch, &delimiter, &cell);
+            ch = read_field(request, ch, &delimiter, &cell);
             if (ch == BAD_FIELD)
                 return "Invalid CSV field";
             if (ch == LONG_FIELD)
@@ -105,13 +102,13 @@ const char *read_csv(ReadRequest *r)
             ++col;
             if (ch == EOF || ch == '\n')
                 break;
-            ch = next_char(file);
+            ch = next_char(request);
         }
         ++row;
         if (ch == '\n')
-            ch = next_char(file);
+            ch = next_char(request);
     }
-    return ferror(file) ? "Cannot read CSV" : NULL;
+    return request->failed ? "Cannot read CSV" : NULL;
 }
 
 /* Quote all labels, including numeric-looking text. Double embedded quotes

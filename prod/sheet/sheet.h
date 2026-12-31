@@ -62,6 +62,13 @@ void cell_result(int row, unsigned cursor, int state, double value);
  * result only for READY. formula_syntax accepts well-formed expressions
  * that currently evaluate to an error, such as a division by zero. */
 void recalc(void);
+/* Recalculate only what can depend on one edited cell. Changed starts empty
+ * and receives that cell and every formula recalculated because of it. */
+typedef struct {
+    unsigned char bits[ROWS][(COLS + 7) / 8];
+} CellSet;
+int set_has(const CellSet *set, int row, int col);
+void recalc_cell(int row, int col, CellSet *changed);
 int number(const char *text, double *value);
 int formula_syntax(const char *text);
 int calc_expr(const char *text, double *value);

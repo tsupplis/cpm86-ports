@@ -50,7 +50,7 @@ int number(const char *s, double *value)
 static int address(Parser *p, int *row, int *col)
 {
     spaces(p);
-    if (!strncmp(p->p, LOST_REF, sizeof(LOST_REF) - 1)) {
+    if (*p->p == *LOST_REF && !strncmp(p->p, LOST_REF, sizeof(LOST_REF) - 1)) {
         p->p += sizeof(LOST_REF) - 1;
         p->status = BADREF;
         /* A valid dummy coordinate lets range-only functions finish parsing.
@@ -73,9 +73,9 @@ static int combined(int left, int right)
         return BADREF;
     if (left == INVALID || right == INVALID)
         return INVALID;
-    if (left == CIRCLE || right == CIRCLE)
-        return CIRCLE;
-    return PENDING;
+    if (left == PENDING || right == PENDING)
+        return PENDING;
+    return CIRCLE;
 }
 
 static double checked(Parser *p, double value)
@@ -184,6 +184,26 @@ static double choose(Parser *p)
     return selected;
 }
 
+/* A list may count the same range repeatedly. Its total can exceed 32767
+ * even though each individual rectangle fits a 16-bit int. */
+typedef struct {
+    long count, nonzero;
+    double sum, extreme;
+} Tally;
+
+/* Each function pays only for the arithmetic it needs. */
+static void tally(Tally *t, int id, double v)
+{
+    if (id == F_SUM || id == F_AVG)
+        t->sum += v;
+    else if (id == F_AND || id == F_OR) {
+        if (v != 0)
+            ++t->nonzero;
+    } else if (id != F_COUNT && (!t->count || (id == F_MIN ? v < t->extreme : v > t->extreme)))
+        t->extreme = v;
+    ++t->count;
+}
+
 /* A bare range argument streams occupied numeric cells; expressions
  * contribute a single value. Labels and blanks do not affect averages. */
 static double aggregate(Parser *p, int id)
@@ -192,10 +212,8 @@ static double aggregate(Parser *p, int id)
     Cell cell;
     unsigned cursor;
     int r, c, r2, c2;
-    /* A list may count the same range repeatedly. Its total can exceed
-     * 32767 even though each individual rectangle fits a 16-bit int. */
-    long count = 0, nonzero = 0;
-    double sum = 0, lo = 0, hi = 0, v;
+    Tally t;
+    memset(&t, 0, sizeof(t));
     do {
         spaces(p);
         start = p->p;
@@ -212,15 +230,7 @@ static double aggregate(Parser *p, int id)
                         continue;
                     if (cell.state != READY)
                         p->status = combined(p->status, cell.state);
-                    v = cell.value;
-                    if (!count || v < lo)
-                        lo = v;
-                    if (!count || v > hi)
-                        hi = v;
-                    if (v != 0)
-                        ++nonzero;
-                    count++;
-                    sum += v;
+                    tally(&t, id, cell.value);
                 }
             }
         } else {
@@ -236,15 +246,7 @@ static double aggregate(Parser *p, int id)
                 }
             }
             p->p = start;
-            v = expression(p);
-            if (!count || v < lo)
-                lo = v;
-            if (!count || v > hi)
-                hi = v;
-            if (v != 0)
-                ++nonzero;
-            count++;
-            sum += v;
+            tally(&t, id, expression(p));
         }
     } while (take(p, ','));
     if (!take(p, ')'))
@@ -252,19 +254,17 @@ static double aggregate(Parser *p, int id)
     if (p->status == BADREF)
         return 0;
     if (id == F_AND)
-        return nonzero == count;
+        return t.nonzero == t.count;
     if (id == F_OR)
-        return nonzero != 0;
+        return t.nonzero != 0;
     if (id == F_COUNT)
-        return count;
-    if (id == F_MIN)
-        return lo;
-    if (id == F_MAX)
-        return hi;
+        return t.count;
+    if (id == F_MIN || id == F_MAX)
+        return t.extreme;
     if (id == F_SUM)
-        return sum;
-    if (count)
-        return sum / count;
+        return t.sum;
+    if (t.count)
+        return t.sum / t.count;
     p->status = INVALID;
     return 0;
 }
@@ -682,51 +682,121 @@ int formula_syntax(const char *text)
     return !p.syntax_error && !*p.p;
 }
 
-/* A pass can settle both values and errors. If a full evaluation pass
- * settles nothing, all remaining pending cells depend on a cycle, directly
- * or indirectly. Mark them together so the display has no pending results. */
-enum RecalcPhase { MARK_PENDING, EVALUATE_PENDING, MARK_CYCLES };
-
-void recalc(void)
+int set_has(const CellSet *set, int row, int col)
 {
-    int row, index, state, pending, progress, reverse = 0;
-    int phase = MARK_PENDING;
+    return set->bits[row][col >> 3] >> (col & 7) & 1;
+}
+
+static void set_add(CellSet *set, int row, int col)
+{
+    set->bits[row][col >> 3] |= 1 << (col & 7);
+}
+
+/* Whether a formula text names a cell of the set, alone or in a range. An
+ * exponent such as 1E5 can pass for an address, which only costs time. */
+static int depends(const char *s, const CellSet *set)
+{
+    int row, col, lastrow, lastcol, r, c, n;
+    const char *p;
+    char word[9];
+    while (*s) {
+        if (formula_address(&s, &row, &col, NULL)) {
+            lastrow = row;
+            lastcol = col;
+            for (p = s; *p == ' '; ++p)
+                ;
+            if (*p == '~' || formula_range(&p)) {
+                while (*p == '~' || *p == ' ')
+                    ++p;
+                if (formula_address(&p, &lastrow, &lastcol, NULL))
+                    s = p;
+            }
+            for (r = row; r <= lastrow; ++r)
+                for (c = col; c <= lastcol; ++c)
+                    if (set_has(set, r, c))
+                        return 1;
+        } else if (isalpha(*s)) {
+            for (n = 0; isalnum(*s); ++s)
+                if (n < 8)
+                    word[n++] = toupper(*s);
+            word[n] = 0;
+            /* The result cell is at an offset that is known only on evaluation. */
+            if (!strcmp(word, "LOOKUP"))
+                return 1;
+        } else
+            ++s;
+    }
+    return 0;
+}
+
+enum SweepKind { MARK_ALL, MARK_DEPENDENTS, EVALUATE, MARK_CYCLES };
+
+/* Visit every formula once and return the number whose state changed. Rows
+ * run in reverse on request, which resolves chains running either way
+ * without a dependency graph. Set is used only by MARK_DEPENDENTS. */
+static int sweep(int kind, int reverse, CellSet *set)
+{
+    int row, index, state, changed = 0;
     unsigned cursor, pos;
     Cell c;
     double value;
-    do {
-        progress = pending = 0;
-        for (index = 0; index < ROWS; ++index) {
-            row = reverse ? ROWS - 1 - index : index;
-            cursor = 0;
-            for (;;) {
-                pos = cursor;
-                if (!cell_next(row, &cursor, &c))
-                    break;
-                if (c.kind != FORMULA)
+    for (index = 0; index < ROWS; ++index) {
+        row = reverse ? ROWS - 1 - index : index;
+        cursor = 0;
+        for (;;) {
+            pos = cursor;
+            if (!cell_next(row, &cursor, &c))
+                break;
+            if (c.kind != FORMULA)
+                continue;
+            value = 0;
+            state = PENDING;
+            if (kind == MARK_DEPENDENTS) {
+                if (c.state == PENDING || (!set_has(set, row, c.col) && !depends(c.text, set)))
                     continue;
-                if (phase == MARK_PENDING) {
-                    cell_result(row, pos, PENDING, 0.0);
-                    ++pending;
-                } else if (c.state == PENDING) {
-                    value = 0;
-                    state = phase == MARK_CYCLES ? CIRCLE : calc_expr(c.text, &value);
-                    if (state == PENDING)
-                        ++pending;
-                    else {
-                        cell_result(row, pos, state, value);
-                        ++progress;
-                    }
-                }
+                set_add(set, row, c.col);
+            } else if (kind != MARK_ALL) {
+                if (c.state != PENDING)
+                    continue;
+                state = kind == MARK_CYCLES ? CIRCLE : calc_expr(c.text, &value);
+                if (state == PENDING)
+                    continue;
             }
+            cell_result(row, pos, state, value);
+            ++changed;
         }
-        /* Alternating row order resolves chains running either way without
-         * a dependency graph or another allocation in the 16-bit heap. */
-        if (phase == EVALUATE_PENDING)
-            reverse = !reverse;
-        if (phase == EVALUATE_PENDING && !progress)
-            phase = MARK_CYCLES;
-        else if (phase == MARK_PENDING)
-            phase = EVALUATE_PENDING;
-    } while (pending);
+    }
+    return changed;
+}
+
+/* A sweep can settle both values and errors. If one settles nothing, all
+ * remaining pending cells depend on a cycle, directly or indirectly. Mark
+ * them together so the display has no pending results. */
+static void settle(int pending)
+{
+    int reverse = 0, settled;
+    while (pending) {
+        settled = sweep(EVALUATE, reverse, NULL);
+        if (!settled)
+            settled = sweep(MARK_CYCLES, 0, NULL);
+        pending -= settled;
+        reverse = !reverse;
+    }
+}
+
+void recalc(void)
+{
+    settle(sweep(MARK_ALL, 0, NULL));
+}
+
+void recalc_cell(int row, int col, CellSet *changed)
+{
+    int reverse = 0, marked, pending = 0;
+    set_add(changed, row, col);
+    do {
+        marked = sweep(MARK_DEPENDENTS, reverse, changed);
+        pending += marked;
+        reverse = !reverse;
+    } while (marked);
+    settle(pending);
 }

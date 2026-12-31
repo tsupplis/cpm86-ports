@@ -164,14 +164,13 @@ static void read_format(char *line, SheetLayout *layout, NumberFormats *formats,
 
 static const char *read_sylk(ReadRequest *request)
 {
-    FILE *f = request->file;
     NumberFormats *formats = request->formats;
     SheetLayout *layout = request->layout;
     char line[600];
     int header = 0, done = 0, row = 0, col = 0, mode = SYLK_READ;
     int freeze[2];
     layout_defaults(layout);
-    while (sheet_line(line, sizeof(line), f)) {
+    while (sheet_line(line, sizeof(line), request)) {
         if (!header) {
             char *fields = line + 3;
             if (strncmp(line, "ID;", 3))
@@ -200,7 +199,7 @@ static const char *read_sylk(ReadRequest *request)
         } else if (strncmp(line, "B;", 2) && strncmp(line, "P;", 2))
             break;
     }
-    return done && !ferror(f) ? NULL : "Invalid or unsupported SYLK worksheet";
+    return done ? NULL : "Invalid or unsupported SYLK worksheet";
 }
 
 /* Both directions use the same expression translator in this overlay. */

@@ -2,7 +2,7 @@
 #include <ctype.h>
 #include <string.h>
 #include "overlay.h"
-#include "fsave.h"
+#include "sylk.h"
 
 enum { PAGE_WIDTH = 80, PAGE_LINES = 60 };
 
@@ -112,7 +112,7 @@ static const char *write_report(const char *name, const char *worksheet, const S
         remove(tmp);
         return error;
     }
-    if (fs_commit(tmp, name, NULL, NULL) != 1)
+    if (install_file(tmp, name, NULL) != 1)
         return "Cannot install report";
     return NULL;
 }

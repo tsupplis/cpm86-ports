@@ -2,7 +2,7 @@
 #include <ctype.h>
 #include "conio.h"
 #include "keys.h"
-#include "screen.h"
+#include "colors.h"
 #include "entry.h"
 #include "sheet.h"
 
@@ -148,11 +148,11 @@ int command(char *arg, const char *filename, int dirty)
         footer(23, "/");
         for (i = 0; i < MENU_SIZE; i++) {
             if (i == choice)
-                cputs(SELECTED);
+                cputs(COLOR_SELECTED);
             cputs(" ");
             cputs((char *)menu[i].label);
             if (i == choice)
-                cputs(NORMAL);
+                cputs(COLOR_NORMAL);
         }
         c = read_key();
         if (c == K_ESCAPE)

@@ -116,7 +116,7 @@ const char *open_book(book_t *book, const char *name)
     loaded.crc = ~0UL;
     if (!pending)
         error = "Insufficient memory to open agenda";
-    else if (!fs_count_rest(&loaded, file) || fseek(file, 0L, SEEK_SET) != 0)
+    else if (!fs_count_file(&loaded, file) || fseek(file, 0L, SEEK_SET) != 0)
         error = "Cannot verify agenda";
     else if (!read_book(file, pending))
         error = "Invalid, incomplete or oversized agenda";

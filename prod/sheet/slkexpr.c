@@ -74,7 +74,7 @@ static int ref(const char **at, char *out, int mode, int row, int col)
 {
     const char *s = *at;
     int r, c, fixed = 0;
-    if (!strncmp(s, LOST_REF, sizeof(LOST_REF) - 1)) {
+    if (*s == *LOST_REF && !strncmp(s, LOST_REF, sizeof(LOST_REF) - 1)) {
         strcpy(out, LOST_REF);
         *at = s + sizeof(LOST_REF) - 1;
         return 1;

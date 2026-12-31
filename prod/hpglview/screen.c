@@ -1,7 +1,10 @@
 /* Only this module knows the console and adapter interfaces. */
+#include <string.h>
 #include "conio.h"
 #include "gfx.h"
 #include "screen.h"
+
+#define SCREEN_WIDTH 720 /* The widest mode, Hercules. */
 
 static int mono, cancelled;
 
@@ -59,7 +62,18 @@ static int color(const ink_t *pen)
 
 void screen_line(int x0, int y0, int x1, int y1, const ink_t *pen)
 {
-    gfx_line(x0, y0, x1, y1, color(pen));
+    static unsigned char run[SCREEN_WIDTH];
+    static int filled = -1;
+    int ink = color(pen);
+
+    if (y0 != y1) {
+        gfx_line(x0, y0, x1, y1, ink);
+        return;
+    }
+    /* Filled shapes arrive as horizontal runs, which the library copies
+     * whole bytes at a time. */
+    if (ink != filled) memset(run, filled = ink, sizeof(run));
+    gfx_scanline(x0 < x1 ? x0 : x1, y0, run, (x0 < x1 ? x1 - x0 : x0 - x1) + 1);
 }
 
 int screen_cancel(void)

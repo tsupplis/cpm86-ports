@@ -98,7 +98,7 @@ const char *open_outline(Tree *tree, const char *name)
     loaded.crc = ~0UL;
     if (!pending)
         error = "Insufficient memory to open outline";
-    else if (!fs_count_rest(&loaded, file) || fseek(file, 0L, SEEK_SET) != 0)
+    else if (!fs_count_file(&loaded, file) || fseek(file, 0L, SEEK_SET) != 0)
         error = "Cannot verify outline";
     else if (!read_tree(file, pending))
         error = "Invalid, incomplete or oversized outline";

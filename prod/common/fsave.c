@@ -114,32 +114,50 @@ FILE *fs_create(char *name, size_t namesize, const char *destination)
     return NULL;
 }
 
-/* Reflected CRC-32, one nibble at a time to keep the table small. */
+/* Reflected CRC-32. The table for a byte is the sum of one table per nibble,
+ * which keeps them small. Working on 16-bit halves avoids long shifts, which
+ * are slow on the 8086. */
 void fs_count(file_stamp *stamp, const char *data, size_t count)
 {
-    static const unsigned long table[16] = {
-        0x00000000UL, 0x1db71064UL, 0x3b6e20c8UL, 0x26d930acUL,
-        0x76dc4190UL, 0x6b6b51f4UL, 0x4db26158UL, 0x5005713cUL,
-        0xedb88320UL, 0xf00f9344UL, 0xd6d6a3e8UL, 0xcb61b38cUL,
-        0x9b64c2b0UL, 0x86d3d2d4UL, 0xa00ae278UL, 0xbdbdf21cUL
+    /* Halves of the checksum of the low nibble and of the high nibble. */
+    static const unsigned low_low[16] = {
+        0x0000, 0x3096, 0x612c, 0x51ba, 0xc419, 0xf48f, 0xa535, 0x95a3,
+        0x8832, 0xb8a4, 0xe91e, 0xd988, 0x4c2b, 0x7cbd, 0x2d07, 0x1d91
     };
-    unsigned long crc = stamp->crc;
+    static const unsigned low_high[16] = {
+        0x0000, 0x7707, 0xee0e, 0x9909, 0x076d, 0x706a, 0xe963, 0x9e64,
+        0x0edb, 0x79dc, 0xe0d5, 0x97d2, 0x09b6, 0x7eb1, 0xe7b8, 0x90bf
+    };
+    static const unsigned high_low[16] = {
+        0x0000, 0x1064, 0x20c8, 0x30ac, 0x4190, 0x51f4, 0x6158, 0x713c,
+        0x8320, 0x9344, 0xa3e8, 0xb38c, 0xc2b0, 0xd2d4, 0xe278, 0xf21c
+    };
+    static const unsigned high_high[16] = {
+        0x0000, 0x1db7, 0x3b6e, 0x26d9, 0x76dc, 0x6b6b, 0x4db2, 0x5005,
+        0xedb8, 0xf00f, 0xd6d6, 0xcb61, 0x9b64, 0x86d3, 0xa00a, 0xbdbd
+    };
+    register const char *next = data;
+    register unsigned low = (unsigned)stamp->crc;
+    unsigned high = (unsigned)(stamp->crc >> 16);
+    int i, j;
     stamp->size += count;
     while (count--) {
-        crc ^= (unsigned char)*data++;
-        crc = (crc >> 4) ^ table[(int)crc & 15];
-        crc = (crc >> 4) ^ table[(int)crc & 15];
+        i = (low ^ *next++) & 255;
+        j = i >> 4;
+        i &= 15;
+        low = (low >> 8 | high << 8) ^ low_low[i] ^ high_low[j];
+        high = high >> 8 ^ low_high[i] ^ high_high[j];
     }
-    stamp->crc = crc;
+    stamp->crc = (unsigned long)high << 16 | low;
 }
 
-int fs_count_rest(file_stamp *stamp, FILE *fp)
+int fs_count_file(file_stamp *stamp, FILE *fp)
 {
-    char block[256];
-    size_t n;
-    while ((n = fread(block, 1, sizeof(block), fp)) != 0)
+    char block[512];
+    int n;
+    while ((n = read(fileno(fp), block, sizeof(block))) > 0)
         fs_count(stamp, block, n);
-    return !ferror(fp);
+    return n == 0;
 }
 
 int fs_stamp(const char *name, file_stamp *stamp)
@@ -150,7 +168,7 @@ int fs_stamp(const char *name, file_stamp *stamp)
         return 0;
     stamp->size = 0;
     stamp->crc = ~0UL;
-    ok = fs_count_rest(stamp, fp);
+    ok = fs_count_file(stamp, fp);
     if (fclose(fp))
         ok = 0;
     return ok;

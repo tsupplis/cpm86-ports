@@ -2,6 +2,7 @@
 #define OVERLAY_H
 
 #include "format.h"
+#include "fsave.h"
 #include "formula.h"
 
 /* Each operation runs to completion in the single Aztec overlay slot.
@@ -36,6 +37,11 @@ typedef struct {
     SheetLayout *layout;
     NumberFormats *formats;
     int delimiter; /* zero selects the first unquoted separator */
+    /* State of the resident readers. Stamp covers the blocks read so far.
+     * Failed distinguishes a read error from the end of the file. */
+    file_stamp stamp;
+    int failed;
+    char block[512], *next, *end;
 } ReadRequest;
 
 enum { CSV_VALUES, CSV_FORMULAS, CSV_FORMATTED };
@@ -80,5 +86,10 @@ void overlay_init(const char *startup);
  * before the next dispatch replaces the overlay data. */
 const char *run_overlay(int op, void *request);
 
-int sheet_line(char *line, int capacity, FILE *file);
+/* Read the next byte unchanged, or return EOF. The first block stays in
+ * place until 512 bytes are consumed. */
+int sheet_byte(ReadRequest *request);
+/* Read the next text line, without its ending, from the unread stream of the
+ * request. Return zero at the end, on an error or if the line is too long. */
+int sheet_line(char *line, int capacity, ReadRequest *request);
 #endif

@@ -1,10 +1,11 @@
 /* Each character costs a BDOS call, about 1.3 ms at 4.77 MHz. */
 #include <string.h>
+#include "colors.h"
 #include "conio.h"
 #include "paint.h"
 
 static const char *colors[] = {
-    "\033bG\033c@", "\033b@\033cB", "\033b@\033cG", "\033bC\033c@"
+    COLOR_NORMAL, COLOR_TITLE, COLOR_SELECTED, COLOR_ACCENT
 };
 
 static char previous[INPUT_ROW][LINE_WIDTH + 1];

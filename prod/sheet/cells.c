@@ -13,9 +13,17 @@ enum { REC_COLUMN, REC_KIND, REC_LENGTH, REC_STATE, REC_HEADER_SIZE };
 #define REC_MAX (REC_HEADER_SIZE + sizeof(double) + TEXTLEN)
 
 static cmdseg_t group;
-/* Row r occupies [start[r], start[r+1]). Equal offsets denote an empty
- * row. The sentinel start[ROWS] is also the number of used EXTRA bytes. */
-static unsigned start[ROWS + 1];
+/* Row r occupies [begin(r), begin(r + 1)). Equal offsets denote an empty row.
+ * Rows from top on are empty and their start entries are stale, so storing
+ * cells in row order never has to shift the offsets of the rows below. */
+static unsigned start[ROWS];
+static int top;
+static unsigned used;
+
+static unsigned begin(int row)
+{
+    return row < top ? start[row] : used;
+}
 
 /* Every access to EXTRA costs a chain of calls, so records are read through
  * this copy of [window_at, window_at + window_size). Writes keep it current. */
@@ -29,13 +37,12 @@ int cells_open(void)
 
 void cells_clear(void)
 {
-    memset(start, 0, sizeof(start));
-    window_size = 0;
+    top = used = window_size = 0;
 }
 
 unsigned long cells_used(void)
 {
-    return start[ROWS];
+    return used;
 }
 
 /* Failure here means the loader view or the row index is inconsistent.
@@ -61,7 +68,7 @@ static const unsigned char *borrow(unsigned pos, unsigned size)
 {
     if (pos < window_at || pos + size > window_at + window_size) {
         window_at = pos;
-        window_size = start[ROWS] - pos;
+        window_size = used - pos;
         if (window_size > sizeof(window))
             window_size = sizeof(window);
         transfer(pos, window, window_size, 0);
@@ -75,7 +82,11 @@ static void store(unsigned pos, void *data, unsigned size)
     transfer(pos, data, size, 1);
     if (pos >= window_at && pos + size <= end)
         memcpy(window + (pos - window_at), data, size);
-    else if (pos < end && pos + size > window_at)
+    else if (pos == end && size <= sizeof(window) - window_size) {
+        /* Cells stored in order stay readable without another transfer. */
+        memcpy(window + window_size, data, size);
+        window_size += size;
+    } else if (pos < end && pos + size > window_at)
         window_size = 0;
 }
 
@@ -96,7 +107,7 @@ int cell_bytes(Cell *c)
  * the end of the row, and set size to its length if it is at col, else 0. */
 static unsigned locate(int row, int col, int *size)
 {
-    unsigned p = start[row], end = start[row + 1];
+    unsigned p = begin(row), end = begin(row + 1);
     const unsigned char *h;
     *size = 0;
     while (p < end) {
@@ -136,15 +147,18 @@ void cell_get(int row, int col, Cell *c)
     if (size)
         unpack(p, c);
     else {
-        memset(c, 0, sizeof(*c));
         c->col = col;
+        c->kind = BLANK;
+        c->state = READY;
+        c->value = 0;
+        c->text[0] = 0;
     }
 }
 
 int cell_next(int row, unsigned *cursor, Cell *c)
 {
-    unsigned p = start[row] + *cursor;
-    if (p >= start[row + 1])
+    unsigned p = begin(row) + *cursor;
+    if (p >= begin(row + 1))
         return 0;
     *cursor += unpack(p, c);
     return 1;
@@ -156,7 +170,7 @@ void cell_result(int row, unsigned cursor, int state, double value)
     unsigned char result[1 + sizeof(double)];
     result[0] = state;
     memcpy(result + 1, &value, sizeof(double));
-    store(start[row] + cursor + REC_STATE, result, sizeof(result));
+    store(begin(row) + cursor + REC_STATE, result, sizeof(result));
 }
 
 /* Source and destination overlap in EXTRA. On growth, copy back to front
@@ -164,7 +178,7 @@ void cell_result(int row, unsigned cursor, int state, double value)
 static void move_tail(unsigned from, int delta)
 {
     unsigned char buf[256];
-    unsigned left = start[ROWS] - from, p, n;
+    unsigned left = used - from, p, n;
     if (left)
         window_size = 0;
     while (left) {
@@ -181,10 +195,13 @@ static void move_tail(unsigned from, int delta)
 /* Resize the packed bytes ending at from. Later rows start delta further. */
 static void resize(int row, unsigned from, int delta)
 {
-    register unsigned *next = &start[row + 1];
+    register unsigned *next;
     move_tail(from, delta);
-    while (next <= &start[ROWS])
-        *next++ += delta;
+    while (top <= row)
+        start[top++] = used;
+    for (next = &start[row + 1]; next < &start[top]; ++next)
+        *next += delta;
+    used += delta;
 }
 
 int cell_put(int row, int col, Cell *c)
@@ -229,8 +246,10 @@ void cells_clear_rect(int row, int col, int rows, int cols)
 int cells_backup(int fd)
 {
     unsigned char block[256];
-    unsigned p = 0, left = start[ROWS], n;
-    if (write(fd, start, sizeof(start)) != sizeof(start))
+    unsigned p = 0, left = used, n;
+    if (write(fd, &top, sizeof(top)) != sizeof(top) ||
+        write(fd, &used, sizeof(used)) != sizeof(used) ||
+        write(fd, start, sizeof(start)) != sizeof(start))
         return 0;
     while (left) {
         n = left > sizeof(block) ? sizeof(block) : left;
@@ -248,9 +267,11 @@ int cells_restore(int fd)
     unsigned char block[256];
     unsigned p = 0, left, n;
     window_size = 0;
-    if (read(fd, start, sizeof(start)) != sizeof(start))
+    if (read(fd, &top, sizeof(top)) != sizeof(top) ||
+        read(fd, &used, sizeof(used)) != sizeof(used) ||
+        read(fd, start, sizeof(start)) != sizeof(start))
         return 0;
-    left = start[ROWS];
+    left = used;
     if (left > CELL_BYTES)
         return 0;
     while (left) {
@@ -273,10 +294,10 @@ static void shift_columns(int at, int delta)
     unsigned pos;
     unsigned char col;
     Cell c;
-    for (r = 0; r < ROWS; ++r) {
+    for (r = 0; r < top; ++r) {
         cursor = 0;
         for (;;) {
-            pos = start[r] + cursor;
+            pos = begin(r) + cursor;
             if (!cell_next(r, &cursor, &c))
                 break;
             if (c.col >= at) {
@@ -292,8 +313,9 @@ void cells_close_axis(int at, int columns)
     int r;
     if (columns)
         shift_columns(at + 1, -1);
-    else {
-        for (r = at; r < ROWS; ++r)
+    else if (at < top) {
+        --top;
+        for (r = at; r < top; ++r)
             start[r] = start[r + 1];
     }
 }
@@ -303,10 +325,12 @@ void cells_open_axis(int at, int columns)
     int r;
     if (columns)
         shift_columns(at, 1);
-    else {
+    else if (at < top) {
         /* Rows carry no stored row number. Duplicating the insertion
          * boundary creates an empty row without moving its successors' data. */
-        for (r = ROWS; r > at; r--)
+        if (top < ROWS)
+            ++top;
+        for (r = top - 1; r > at; r--)
             start[r] = start[r - 1];
     }
 }

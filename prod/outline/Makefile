@@ -19,6 +19,7 @@ outline.o editor.o: editor.h
 screen.o editor.o paint.o: paint.h
 outline.o screen.o editor.o keys.o: keys.h
 editor.o keys.o paint.o: conio.h
+paint.o: colors.h
 keys.o fsave.o: util.h
 
 test: outline.cmd

@@ -9,6 +9,8 @@
 #include "fsave.h"
 #include "overlay.h"
 
+#define TEXT_END 26 /* CP/M pads the last record of a text file. */
+
 /* Remember the last successful load or save. The baseline describes the
  * file on disk at that point, even after the in-memory cells are edited. */
 static char watched[16];
@@ -55,6 +57,17 @@ static int delimiter_option(const char *option)
     return 0;
 }
 
+int install_file(const char *tmp, const char *name, const file_stamp *expected)
+{
+    char backup[FS_NAME];
+    int ok = fs_commit(tmp, name, expected, backup);
+    if (*backup)
+        fprintf(stderr, "%s retained at %s\n", ok == 1 ? "Backup" : "Previous file", backup);
+    if (!ok)
+        fprintf(stderr, "Replacement retained at %s\n", tmp);
+    return ok;
+}
+
 /* Exports are independent snapshots. Never publish a worksheet name,
  * change its disk stamp or clear the application's dirty flag here. */
 const char *export_sheet(char *arg, const NumberFormats *formats,
@@ -95,7 +108,7 @@ const char *export_sheet(char *arg, const NumberFormats *formats,
         remove(tmp);
         return error ? error : "Cannot finish export";
     }
-    if (fs_commit(tmp, arg, NULL, NULL) != 1)
+    if (install_file(tmp, arg, NULL) != 1)
         return "Cannot install export";
     return NULL;
 }
@@ -130,7 +143,7 @@ const char *save_sheet(char *name, const SheetLayout *layout, const NumberFormat
         remove(tmp);
         return "Cannot verify worksheet";
     }
-    ok = fs_commit(tmp, name, NULL, expected);
+    ok = install_file(tmp, name, expected);
     if (ok == FS_CHANGED) {
         remove(tmp);
         return "File changed on disk; save under another name";
@@ -148,25 +161,23 @@ static const char *read_sheet(char *name, SheetLayout *layout, NumberFormats *fo
     FILE *f = fopen(name, "r");
     ReadRequest request;
     const char *error;
-    file_stamp loaded;
     /* Stage the small layout locally. Cells must stream directly into the
      * one EXTRA segment, so load_sheet backs them up before calling here. */
     SheetLayout pending;
-    loaded.size = 0;
-    loaded.crc = ~0UL;
     if (!f)
         return "Cannot open worksheet";
-    /* fgets translates CP/M text line endings. Stamp the original stream
-     * with the same block reader that checks the renamed file at commit. */
-    if (!delimiter && (!fs_count_rest(&loaded, f) || fseek(f, 0L, SEEK_SET) != 0)) {
-        fclose(f);
-        return "Cannot verify worksheet";
-    }
     request.file = f;
     request.layout = &pending;
     request.formats = formats;
     request.delimiter = delimiter < 0 ? 0 : delimiter;
+    request.next = request.end = request.block;
+    request.failed = 0;
+    request.stamp.size = 0;
+    request.stamp.crc = ~0UL;
     error = run_overlay(delimiter ? READ_CSV : READ_SYLK, &request);
+    /* The stamp must cover the padding after the last line as well. */
+    if (!error && !delimiter && !fs_count_file(&request.stamp, f))
+        error = "Cannot verify worksheet";
     fclose(f);
     if (error) {
         cells_clear();
@@ -174,11 +185,11 @@ static const char *read_sheet(char *name, SheetLayout *layout, NumberFormats *fo
     }
     if (delimiter) {
         strcpy(strchr(name, '.') + 1, "SLK");
-        loaded.size = -1;
+        request.stamp.size = -1;
     }
     strcpy(watched, name);
     *layout = pending;
-    baseline = loaded;
+    baseline = request.stamp;
     recalc();
     return NULL;
 }
@@ -246,17 +257,57 @@ const char *load_sheet(char *name, SheetLayout *layout, NumberFormats *formats)
     return error;
 }
 
-/* The Aztec linker resolves overlay library calls through the root.
- * Consume one complete CP/M text record, rejecting overlong input. */
-int sheet_line(char *line, int capacity, FILE *file)
+/* The Aztec linker resolves overlay library calls through the root. The
+ * loaders bypass the stream buffer: one pass both parses and stamps the file. */
+static int refill(ReadRequest *request)
 {
-    char *end;
-    if (!fgets(line, capacity, file))
+    int size = read(fileno(request->file), request->block, sizeof(request->block));
+    if (size <= 0) {
+        request->failed = size < 0;
         return 0;
-    end = strpbrk(line, "\r\n\032");
-    if (end)
-        *end = 0;
-    else if (!feof(file))
-        return 0;
+    }
+    fs_count(&request->stamp, request->block, size);
+    request->next = request->block;
+    request->end = request->block + size;
     return 1;
+}
+
+int sheet_byte(ReadRequest *request)
+{
+    if (request->next == request->end && !refill(request))
+        return EOF;
+    return *request->next++ & 255;
+}
+
+int sheet_line(char *line, int capacity, ReadRequest *request)
+{
+    register char *from = request->next, *to = line;
+    char *limit = line + capacity - 1;
+    int ch;
+    for (;;) {
+        if (from == request->end) {
+            if (!refill(request))
+                break;
+            from = request->next;
+        }
+        ch = *from++;
+        if (ch == '\n') {
+            *to = 0;
+            request->next = from;
+            return 1;
+        }
+        if (ch == TEXT_END) {
+            /* Report the end again on the next call. */
+            --from;
+            break;
+        }
+        if (ch == '\r' || !ch)
+            continue;
+        if (to == limit)
+            return 0;
+        *to++ = ch;
+    }
+    *to = 0;
+    request->next = from;
+    return to != line;
 }

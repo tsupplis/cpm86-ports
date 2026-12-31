@@ -14,6 +14,8 @@
 typedef struct {
     double x, y;
     int relative, down, pen;
+    int mapped;  /* At holds the mapped position. Each command starts anew. */
+    point_t at;
     plot_t *out;
 } pen_t;
 
@@ -27,6 +29,7 @@ static void reset(pen_t *p)
     p->x = p->y = 0.0;
     p->relative = p->down = 0;
     p->pen = 1;
+    p->mapped = 0;
     map_reset(&map);
     style_reset(&style);
     label_reset(&label);
@@ -34,23 +37,35 @@ static void reset(pen_t *p)
     poly_reset();
 }
 
+/* Strokes usually continue from the last one. Mapping is slow without a
+ * coprocessor, so map each position once. */
+static void position(pen_t *p, point_t *v)
+{
+    if (!p->mapped) map_point(&map, p->x, p->y, &p->at);
+    p->mapped = 1;
+    *v = p->at;
+}
+
 static void move(pen_t *p, double x, double y)
 {
     point_t v[8];
 
-    if (poly_active()) poly_add(&map, x, y, p->down);
-    else if (p->down && p->pen) {
-        map_point(&map, p->x, p->y, v);
+    if (poly_active()) {
+        poly_add(&map, x, y, p->down);
+        p->mapped = 0;
+    } else if (p->down && p->pen) {
+        position(p, v);
         map_point(&map, x, y, v + 1);
+        p->at = v[1];
         stroke(p->out, &map, &style, p->pen, v);
-    }
+    } else p->mapped = 0;
     p->x = x;
     p->y = y;
 }
 
 /* A filled wedge is a fan of clipped triangles. No vertex list grows
  * with the number of chords, even for a 360-degree sweep. */
-static void chord(pen_t *p, double cx, double cy, double x, double y, int fill)
+static void chord(pen_t *p, const point_t *centre, double x, double y, int fill)
 {
     point_t v[8];
 
@@ -58,9 +73,10 @@ static void chord(pen_t *p, double cx, double cy, double x, double y, int fill)
         move(p, x, y);
         return;
     }
-    map_point(&map, cx, cy, v);
-    map_point(&map, p->x, p->y, v + 1);
+    v[0] = *centre;
+    position(p, v + 1);
     map_point(&map, x, y, v + 2);
+    p->at = v[2];
     paint(p->out, &map, &style, &brush, p->pen, v, 3);
     p->x = x;
     p->y = y;
@@ -71,7 +87,8 @@ static const char *arc(pen_t *p, double cx, double cy, double sweep,
 {
     double x = p->x - cx, y = p->y - cy;
     double dx = x, dy = y, next, c, s, angle;
-    int count = 0;
+    point_t centre;
+    int count = 0, sure;
 
     if (sweep < -360.0 || sweep > 360.0) return "Arc exceeds one turn";
     if (step < 0.5 || step > 180.0) return "Invalid chord angle";
@@ -79,22 +96,26 @@ static const char *arc(pen_t *p, double cx, double cy, double sweep,
     angle = step * RADIANS;
     c = cos(angle);
     s = sin(angle);
-    while (fabs((count + 1) * step) < fabs(sweep)) {
+    if (fill) map_point(&map, cx, cy, &centre);
+    /* The exact end test costs a multiplication. It matters only near the
+     * end, because rounding cannot move the quotient by a whole step. */
+    sure = (int)fabs(sweep / step) - 1;
+    while (count + 1 < sure || fabs((count + 1) * step) < fabs(sweep)) {
         if (!(count++ & 7) && p->out->cancel()) return "Cancelled";
         next = dx * c - dy * s;
         dy = dx * s + dy * c;
         dx = next;
         /* LT0 marks the command endpoint, not construction vertices. */
-        if (fill || style.type || poly_active()) chord(p, cx, cy, cx + dx, cy + dy, fill);
+        if (fill || style.type || poly_active()) chord(p, &centre, cx + dx, cy + dy, fill);
     }
     /* Use the original radius to avoid accumulating endpoint drift. */
     if (fabs(sweep) == 360.0)
-        chord(p, cx, cy, cx + x, cy + y, fill);
+        chord(p, &centre, cx + x, cy + y, fill);
     else if (sweep != 0.0) {
         angle = sweep * RADIANS;
         c = cos(angle);
         s = sin(angle);
-        chord(p, cx, cy, cx + x * c - y * s, cy + x * s + y * c, fill);
+        chord(p, &centre, cx + x * c - y * s, cy + x * s + y * c, fill);
     }
     return NULL;
 }
@@ -267,6 +288,7 @@ static const char *command(scan_t *s, pen_t *p, const char *cmd)
     };
     int group;
 
+    p->mapped = 0;
     if (poly_active() && !strstr("PA PR PD PU PE AA AR BZ BR CI PM IN", cmd))
         return "Invalid command in polygon";
     if (!strcmp(cmd, "PE")) return encoded(s, p);

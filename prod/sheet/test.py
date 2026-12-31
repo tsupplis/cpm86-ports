@@ -240,10 +240,11 @@ def check_horizontal_cache(root):
 
 
 def check_entry_repaint(root):
-    # B2 and D2 are constants, C1 and C3 depend on A1. A committed entry must
-    # update every visible result in each pane without sending other cells.
+    # B2 and D2 are constants, C1 and C3 depend on A1 and E1 does not. A
+    # committed entry must update every result that depends on it in each pane
+    # without sending other cells.
     setup = ("2\n/goto B2\nName\n/goto D2\n9\n/goto C1\n=A1*5\n/goto C3\n=C1+SUM(A1:B2)\n"
-             "/goto A1\n")
+             "/goto E1\n=D2*2\n/goto A1\n")
     entries = [("3\n", "3", "15.00000", "18.00000"), ("Text\n", "Text", "0", "0"),
                ("\x7f", "", "0", "0"), ("=D2-1\n", "8.000000", "40.00000", "48.00000")]
     for split, tops in (("", (0,)), ("/split h\n", (0, 10))):
@@ -264,6 +265,30 @@ def check_entry_repaint(root):
         last = re.split(rb"Edit: ", out)[-1]
         writes = [(y[0] - 32, x[0] - 32) for y, x in re.findall(rb"\x1bY(.)(.)", last) if y[0] < 53]
         assert writes == [(top + r, c) for top in tops for r, c in ((1, 26), (3, 26), (1, 4))], writes
+
+
+def check_dependents(root):
+    """Every way of naming A1 must follow it, in either evaluation order."""
+    setup = "".join(f"/goto {cell}\n{entry}\n" for cell, entry in (
+        ("A2", "10"), ("A3", "20"), ("E1", "1"), ("E2", "5"),
+        ("B1", "=B2+1"), ("B2", "=B3+1"), ("B3", "=$A$1"),
+        ("C1", "=SUM(A1:A3)"), ("C2", "=MAX(A1...A3)"), ("C3", "=SUM(a1 ~ A3,1)"),
+        # The lookup result is in A1, four columns left of its key.
+        ("D1", "=@lookup(1,E1:E2,-4)"), ("D2", "=IF(A1>5,1,0)"), ("D3", "=CHOOSE(1,A1:A2)"),
+        # A standing cycle must not hide an error that is still on its way.
+        ("F2", "=F2"), ("F1", "=F2+B1")))
+    cycle, error = ["#CYCLE"] * 9, ["#ERROR"] * 9
+    # Results of B1:B3, C1:C3 and D1:D3 for each entry in A1. F1 is always a
+    # cycle, except that an error takes precedence.
+    entries = [("7\n", [9, 8, 7, 37, 20, 38, 7, 1, 7]), ("=B1\n", cycle),
+               ("4\n", [6, 5, 4, 34, 20, 35, 4, 0, 4]), ("=1/0\n", error),
+               ("\x7f", [2, 1, 0, 30, 20, 31, 0, 0, 0]), ("=E2*2\n", [12, 11, 10, 40, 20, 41, 10, 1, 10])]
+    out = run(root, setup + "/goto A1\n" + "".join(e[0] for e in entries) + "/quit!\n")
+    for frame, (entry, wanted) in zip(ready_screens(out)[-len(entries):], entries):
+        shown = [frame.text[1 + row][4 + 11 * col:15 + 11 * col].strip()
+                 for col in (1, 2, 3) for row in range(3)]
+        assert [v if v[:1] == "#" else float(v) for v in shown] == wanted, (entry, shown)
+        assert frame.text[1][59:70].strip() == ("#ERROR" if wanted == error else "#CYCLE"), entry
 
 
 def check_saved_view(root):
@@ -1128,6 +1153,7 @@ if __name__ == "__main__":
         check_wide_column_scroll,
         check_horizontal_cache,
         check_entry_repaint,
+        check_dependents,
         check_views,
         check_saved_view,
         check_load_origin,

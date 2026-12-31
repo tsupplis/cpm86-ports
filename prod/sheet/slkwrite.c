@@ -4,7 +4,8 @@
 #include "sylk.h"
 #include "overlay.h"
 
-static char save_error[60];
+/* Overlay statics need an initializer: see tools/test-overlays.py. */
+static char save_error[60] = "";
 
 static void write_layout(FILE *f, const SheetLayout *layout)
 {

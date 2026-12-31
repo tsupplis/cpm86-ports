@@ -36,24 +36,25 @@ overlay.o: overlay.c sheet.h Makefile
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 sheet.o entry.o keys.o: conio.h keys.h
-sheet.o entry.o: entry.h screen.h
+sheet.o entry.o: entry.h colors.h
 sheet.o view.o: view.h
 view.o: entry.h
 eval.o formula.o rewrite.o slkexpr.o format.o: formula.h
 sheet.o overlay.o: structur.h report.h
 sheet.o clip.o: clip.h
 funcs.o dates.o finance.o format.o eval.o slkexpr.o: funcs.h
-sheet.o sylk.o slkread.o slkwrite.o slkexpr.o: sylk.h
+sheet.o sylk.o report.o slkread.o slkwrite.o slkexpr.o: sylk.h
 sheet.o format.o slkexpr.o: format.h
 sheet.o overlay.o sylk.o clip.o slkread.o slkwrite.o editovr.o fill.o structur.o paste.o report.o style.o csv.o: overlay.h format.h formula.h
 keys.o fsave.o: util.h
 cells.o: cmdseg.h
-sheet.o sylk.o report.o fsave.o: fsave.h
+sheet.o sylk.o report.o slkread.o slkwrite.o slkexpr.o fsave.o: fsave.h
 
 clean:
 	rm -f $(ROOT) $(PARTS) $(OVERLAYS) sheet.cmd sheetnew.cmd sheetnew.rsm newsylk.ovr newedit.ovr newutil.ovr
 
 test: sheet.cmd
+	python3 ../../tools/test-overlays.py $(OVERLAYS)
 	python3 test.py
 
 .PHONY: all clean test FORCE

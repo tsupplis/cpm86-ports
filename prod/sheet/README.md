@@ -339,7 +339,8 @@ Run `make` in this directory to build `sheet.cmd` for the CP/M-86 family. The Az
 
 Aztec links three overlays against the same resident program. They use
 one slot of 5,632 code bytes and 512 data bytes. Each call returns before
-another overlay can load. The resident program owns the clipboard, layout,
+another overlay can load. Static variables in an overlay need an initializer;
+`make test` checks this. The resident program owns the clipboard, layout,
 formats, calculation engine, file version checks and load rollback.
 
 | Overlay | Operations |

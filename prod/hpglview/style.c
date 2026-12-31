@@ -159,12 +159,16 @@ static void mark(plot_t *out, const map_t *map, const ink_t *ink,
                  double start, double end)
 {
     point_t q[8];
-    double nx, ny, half = ink->width / 2;
+    double nx, ny, half = ink->width * 0.5;
 
-    q[0].x = v->x + dx * start;
-    q[0].y = v->y + dy * start;
-    q[1].x = v->x + dx * end;
-    q[1].y = v->y + dy * end;
+    /* Most strokes are whole. Do not multiply by zero and one. */
+    q[0] = *v;
+    if (start != 0.0) {
+        q[0].x += dx * start;
+        q[0].y += dy * start;
+    }
+    q[1].x = v->x + (end == 1.0 ? dx : dx * end);
+    q[1].y = v->y + (end == 1.0 ? dy : dy * end);
     if (!half) {
         solid(out, map, ink, q, 2);
         return;

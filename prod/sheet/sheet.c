@@ -4,7 +4,7 @@
 #include "conio.h"
 #include "sheet.h"
 #include "keys.h"
-#include "screen.h"
+#include "colors.h"
 #include "entry.h"
 #include "clip.h"
 #include "sylk.h"
@@ -24,6 +24,9 @@ static NumberFormats formats;
 static int row, col, dirty;
 static int marking, anchor_r, anchor_c;
 static char filename[16];
+/* Results changed by the last committed entry, held until the grid shows
+ * them. NULL when there was no memory to track them. */
+static CellSet *changed;
 
 /* Bounds describe the visible selection independently of drag direction.
  * An inverted row interval means that only the cursor is highlighted. */
@@ -96,19 +99,19 @@ static void draw_cell(int r, int c, int width, int style)
     } else
         format_cell(text, width, r, c, &formats);
     if (style == CURSOR_CELL)
-        cputs(SELECTED);
+        cputs(COLOR_SELECTED);
     else if (style == RANGE_CELL)
         cputs("\033b@\033cC");
     cputs(text);
     if (style != PLAIN)
-        cputs(NORMAL);
+        cputs(COLOR_NORMAL);
 }
 
 static int draw_heading(const Pane *p)
 {
     int c, width, len, spare = p->span - ROW_HEADER;
     char part[VIEW_COLS], name[3];
-    cputs(HEADER);
+    cputs(COLOR_TITLE);
     cputs("    ");
     for (c = 0; c < p->count; ++c) {
         width = p->widths[c];
@@ -136,8 +139,8 @@ static void paint_cell(const Pane *p, int r, int c, int style)
     }
 }
 
-/* A committed entry changes only itself and calculated results. Labels,
- * numbers, headings and blank cells keep their text on the terminal. */
+/* A committed entry changes only itself and the results that depend on it.
+ * Every other cell keeps its text on the terminal. */
 static void paint_values(const Pane *p, const Selection *now, int active)
 {
     int i, r;
@@ -147,7 +150,8 @@ static void paint_values(const Pane *p, const Selection *now, int active)
         r = p->rows[i];
         cursor = 0;
         while (cell_next(r, &cursor, &cell))
-            if (cell.kind == FORMULA && (r != now->row || cell.col != now->col))
+            if (cell.kind == FORMULA && (r != now->row || cell.col != now->col) &&
+                (!changed || set_has(changed, r, cell.col)))
                 paint_cell(p, r, cell.col, PLAIN);
     }
     paint_cell(p, now->row, now->col, active ? CURSOR_CELL : PLAIN);
@@ -172,10 +176,10 @@ static void draw_row(const Pane *p, int line, const Selection *now, int active, 
     int clear = p->x + p->span == VIEW_COLS, placed = 1;
     char part[VIEW_COLS], used[COLS];
     gotoxy(p->y + line + 1, p->x);
-    cputs(HEADER);
+    cputs(COLOR_TITLE);
     sprintf(part, "%3d ", r + 1);
     cputs(part);
-    cputs(NORMAL);
+    cputs(COLOR_NORMAL);
     if (clear) {
         clreol();
         occupied(r, used);
@@ -300,7 +304,7 @@ static void grid(int redraw)
             gotoxy(p->y, p->x);
             spare = draw_heading(p);
             if (gutter) {
-                cputs(NORMAL);
+                cputs(COLOR_NORMAL);
                 cputs(" ");
             }
         }
@@ -384,8 +388,13 @@ static int commit_cell(Cell *cell)
     if (!cell_put(row, col, cell))
         return 0;
     dirty = 1;
-    if (calculable(&old) || calculable(cell))
-        recalc();
+    changed = calloc(1, sizeof(CellSet));
+    if (calculable(&old) || calculable(cell)) {
+        if (changed)
+            recalc_cell(row, col, changed);
+        else
+            recalc();
+    }
     return 1;
 }
 
@@ -608,6 +617,8 @@ int main(int argc, char **argv)
     for (;;) {
         view_select(&view, row, col);
         grid(redraw);
+        free(changed);
+        changed = NULL;
         prompts = prompts || redraw;
         cell_get(row, col, &cell);
         formula_write_address(address, row, col, 0);

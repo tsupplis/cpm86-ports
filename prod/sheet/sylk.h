@@ -2,6 +2,7 @@
 #define SYLK_H
 
 #include "format.h"
+#include "fsave.h"
 
 /* File operations return NULL on success or a borrowed diagnostic; consume
  * it before the next operation. The caller supplies a checked CP/M filename
@@ -19,6 +20,10 @@ const char *export_sheet(char *arg, const NumberFormats *formats,
  * If restoring the previous cells also fails, the store is cleared and the
  * rollback file is retained for recovery. */
 const char *load_sheet(char *name, SheetLayout *layout, NumberFormats *formats);
+
+/* Replace name with a finished temporary, with the result of fs_commit.
+ * Print the path of every file that a failure leaves on the disk. */
+int install_file(const char *tmp, const char *name, const file_stamp *expected);
 
 /* Translate into a separate buffer of capacity bytes including the NUL.
  * On import, row and col are the formula's origin for relative R1C1
