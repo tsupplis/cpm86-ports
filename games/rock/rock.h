@@ -1,0 +1,44 @@
+/* The rules of one cave. Nothing here draws, reads keys or measures time. */
+#ifndef ROCK_H
+#define ROCK_H
+
+#define COLS 40
+#define ROWS 22
+#define CELLS (COLS * ROWS)
+#define STEPS_PER_SECOND 6
+
+/* Kinds from ROCK on act by themselves and are visited in every step. */
+enum kind {
+    SPACE, DIRT, WALL, STEEL, CLOSED, OPEN,
+    ROCK, GEM, MINER, BUG, MOTH, SLIME, BLAST, GEMBLAST,
+    KINDS
+};
+
+enum command { STAY = -1, UP, RIGHT, DOWN, LEFT };
+enum state { PLAYING, DEAD, ESCAPED };
+
+/* A cell holds its kind in the low four bits. The others belong to rock.c. */
+#define KIND(cell) ((cell) & 15)
+
+struct game {
+    unsigned char cell[CELLS];
+    int changed[CELLS];     /* cells whose picture the last step replaced */
+    int changes;
+    int miner, exit;        /* cell numbers */
+    int needed, gems;
+    int steps_left;
+    int points;
+    int slime;              /* slime cells met in the current step */
+    int slime_grows;
+    unsigned random;
+    enum state state;
+};
+
+/* Empty the cave and surround it with steel. */
+void game_clear(struct game *g, int needed, int seconds);
+void game_place(struct game *g, int x, int y, enum kind kind);
+void game_seed(struct game *g, unsigned seed);  /* varies the slime */
+int game_seconds(const struct game *g);           /* left */
+void game_step(struct game *g, enum command command);
+
+#endif
