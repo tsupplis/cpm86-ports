@@ -150,7 +150,7 @@ Ancillary goals:
 <img src="images/ladder.png" alt="Ladder gameplay on Easy Street" width="48%">
 <img src="images/rogue_death.png" alt="Rogue death screen" width="48%">
 <br><sub>ladder (Easy Street) &nbsp;·&nbsp; rogue (death screen)</sub><br>
-<img src="images/spacwar.png" alt="Spacewar on VGA: the needle and the wedge among the stars" width="48%">
+<img src="images/spacewar.png" alt="Spacewar on VGA: the needle and the wedge among the stars" width="48%">
 <img src="images/rubble.png" alt="Rubble on VGA: a ship in a field of rocks" width="48%">
 <br><sub>spacewar &nbsp;·&nbsp; rubble</sub><br>
 <img src="images/blackjak.png" alt="Blackjack VGA card table" width="48%">
