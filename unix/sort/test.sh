@@ -5,7 +5,7 @@ import os
 import pathlib, subprocess, tempfile, random
 root = pathlib.Path.cwd()
 count = 0
-def check(args, data, expected=None, output=False, diagnostic=None, extra=None):
+def check(args, data, expected=None, output=False, diagnostic=None, extra=None, status=None):
     global count
     for suffix in ('.cmd', '.com', '2.com'):
         with tempfile.TemporaryDirectory() as folder:
@@ -17,7 +17,7 @@ def check(args, data, expected=None, output=False, diagnostic=None, extra=None):
             text = p.stdout.decode('latin1').replace('\r', '')
             if diagnostic:
                 assert diagnostic in text + p.stderr.decode('latin1'), (suffix,args,text,p.stderr)
-                if suffix == '2.com': assert p.returncode != 0, (args,p.returncode)
+                if suffix == '2.com': assert p.returncode != 0 and status in (None, p.returncode), (args,p.returncode)
             else:
                 assert p.returncode == 0, (suffix,args,p.returncode,p.stderr)
                 if output:
@@ -41,8 +41,13 @@ check(['+1N','IN.TXT'], 'x 10\ny 2\n', 'y 2\nx 10\n')
 check(['-T:', '+1N', 'IN.TXT'], 'x:10\ny:2\n', 'y:2\nx:10\n')
 check(['-M','-O','OUT.TXT','IN.TXT','OUT.TXT'], 'a\nc', 'a\nb\nc\nd\n', output=True, extra={'OUT.TXT':'b\nd\n'})
 check(['-C','IN.TXT'], 'a\nb\n', '')
-check(['-C','IN.TXT'], 'b\na\n', diagnostic='disorder:')
-check(['-CU','IN.TXT'], 'a\na\n', diagnostic='nonunique:')
+# The status of -c: 0 in order, 1 not in order, 2 for trouble.
+check(['-C','IN.TXT'], 'b\na\n', diagnostic='disorder:', status=1)
+check(['-CU','IN.TXT'], 'a\na\n', diagnostic='nonunique:', status=1)
+check(['-C','IN.TXT'], 'a\nb\n', '')
+check(['-CU','IN.TXT'], 'a\nb\n', '')
+check(['-C','IN.TXT','IN.TXT'], 'a\n', diagnostic='can check only 1 file', status=2)
+check(['-C','NONE.TXT'], 'a\n', diagnostic='sort: cannot open NONE.TXT', status=2)
 check(['-O','OUT.TXT','-P','IN.TXT'], ''.join('%04d\n'%i for i in range(40,0,-1)), ''.join('%04d\n'%i for i in range(1,41)), output=True)
 check(['-o'], '', diagnostic='usage: sort')
 check(['-Z'], '', diagnostic='usage: sort')

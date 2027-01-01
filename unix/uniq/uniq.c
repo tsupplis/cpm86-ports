@@ -65,23 +65,23 @@ char *argv[];
                 case 'c': case 'd': case 'u': mode = c; break;
                 case 'p': pflag = 1; break;
                 case 'o':
-                    if (--argc <= 0) usage(1);
+                    if (--argc <= 0) usage(2);
                     out = *++argv; break;
                 case '?': usage(0); break;
-                default: usage(1);
+                default: usage(2);
                 }
             }
         } else if (*opt == '+') letters = atoi(opt+1);
         else if (!input) input = opt;
         else if (!out) out = opt;
-        else usage(1);
+        else usage(2);
     }
     if (input && freopen(input, "r", stdin) == NULL)
-        printe("cannot open %s\n", input);
+        printe("uniq: cannot open %s\n", input);
     if (out) {
         pflag = 0;
         if (freopen(out, "w", stdout) == NULL)
-            printe("cannot create %s\n", out);
+            printe("uniq: cannot create %s\n", out);
     }
 
     if(gline(b1))
@@ -150,7 +150,7 @@ register char buf[];
     uniq = 0;
     fputs(buf, stdout);
     putchar('\n');
-    if (ferror(stdout)) exit(1);
+    if (ferror(stdout)) exit(2);
     pageline();
 }
 
@@ -193,7 +193,7 @@ printe(p,s)
 char *p,*s;
 {
     fprintf(stderr, p, s);
-    exit(1);
+    exit(2);
 }
 
 void

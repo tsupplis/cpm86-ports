@@ -131,11 +131,14 @@ Ancillary goals:
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
+| [awk](unix/awk/README.md) | Pattern scanning and report language, run from program files | Unix Seventh Edition / DiscoBSD | BSD 3-Clause |
 | [banner](unix/banner/) | Print large-text banners | RetroBSD / Vadim Antonov, ported by Serge Vakulenko | Public domain |
+| [comm](unix/comm/README.md) | Show the lines two sorted files share or lack, in three columns | BSD Unix / DiscoBSD | BSD 3-Clause |
 | [crc](unix/crc/README.md) | Calculate 32-bit CRC checksums | RetroBSD / Gary S. Brown | BSD 3-Clause |
 | [dc](unix/dc/README.md) | Arbitrary precision reverse Polish calculator | Plan 9 / Unix Research Edition | MIT |
 | [diff](unix/diff/README.md) | Compare two files line by line | RetroBSD / BSD Unix | BSD 3-Clause |
 | [grep](unix/grep/README.md) | Search text files for regular-expression matches | RetroBSD / DiscoBSD / Berkeley grep | BSD 3-Clause |
+| [join](unix/join/README.md) | Join the lines of two sorted files on a common field | BSD Unix / DiscoBSD | BSD 3-Clause |
 | [sed](unix/sed/README.md) | Edit text using scripts | RetroBSD / BSD Unix | BSD 3-Clause |
 | [sort](unix/sort/README.md) | Sort lines, merge sorted files, or check order | BSD Unix / DiscoBSD | BSD 3-Clause |
 | [tr](unix/tr/README.md) | Translate, delete, or squeeze characters | BSD Unix / DiscoBSD | BSD 3-Clause |
@@ -195,6 +198,7 @@ make
 make libraries   # only the libraries, before building one program that links them
 make test        # available automated suites and build checks; no PCE
 make test-games-pce  # check game displays in disposable CP/M and Concurrent CP/M guests
+make test-unix-pce   # run awk, comm and join in CP/M-86, Concurrent CP/M, Concurrent DOS and DOS Plus guests
 make dist        # build the release ZIPs and floppy images in dist/
 make cpm86test   # manual PCE session with Prod, System and Games disk 1
 make clean
@@ -246,7 +250,7 @@ disk 1 on D:. The OS boots from A:.
 | Development | `focal.com`, `ratfor.com`, `tinybas.com` and its compiled BASIC examples |
 | Communications | `uuencode.com`, `uudecode.com` |
 | System | `setboot.com`, `multios.com` (optional OS detection example) |
-| Unix tools | `banner.com`, `crc.com`, `diff.com`, `grep.com`, `sed.com`, `sort.com`, `tr.com`, `uniq.com` |
+| Unix tools | `banner.com`, `comm.com`, `crc.com`, `diff.com`, `grep.com`, `join.com`, `sed.com`, `sort.com`, `tr.com`, `uniq.com` |
 | Games | `blackjak.com`, `trek.com`, `life.com` (80×24 VT52 terminal) |
 | Libraries | `dbf.lib` with `dbfdemo.com`, `ndbm.lib` with `keydb.com`, `regexp.lib` with `redemo.com` |
 | Game component | Sokoban’s file-backed resource reader (`resource.c`) is exercised by the DOS test program `tres.com`. |

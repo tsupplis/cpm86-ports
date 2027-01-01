@@ -54,6 +54,7 @@ char **argv;
     register int c, d;
     char *compl;
     int lastd;
+    int ended, last;
 
     string1.last = string2.last = 0;
     string1.max = string2.max = 0;
@@ -61,10 +62,23 @@ char **argv;
 
     {
         char *out, *opt;
+        char **operands;    /* the arguments that are not options, moved to the front */
+        int noperands;
+        int plain;          /* after --, nothing is an option */
+
         out = 0;
-        while (argc > 1 && argv[1][0] == '-' && argv[1][1]) {
+        operands = argv;
+        noperands = plain = 0;
+        while (argc > 1) {
             opt = *++argv; --argc;
-            if (opt[1] == '-' && opt[2] == 0) break;
+            if (plain || opt[0] != '-' || opt[1] == 0) {
+                operands[noperands++] = opt;
+                continue;
+            }
+            if (opt[1] == '-' && opt[2] == 0) {
+                plain = 1;
+                continue;
+            }
             while (*++opt) {
                 i = *opt;
                 if (i >= 'A' && i <= 'Z') i += 'a' - 'A';
@@ -74,16 +88,17 @@ char **argv;
                 case 's': sflag = 1; break;
                 case 'p': pflag = 1; break;
                 case 'o':
-                    if (argc <= 1) usage(1);
+                    if (argc <= 1) usage(2);
                     out = *++argv; --argc;
                     break;
                 case '?': usage(0); break;
-                default: usage(1);
+                default: usage(2);
                 }
             }
         }
-        --argc; ++argv;
-        if (argc < 1 || argc > 3) usage(1);
+        argv = operands;
+        argc = noperands;
+        if (argc < 1 || argc > 3) usage(2);
         casefold(argv[0]);
         string1.p = argv[0];
         if (argc > 1) {
@@ -91,12 +106,12 @@ char **argv;
             string2.p = argv[1];
         }
         if (argc > 2 && freopen(argv[2], "r", stdin) == NULL) {
-            fprintf(stderr, "tr: cannot open %s\n", argv[2]); exit(1);
+            fprintf(stderr, "tr: cannot open %s\n", argv[2]); exit(2);
         }
         if (out) {
             pflag = 0;
             if (freopen(out, "w", stdout) == NULL) {
-                fprintf(stderr, "tr: cannot create %s\n", out); exit(1);
+                fprintf(stderr, "tr: cannot create %s\n", out); exit(2);
             }
         }
     }
@@ -133,14 +148,23 @@ char **argv;
     }
 
     clearerr(stdout);
-    while((c=getchar()) != EOF ) {
+    /* A last line without its end gets one, as in the other tools. */
+    ended = 0;
+    last = '\n';
+    while(!ended) {
+        if((c=getchar()) == EOF) {
+            ended = 1;
+            if(last == '\n') break;
+            c = '\n';
+        }
+        last = c;
         if(c == 0) continue;
         if(c = code[c&0377]&0377)
             if(!sflag || c!=save || !squeez[c&0377]) {
                 putchar(save = c);
                 if (c == '\n') pageline();
                 if(ferror(stdout))
-                    exit(1);
+                    exit(2);
             }
     }
     exit(0);

@@ -5,7 +5,7 @@ Print lines that match a regular expression.
 ## Usage
 
 ```
-grep [-bchilnpsvwy] [-o file] [-e] expression [file ...]
+grep [-bchilnsvwy] [-p] [-o file] [-e] pattern [file ...]
 ```
 
 With no input file, read the console.

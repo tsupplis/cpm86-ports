@@ -5,7 +5,7 @@ Compare two text files line by line.
 ## Usage
 
 ```
-diff [-bwit] [-c[N]] [-e|-f|-n] [-D name] [-o file] [-p] file1 file2
+diff [-bwit] [-e|-f|-n|-c[N]|-D name] [-p] [-o file] file1 file2
 ```
 
 | Option | Meaning |

@@ -101,7 +101,7 @@ static void next_input(void)
 			fclose(finp);
 		finp = fopen(*eargv, "r");
 		if (!finp) {
-			fprintf(stderr, "Cannot open %s\n", *eargv);
+			fprintf(stderr, "sed: cannot open %s\n", *eargv);
 			exit(2);
 		}
 		++eargv;
@@ -401,7 +401,7 @@ char	*alp, *aep;
 		return(0);
 
 	default:
-		fprintf(stderr, "RE botch, %o\n", *--ep);
+		fprintf(stderr, "sed: RE botch, %o\n", *--ep);
 	}
 }
 
@@ -445,13 +445,13 @@ char	*rhsbuf;
 		}
 		*sp++ = c&0177;
 		if (sp >= &genbuf[LBSIZE])
-			fprintf(stderr, "output line too long.\n");
+			fprintf(stderr, "sed: output line too long.\n");
 	}
 	lp = loc2;
 	loc2 = sp - genbuf + linebuf;
 	while (*sp++ = *lp++)
 		if (sp >= &genbuf[LBSIZE]) {
-			fprintf(stderr, "Output line too long.\n");
+			fprintf(stderr, "sed: output line too long.\n");
 		}
 	lp = linebuf;
 	sp = genbuf;
@@ -471,7 +471,7 @@ char	*asp, *al1, *al2;
 	while (l1 < l2) {
 		*sp++ = *l1++;
 		if (sp >= &genbuf[LBSIZE])
-			fprintf(stderr, "Output line too long.\n");
+			fprintf(stderr, "sed: output line too long.\n");
 	}
 	return(sp);
 }
@@ -490,7 +490,7 @@ union reptr	*ipc;
 		case ACOM:
 			*aptr++ = ipc;
 			if(aptr >= &abuf[ABUFSIZE]) {
-				fprintf(stderr, "Too many appends after line %ld\n",
+				fprintf(stderr, "sed: too many appends after line %ld\n",
 					lnum);
 			}
 			*aptr = 0;
@@ -674,7 +674,7 @@ union reptr	*ipc;
 
 			*aptr++ = ipc;
 			if(aptr >= &abuf[ABUFSIZE])
-				fprintf(stderr, "Too many reads after line%ld\n",
+				fprintf(stderr, "sed: too many reads after line%ld\n",
 					lnum);
 
 			*aptr = 0;

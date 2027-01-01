@@ -229,9 +229,9 @@ checkdiag 'binary files are detected' 1 'Binary files' BIN1.TXT BIN2.TXT
 
 echo "== diagnostics =="
 checkdiag '-? prints usage' 0 'usage: diff' -?
-checkdiag 'missing file is reported' 2 'cannot access' NOSUCH.TXT OLD.TXT
-checkdiag 'only one argument is rejected' 2 'two filename' OLD.TXT
-checkdiag 'no arguments is rejected' 2 'two filename'
+checkdiag 'missing file is reported' 2 'diff: cannot open NOSUCH.TXT' NOSUCH.TXT OLD.TXT
+checkdiag 'only one argument is rejected' 2 'usage: diff' OLD.TXT
+checkdiag 'no arguments is rejected' 2 'usage: diff'
 
 echo
 if [ $fail -eq 0 ]; then

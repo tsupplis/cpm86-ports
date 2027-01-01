@@ -63,11 +63,11 @@ char	bad;
 char	compfl;
 
 struct label	*labtab = ltab;
-char	CGMES[]	= "command garbled: %s\n";
-char	TMMES[]	= "Too much text: %s\n";
-char	LTL[]	= "Label too long: %s\n";
-char	AD0MES[]	= "No addresses allowed: %s\n";
-char	AD1MES[]	= "Only one address allowed: %s\n";
+char	CGMES[]	= "sed: command garbled: %s\n";
+char	TMMES[]	= "sed: too much text: %s\n";
+char	LTL[]	= "sed: label too long: %s\n";
+char	AD0MES[]	= "sed: no addresses allowed: %s\n";
+char	AD1MES[]	= "sed: only one address allowed: %s\n";
 
 /* CP/M-86 CCP folds command tail to upper case.
  * casefold() translates a string in-place using the same % toggle as grep:
@@ -119,18 +119,13 @@ char *astr;
 }
 
 static void
-usage()
+usage(rc)
+int rc;
 {
-	fprintf(stderr, "sed - stream editor\n");
-	fprintf(stderr, "usage: sed [-ngop?] [-e script] [-f file] [-o outfile] [script] [file ...]\n\n");
-	fprintf(stderr, "-n  suppress default print of each line\n");
-	fprintf(stderr, "-e  next argument is the script\n");
-	fprintf(stderr, "-f  next argument is a file containing the script\n");
-	fprintf(stderr, "-g  apply all substitutions globally by default\n");
-	fprintf(stderr, "-o  write output to file instead of screen (CP/M-86: no pipes)\n");
-	fprintf(stderr, "-p  pause after 23 lines until a key is pressed (CP/M-86: no pipes; incompatible with -o)\n");
-	fprintf(stderr, "-?  print this usage summary\n");
-	exit(0);
+	fprintf(stderr, "usage: sed [-ng] [-p] [-o file] [-e script] [-f file] [script] [file ...]\n");
+	fprintf(stderr, "-n print only on request, -g substitute every match\n");
+	fprintf(stderr, "-e script follows, -f script file, -p page, -o output, -? help\n");
+	exit(rc);
 }
 char	bittab[]  = {
 		1,
@@ -213,6 +208,8 @@ int	 argc;
 char	*argv[];
 {
 	char *output_name = NULL;
+	char **operands;
+	int noperands;
 	int operand;
 	eargc = argc;
 	eargv = argv;
@@ -235,13 +232,18 @@ char	*argv[];
 	fcode[0] = stdout;
 	nfiles = 1;
 
-	if(eargc == 1)
-		exit(0);
-
-
-	while (--eargc > 0 && (++eargv)[0][0] == '-') {
+	/* The arguments that are not options move to the front of eargv. */
+	operands = eargv + 1;
+	noperands = 0;
+	while (--eargc > 0) {
 		/* fold option letter: CCP delivers upper case */
-		int optc = eargv[0][1];
+		int optc;
+		++eargv;
+		if (eargv[0][0] != '-' || eargv[0][1] == 0) {
+			operands[noperands++] = *eargv;
+			continue;
+		}
+		optc = eargv[0][1];
 		if (optc >= 'A' && optc <= 'Z') optc += 'a' - 'A';
 		switch (optc) {
 
@@ -250,11 +252,11 @@ char	*argv[];
 			continue;
 
 		case 'f':
-			if(eargc <= 1) { fprintf(stderr, "sed: -f requires a filename\n"); exit(2); }
+			if(eargc <= 1) usage(2);
             eargc--;
 
 			if((fin = fopen(*++eargv, "r")) == NULL) {
-				fprintf(stderr, "Cannot open pattern-file: %s\n", *eargv);
+				fprintf(stderr, "sed: cannot open %s\n", *eargv);
 				exit(2);
 			}
 
@@ -263,7 +265,7 @@ char	*argv[];
 			continue;
 
 		case 'e':
-            if (eargc <= 1) { fprintf(stderr, "sed: -e requires a script\n"); exit(2); }
+            if (eargc <= 1) usage(2);
 			eflag++;
 			/* apply case layer: CCP uppercased the command tail */
 			casefold(*++eargv);
@@ -277,10 +279,7 @@ char	*argv[];
 			continue;
 
 		case 'o':
-			if(eargc <= 1) {
-				fprintf(stderr, "sed: -o requires a filename\n");
-				exit(2);
-			}
+			if(eargc <= 1) usage(2);
 			eargc--;
 			output_name = *++eargv;
 			oflag = 1;
@@ -292,17 +291,19 @@ char	*argv[];
 			continue;
 
 		case '?':
-			usage();
-			continue;
+			usage(0);
 
 		default:
-			fprintf(stderr, "Unknown flag: %c\n", eargv[0][1]);
-			continue;
+			usage(2);
 		}
 	}
 
 
+	eargv = operands;
+	eargc = noperands;
+
 	if(compfl == 0) {
+		if(eargc == 0) usage(2);
 		/* inline script: apply case layer then compile */
 		eargv--;
 		eargc++;
@@ -315,7 +316,7 @@ char	*argv[];
 	}
 
 	if(depth) {
-		fprintf(stderr, "Too many {'s");
+		fprintf(stderr, "sed: too many {'s");
 		exit(2);
 	}
 
@@ -329,7 +330,7 @@ char	*argv[];
 		for (operand = 0; operand < eargc; ++operand)
 			check_output(output_name, eargv[operand]);
 		if (!freopen(output_name, "w", stdout)) {
-			fprintf(stderr, "sed: cannot open output file: %s\n", output_name);
+			fprintf(stderr, "sed: cannot create %s\n", output_name);
 			exit(2);
 		}
 	}
@@ -384,7 +385,7 @@ comploop:
 			if(op)
 				rep->A.ad1 = op;
 			else {
-				fprintf(stderr, "First RE may not be null\n");
+				fprintf(stderr, "sed: first RE may not be null\n");
 				exit(2);
 			}
 		} else if(p == 0) {
@@ -413,7 +414,7 @@ comploop:
 		}
 
 		if(p > reend) {
-			fprintf(stderr, "Too much text: %s\n", linebuf);
+			fprintf(stderr, "sed: too much text: %s\n", linebuf);
 			exit(2);
 		}
 
@@ -423,7 +424,7 @@ swit:
 		switch(*cp++) {
 
 			default:
-				fprintf(stderr, "Unrecognized command: %s\n", linebuf);
+				fprintf(stderr, "sed: unrecognized command: %s\n", linebuf);
 				exit(2);
 
 			case '!':
@@ -435,7 +436,7 @@ swit:
 				rep->A.negfl = !(rep->A.negfl);
 				cmpend[depth++] = &rep->B.lb1;
 				if(++rep >= ptrend) {
-					fprintf(stderr, "Too many commands: %s\n", linebuf);
+					fprintf(stderr, "sed: too many commands: %s\n", linebuf);
 					exit(2);
 				}
 				rep->A.ad1 = p;
@@ -450,7 +451,7 @@ swit:
 				}
 
 				if(--depth < 0) {
-					fprintf(stderr, "Too many }'s\n");
+					fprintf(stderr, "sed: too many }'s\n");
 					exit(2);
 				}
 				*cmpend[depth] = rep;
@@ -486,14 +487,14 @@ swit:
 
 				if(lpt = search(lab)) {
 					if(lpt->address) {
-						fprintf(stderr, "Duplicate labels: %s\n", linebuf);
+						fprintf(stderr, "sed: duplicate labels: %s\n", linebuf);
 						exit(2);
 					}
 				} else {
 					lab->chain = 0;
 					lpt = lab;
 					if(++lab >= labend) {
-						fprintf(stderr, "Too many labels: %s\n", linebuf);
+						fprintf(stderr, "sed: too many labels: %s\n", linebuf);
 						exit(2);
 					}
 				}
@@ -598,7 +599,7 @@ jtcommon:
 					lab->chain = rep;
 					lab->address = 0;
 					if(++lab >= labend) {
-						fprintf(stderr, "Too many labels: %s\n", linebuf);
+						fprintf(stderr, "sed: too many labels: %s\n", linebuf);
 						exit(2);
 					}
 				}
@@ -669,7 +670,7 @@ jtcommon:
 					    rep->A.re1 = op;
 					else {
 					    fprintf(stderr,
-						"First RE may not be null\n");
+						"sed: first RE may not be null\n");
 					    exit(2);
 					}
 				} else {
@@ -708,7 +709,7 @@ jtcommon:
 						exit(2);
 					}
 					if(nfiles >= 10) {
-						fprintf(stderr, "Too many files in w commands\n");
+						fprintf(stderr, "sed: too many files in w commands\n");
 						exit(2);
 					}
 
@@ -719,7 +720,7 @@ jtcommon:
 							goto done;
 						}
 					if((rep->A.fcode = fopen(fname[nfiles], "w")) == NULL) {
-						fprintf(stderr, "cannot open %s\n", fname[nfiles]);
+						fprintf(stderr, "sed: cannot create %s\n", fname[nfiles]);
 						exit(2);
 					}
 					fcode[nfiles++] = rep->A.fcode;
@@ -733,7 +734,7 @@ jtcommon:
 					exit(2);
 				}
 				if(nfiles >= 10){
-					fprintf(stderr, "Too many files in w commands\n");
+					fprintf(stderr, "sed: too many files in w commands\n");
 					exit(2);
 				}
 
@@ -745,7 +746,7 @@ jtcommon:
 					}
 
 				if((rep->A.fcode = fopen(fname[nfiles], "w")) == NULL) {
-					fprintf(stderr, "Cannot create %s\n", fname[nfiles]);
+					fprintf(stderr, "sed: cannot create %s\n", fname[nfiles]);
 					exit(2);
 				}
 				fcode[nfiles++] = rep->A.fcode;
@@ -773,7 +774,7 @@ jtcommon:
 		}
 done:
 		if(++rep >= ptrend) {
-			fprintf(stderr, "Too many commands, last: %s\n", linebuf);
+			fprintf(stderr, "sed: too many commands, last: %s\n", linebuf);
 			exit(2);
 		}
 
@@ -932,7 +933,7 @@ char	*expbuf;
 
 		case '[':
 			if(&ep[17] >= &expbuf[ESIZE]) {
-				fprintf(stderr, "RE too long: %s\n", linebuf);
+				fprintf(stderr, "sed: RE too long: %s\n", linebuf);
 				exit(2);
 			}
 
@@ -1083,7 +1084,7 @@ char	*expbuf;
 		*expbuf++ = nlno;
 		tlno[nlno++] = lno;
 		if(nlno >= NLINES) {
-			fprintf(stderr, "Too many line numbers\n");
+			fprintf(stderr, "sed: too many line numbers\n");
 			exit(2);
 		}
 		*expbuf++ = CEOF;
@@ -1157,7 +1158,7 @@ dechain()
 	for(lptr = labtab; lptr < lab; lptr++) {
 
 		if(lptr->address == 0) {
-			fprintf(stderr, "Undefined label: %s\n", lptr->asc);
+			fprintf(stderr, "sed: undefined label: %s\n", lptr->asc);
 			exit(2);
 		}
 

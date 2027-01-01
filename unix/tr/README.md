@@ -46,7 +46,7 @@ literal percent. This convention also applies on DOS.
 
 Both sets use this convention: `A-Z` means `a-z`; `%A-%Z` means `A-Z`.
 NUL bytes are ignored. Character classes such as `[:alpha:]` are unsupported.
-A final unterminated line stays unterminated.
+A final unterminated line receives CRLF, which `-d` can delete like any other.
 
 ## Build
 

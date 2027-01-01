@@ -5,7 +5,7 @@ Edit text using a script, without changing the input files.
 ## Usage
 
 ```
-sed [-ng] [-o file] [-p] [-e script] [-f scriptfile] [script] [file ...]
+sed [-ng] [-p] [-o file] [-e script] [-f file] [script] [file ...]
 ```
 
 Use `-e` to add a command-line script or `-f` to read one from a file; both

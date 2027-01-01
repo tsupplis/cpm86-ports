@@ -42,7 +42,7 @@ check(['A-Z', '%A-%Z', 'IN.TXT'], 'abc xyz\n', 'ABC XYZ\n')
 check(['%A-%Z', 'A-Z', 'IN.TXT'], 'ABC XYZ\n', 'abc xyz\n')
 check(['%A', 'Z', 'IN.TXT'], 'Aa\n', 'za\n')
 check([r'\%', 'X', 'IN.TXT'], '100%\n', '100x\n')
-EOL_CASES = [(b'a\na\nb\n', b'b\r\nb\r\nb\r\n'), (b'a\r\na\r\nb\r\n', b'b\r\nb\r\nb\r\n'), (b'a\na\nb', b'b\r\nb\r\nb'), (b'a\r\na\r\nb\x1aignored\r\n', b'b\r\nb\r\nb'), (b'\x1aignored', b''), (b'', b'')]
+EOL_CASES = [(b'a\na\nb\n', b'b\r\nb\r\nb\r\n'), (b'a\r\na\r\nb\r\n', b'b\r\nb\r\nb\r\n'), (b'a\na\nb', b'b\r\nb\r\nb\r\n'), (b'a\r\na\r\nb\x1aignored\r\n', b'b\r\nb\r\nb\r\n'), (b'\x1aignored', b''), (b'', b'')]
 EOL_ARGS = ['-o','OUT.TXT','a','b','IN.TXT']
 # Verify actual output bytes, without removing CR or normalizing newlines.
 for suffix in ('.cmd', '.com', '2.com'):

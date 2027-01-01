@@ -8,7 +8,7 @@ Sort text lines, merge sorted files, or check their order.
 sort [-bdfinrumc] [-tX] [-o file] [-p] [+field[.char] [-end]] [file ...]
 ```
 
-With no input file, or a `-` operand, read the console.
+With no input file, read the console.
 
 | Option | Meaning |
 | --- | --- |

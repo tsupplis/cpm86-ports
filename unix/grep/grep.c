@@ -134,10 +134,20 @@ int argc;
 char **argv;
 {
     char *output_name = NULL;
+    char *pattern = NULL;
+    char **operands;        /* the arguments that are not options, moved to the front */
+    int noperands;
     int operand;
     int c;
 
-    while (--argc > 0 && (++argv)[0][0]=='-') {
+    operands = argv;
+    noperands = 0;
+    while (--argc > 0) {
+        ++argv;
+        if (argv[0][0] != '-' || argv[0][1] == 0) {
+            operands[noperands++] = *argv;
+            continue;
+        }
         /* the CP/M-86 CCP folds the command tail, so accept either case */
         c = argv[0][1];
         if (c >= 'A' && c <= 'Z')
@@ -190,33 +200,34 @@ char **argv;
             continue;
 
         case 'e':
-            --argc;
-            ++argv;
-            goto out;
+            if (--argc <= 0)
+                usage(2);
+            pattern = *++argv;
+            continue;
 
         case 'o':
-            --argc;
-            ++argv;
-            if (argc <= 0)
-                errexit("grep: -o requires a filename\n", (char *)NULL);
-            output_name = *argv;
+            if (--argc <= 0)
+                usage(2);
+            output_name = *++argv;
             oflag++;
             pflag = 0;  /* -o and -p are incompatible; -o wins */
             continue;
 
         default:
-            errexit("grep: unknown flag\n", (char *)NULL);
-            continue;
+            usage(2);
         }
     }
-out:
-    if (argc<=0)
-        usage(2);
-    casefold(*argv);
-    *argv = cfbuf;
+    if (pattern == NULL) {
+        if (noperands == 0)
+            usage(2);
+        pattern = *operands++;
+        noperands--;
+    }
+    casefold(pattern);
+    pattern = cfbuf;
     if (yflag) {
         register char *p, *s;
-        for (s = ybuf, p = *argv; *p; ) {
+        for (s = ybuf, p = pattern; *p; ) {
             if (*p == '\\') {
                 *s++ = *p++;
                 if (*p)
@@ -235,26 +246,24 @@ out:
                 errexit("grep: argument too long\n", (char *)NULL);
         }
         *s = '\0';
-        *argv = ybuf;
+        pattern = ybuf;
     }
-    compile(*argv);
+    compile(pattern);
     if (output_name) {
-        for (operand = 0; operand < argc - 1; ++operand)
-            check_output(output_name, argv[operand + 1]);
+        for (operand = 0; operand < noperands; ++operand)
+            check_output(output_name, operands[operand]);
         if (!freopen(output_name, "w", stdout)) {
-            fprintf(stderr, "grep: cannot open output file: %s\n", output_name);
+            fprintf(stderr, "grep: cannot create %s\n", output_name);
             exit(2);
         }
     }
-    nfile = --argc;
-    if (argc<=0) {
+    nfile = noperands;
+    if (noperands <= 0) {
         if (lflag)
             exit(1);
         execute((char *)NULL);
-    } else while (--argc >= 0) {
-        argv++;
-        execute(*argv);
-    }
+    } else for (operand = 0; operand < noperands; ++operand)
+        execute(operands[operand]);
     exit(retcode != 0 ? retcode : nsucc == 0);
 }
 
@@ -402,7 +411,7 @@ char *file;
     ended = 0;
     if (file) {
         if (freopen(file, "r", stdin) == NULL) {
-            fprintf(stderr, "grep: can't open %s\n", file);
+            fprintf(stderr, "grep: cannot open %s\n", file);
             retcode = 2;
             return;     /* otherwise we would read the console instead */
         }
@@ -726,26 +735,10 @@ void
 usage(rc)
 int rc;
 {
-    fprintf(stderr, "grep - print lines matching a pattern\n");
-    fprintf(stderr, "usage: grep [-bchilnopsvwy] [-e] pattern [file ...]\n\n");
-    fprintf(stderr, "-b  show the block number of each match\n");
-    fprintf(stderr, "-c  print only a count of matching lines\n");
-    fprintf(stderr, "-h  never prefix output lines with the file name\n");
-    fprintf(stderr, "-i  ignore case (same as -y)\n");
-    fprintf(stderr, "-l  print only the names of files that match\n");
-    fprintf(stderr, "-n  prefix each line with its line number\n");
-    fprintf(stderr, "-o  write output to file (CP/M-86: no pipes; incompatible with -p)\n");
-    fprintf(stderr, "-p  pause after %d lines until a key is pressed\n", PAGELEN);
-    fprintf(stderr, "-s  print nothing, only set the exit status\n");
-    fprintf(stderr, "-v  print the lines that do NOT match\n");
-    fprintf(stderr, "-w  match only whole words\n");
-    fprintf(stderr, "-e  the next argument is the pattern\n");
-    fprintf(stderr, "-?  this help\n\n");
-    fprintf(stderr, "Pattern: ^ $ . * [set] [^set] \\< \\> \\(..\\) \\1-\\9\n");
-    fprintf(stderr, "Case:    letters match lower case, %% toggles the case of\n");
-    fprintf(stderr, "         the rest of the word, any other character resets:\n");
-    fprintf(stderr, "         %%AAA-BBB is AAA-bbb, %%AAA_BBB1C is AAA_BBB1C,\n");
-    fprintf(stderr, "         %%AAA_BBB1%%C is AAA_BBB1c, \\%% is a literal %%\n");
-    fprintf(stderr, "Status:  0 matched, 1 no match, 2 error\n");
+    fprintf(stderr, "usage: grep [-bchilnsvwy] [-p] [-o file] [-e] pattern [file ...]\n");
+    fprintf(stderr, "-c count, -l names, -n line numbers, -b block numbers, -h no names\n");
+    fprintf(stderr, "-v other lines, -w whole words, -i or -y any case, -s status only\n");
+    fprintf(stderr, "-e pattern follows, -p page, -o output, -? help\n");
+    fprintf(stderr, "pattern: ^ $ . * [set] [^set] \\< \\> \\(..\\) \\1-\\9; %%A is capital A\n");
     exit(rc);
 }

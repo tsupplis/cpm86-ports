@@ -8,7 +8,7 @@ devel-1  = $(addprefix devel/,figforth focal patcher sprolog tinasm tinybas xlis
 devel-2  = $(addprefix devel/,ansi2kr cpu lex ratfor res86 vtl2)
 comms-1  = $(addprefix comms/,kermit modem9 uucp)
 system-1 = $(addprefix system/,arc confview disk7 diskstat du filer frag fv lbr page sd seemem setboot sweep wash15 xsq)
-unix-1   = $(addprefix unix/,banner crc dc diff grep sed sort tr uniq)
+unix-1   = $(addprefix unix/,awk banner comm crc dc diff grep join sed sort tr uniq)
 games-1  = $(addprefix games/,advent ladder life rogue sokoban trek)
 games-2  = games/blackjak games/foundry games/rock games/rubble games/spacewar
 libs-1   = libraries/curses libraries/expr libraries/ndbm libraries/regexp
@@ -30,7 +30,7 @@ libraries:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter $(addprefix %/,agenda dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry rock rubble spacewar sheet sweep sprolog),$(SUBDIRS))
+TEST_SUBDIRS=$(filter $(addprefix %/,agenda dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort comm join awk tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry rock rubble spacewar sheet sweep sprolog),$(SUBDIRS))
 
 test: libraries
 	python3 tools/test-makefiles.py
@@ -133,6 +133,13 @@ test-sheet-pce:
 test-sweep-pce:
 	$(MAKE) -C system/sweep
 	python3 tools/test-sweep-pce.py all
+
+.PHONY: test-unix-pce
+test-unix-pce:
+	$(MAKE) -C unix/awk
+	$(MAKE) -C unix/comm
+	$(MAKE) -C unix/join
+	python3 tools/test-unix-pce.py
 
 .PHONY: test-games-pce
 test-games-pce:

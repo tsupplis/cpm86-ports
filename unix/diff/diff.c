@@ -101,23 +101,14 @@ struct stat *sb;
 }
 
 static void
-usage()
+usage(rc)
+	int rc;
 {
-	fprintf(stderr, "diff - compare two files\n");
-	fprintf(stderr, "usage: diff [-bwite] [-c[N]] [-fn] [-o outfile] [-p] [-?] file1 file2\n\n");
-	fprintf(stderr, "-b      ignore trailing blanks and compress other blanks\n");
-	fprintf(stderr, "-w      ignore all blanks\n");
-	fprintf(stderr, "-i      ignore case\n");
-	fprintf(stderr, "-t      expand tabs on output\n");
-	fprintf(stderr, "-e      produce an ed script\n");
-	fprintf(stderr, "-f      produce a reverse ed script\n");
-	fprintf(stderr, "-n      produce a numbered reverse ed script\n");
-	fprintf(stderr, "-c[N]   produce context diff (default 3 lines)\n");
-	fprintf(stderr, "-D name produce merged output with #ifdef NAME\n");
-	fprintf(stderr, "-o file write output to file (CP/M-86: no pipes)\n");
-	fprintf(stderr, "-p      pause after 23 lines (CP/M-86: no pipes; incompatible with -o)\n");
-	fprintf(stderr, "-?      print this usage summary\n");
-	exit(0);
+	fprintf(stderr, "usage: diff [-bwit] [-e|-f|-n|-c[N]|-D name] [-p] [-o file] file1 file2\n");
+	fprintf(stderr, "-b blanks alike, -w no blanks, -i any case, -t expand tabs\n");
+	fprintf(stderr, "-e ed script, -f reversed, -n numbered, -c context, -D #ifdef merge\n");
+	fprintf(stderr, "-p page, -o output, -? help\n");
+	exit(rc);
 }
 
 void	noroom();
@@ -182,11 +173,20 @@ main(argc, argv)
 	int operand;
 	register char *argp;
 	int optc;
+	static char *files[2];	/* the arguments that are not options */
+	int nfiles = 0;
 
 	ifdef1 = "FILE1"; ifdef2 = "FILE2";
 	status = 2;
 	argc--, argv++;
-	while (argc > 0 && argv[0][0] == '-') {
+	while (argc > 0) {
+		if (argv[0][0] != '-' || argv[0][1] == 0) {
+			if (nfiles == 2)
+				usage(2);
+			files[nfiles++] = *argv++;
+			argc--;
+			continue;
+		}
 		argp = &argv[0][1];
 		argv++, argc--;
 		while (*argp) {
@@ -202,10 +202,8 @@ main(argc, argv)
 				opt = D_IFDEF;
                 if (*argp) ifdef2 = argp;
                 else {
-                    if (argc <= 0) {
-                        fprintf(stderr, "diff: -D requires a name\n");
-                        done(0);
-                    }
+                    if (argc <= 0)
+                        usage(2);
                     ifdef2 = *argv++; argc--;
                 }
                 casefold(ifdef2);
@@ -250,10 +248,8 @@ main(argc, argv)
 			case 'o':
 				/* -o outfile: redirect stdout to file */
 				/* outfile is the *next* argv token */
-				if (argc-- <= 0) {
-					fprintf(stderr, "diff: -o requires a filename\n");
-					done(0);
-				}
+				if (argc-- <= 0)
+					usage(2);
 				output_name = *argv;
 				argv++;
 				pflag = 0;	/* -o and -p incompatible; -o wins */
@@ -263,34 +259,32 @@ main(argc, argv)
 				pflag++;
 				continue;
 			case '?':
-				usage();
-				continue;
+				usage(0);
 			default:
-				fprintf(stderr, "diff: -%c: unknown option\n", optc);
-				done(0);
+				usage(2);
 			}
 		}
 	}
-	if (argc != 2) {
-		fprintf(stderr, "diff: two filename arguments required\n");
-		done(0);
-	}
+	if (nfiles != 2)
+		usage(2);
+	argv = files;
+	argc = nfiles;
 	if (output_name) {
 		for (operand = 0; operand < argc; ++operand)
 			check_output(output_name, argv[operand]);
 		if (!freopen(output_name, "w", stdout)) {
-			fprintf(stderr, "diff: cannot open output file: %s\n", output_name);
+			fprintf(stderr, "diff: cannot create %s\n", output_name);
 			exit(2);
 		}
 	}
 	file1 = argv[0];
 	file2 = argv[1];
 	if (stat(file1, &stb1) < 0) {
-		fprintf(stderr, "diff: cannot access %s\n", file1);
+		fprintf(stderr, "diff: cannot open %s\n", file1);
 		done(0);
 	}
 	if (stat(file2, &stb2) < 0) {
-		fprintf(stderr, "diff: cannot access %s\n", file2);
+		fprintf(stderr, "diff: cannot open %s\n", file2);
 		done(0);
 	}
 	/* directory diff not supported on CP/M-86 */

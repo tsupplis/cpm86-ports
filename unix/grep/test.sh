@@ -206,8 +206,8 @@ hello again' \
 echo "== diagnostics =="
 checkdiag '-? prints the help' 0 'usage: grep' -?
 checkdiag 'no arguments prints the help' 2 'usage: grep'
-checkdiag 'unknown flag is rejected' 2 'unknown flag' -Q HELLO MIXED.TXT
-checkdiag 'missing file is reported' 2 "can't open" HELLO NOSUCH.TXT
+checkdiag 'unknown flag is rejected' 2 'usage: grep' -Q HELLO MIXED.TXT
+checkdiag 'missing file is reported' 2 "grep: cannot open NOSUCH.TXT" HELLO NOSUCH.TXT
 
 echo
 if [ $fail -eq 0 ]; then

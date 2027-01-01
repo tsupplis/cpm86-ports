@@ -1,0 +1,124 @@
+/*	awk.def	4.3	83/12/09	*/
+
+#define hack		int	/* a pointer kept in a yacc value */
+#define	xfree(a)	{ if(a!=NULL) { free(a); a=NULL;} }
+#define	strfree(a)	{ if(a!=NULL && a!=EMPTY) { free(a);} a=EMPTY; }
+#define	isnull(x)	((x) == EMPTY || (x) == NULL)
+
+typedef	double	awkfloat;
+
+#define	RECSIZE	1024	/* a record, and a line of output built in memory */
+#define	MAXFLD	100	/* fields in a record, with $0 */
+#define	NUMLEN	330	/* the longest text of one number: a double with %f */
+
+extern char	**FS;
+extern char	**RS;
+extern char	**ORS;
+extern char	**OFS;
+extern char	**OFMT;
+extern awkfloat *NR;
+extern awkfloat *NF;
+extern char	**FILENAME;
+
+extern char	record[];
+extern char	EMPTY[];
+extern int	lineno;
+extern int	errorflag;
+extern int	donefld;	/* 1 if record broken into fields */
+extern int	donerec;	/* 1 if record is valid (no fld has changed */
+extern int	mustfld;	/* 1 if NF is used, so always break */
+
+typedef struct val {	/* general value during processing */
+	char	*nval;	/* name, for variables only */
+	char	*sval;	/* string value */
+	awkfloat	fval;	/* value as number */
+	unsigned	tval;	/* type info */
+	struct val	*nextval;	/* ptr to next if chained */
+} cell;
+extern cell *symtab[];
+cell	*setsymtab(), *lookup(), **makesymtab(), *fieldadr();
+
+extern cell	*recloc;	/* location of input record */
+extern cell	*nrloc;		/* NR */
+extern cell	*nfloc;		/* NF */
+
+#define	STR	01	/* string value is valid */
+#define	NUM	02	/* number value is valid */
+#define FLD	04	/* FLD means don't free string space */
+#define	CON	010	/* this is a constant */
+#define	ARR	020	/* this is an array */
+
+awkfloat setfval(), getfval(), atof();
+char	*setsval(), *getsval();
+char	*tostring(), *alloc(), *cclenter(), *malloc();
+
+/* function types */
+#define	FLENGTH	1
+#define	FSQRT	2
+#define	FEXP	3
+#define	FLOG	4
+#define	FINT	5
+
+typedef struct {
+	char otype;
+	char osub;
+	cell *optr;
+} obj;
+
+#define BOTCH	1
+struct nd {
+	char ntype;
+	char subtype;
+	struct nd *nnext;
+	int nobj;
+	struct nd *narg[BOTCH];	/* C won't take a zero length array */
+};
+typedef struct nd node;
+extern node	*winner;
+extern node	*nullstat;
+
+/* otypes */
+#define OCELL	0
+#define OBOOL	2
+#define OJUMP	3
+
+/* cell subtypes */
+#define CTEMP	4
+#define CVAR	2
+#define CFLD	1
+#define CCON	0
+
+/* bool subtypes */
+#define BTRUE	1
+#define BFALSE	2
+
+/* jump subtypes */
+#define JEXIT	1
+#define JNEXT	2
+#define	JBREAK	3
+#define	JCONT	4
+
+/* node types */
+#define NVALUE	1
+#define NSTAT	2
+#define NEXPR	3
+#define NPA2	4
+
+extern obj	true, false;
+extern int	pairstack[], paircnt;
+
+#define cantexec(n)	(n->ntype == NVALUE)
+#define isexpr(n)	(n->ntype == NEXPR)
+#define isjump(n)	(n.otype == OJUMP)
+#define isexit(n)	(n.otype == OJUMP && n.osub == JEXIT)
+#define	isbreak(n)	(n.otype == OJUMP && n.osub == JBREAK)
+#define	iscont(n)	(n.otype == OJUMP && n.osub == JCONT)
+#define	isnext(n)	(n.otype == OJUMP && n.osub == JNEXT)
+#define isstr(n)	(n.optr->tval & STR)
+#define istrue(n)	(n.otype == OBOOL && n.osub == BTRUE)
+#define istemp(n)	(n.otype == OCELL && n.osub == CTEMP)
+#define isfld(n)	(!donefld && n.osub==CFLD && n.otype==OCELL && n.optr->nval==EMPTY)
+
+#define MAXSYM	50
+#define	HAT	0177	/* matches ^ in regular expr */
+			/* watch out for mach dep */

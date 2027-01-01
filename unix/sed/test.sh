@@ -198,7 +198,7 @@ done
 echo "== diagnostics =="
 checkdiag '-? prints usage' 0 'usage: sed' -?
 checkdiag 'missing file is reported' 2 'open' -e 'S/A/B/' NOSUCH.TXT
-checkdiag '-o without filename is reported' 2 'requires' -o
+checkdiag '-o without filename is reported' 2 'usage: sed' -o
 
 echo
 if [ $fail -eq 0 ]; then

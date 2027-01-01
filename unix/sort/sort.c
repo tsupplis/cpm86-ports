@@ -160,7 +160,8 @@ struct field proto = {
     0,0
 };
 int nfields;
-int     error = 1;
+char    console[] = "";    /* stands in eargv for the console, when no file is named */
+int     error = 2;     /* the exit status: trouble until shown otherwise */
 char    *setfil();
 
 #define blank(c)    ((c) == ' ' || (c) == '\t')
@@ -230,12 +231,12 @@ char **argv;
             a = arg[1];
             if (a >= 'A' && a <= 'Z') a += 'a' - 'A';
             if ((a == 'o') && arg[2] == 0) {
-                if (--argc <= 0) usage(1);
+                if (--argc <= 0) usage(2);
                 outfil = *++argv;
             } else if (a == '?' && arg[2] == 0) usage(0);
             else field(arg+1,nfields>0);
         } else if (*arg == '+') {
-            if (++nfields >= NF) { diag("too many keys", ""); exit(1); }
+            if (++nfields >= NF) { diag("too many keys", ""); exit(2); }
             copyproto();
             field(arg+1,0);
         } else eargv[eargc++] = arg;
@@ -257,10 +258,10 @@ char **argv;
         p->bflg[0] = p->bflg[1] = q->bflg[0];
     }
     if(eargc == 0)
-        eargv[eargc++] = "-";
+        eargv[eargc++] = console;
     if(cflg && eargc>1) {
         diag("can check only 1 file","");
-        exit(1);
+        exit(2);
     }
     safeoutfil();
 
@@ -342,7 +343,7 @@ sort()
             if(*cp)
                 putline(cp);
             if (ferror(os)) {
-                error = 1;
+                error = 2;
                 term(0);
             }
         }
@@ -409,7 +410,7 @@ int a, b;
             (*compare)(ibuf[i-1]->l,ibuf[i-2]->l))) {
             putline(cp);
             if (ferror(os)) {
-                error = 1;
+                error = 2;
                 term(0);
             }
         }
@@ -464,6 +465,7 @@ char *s, *t;
     for(u=t; *u!='\n';u++) ;
     *u = 0;
     diag(s,t);
+    error = 1;      /* the answer of -c, not trouble */
     term(0);
 }
 
@@ -494,7 +496,7 @@ newfile()
         term(0);
     }
     if((os=fopen(f, "w")) == NULL) {
-        diag("can't create ",f);
+        diag("cannot create ",f);
         term(0);
     }
     nfiles++;
@@ -505,7 +507,7 @@ setfil(i)
 int i;
 {
     if(i < eargc)
-        if(eargv[i][0] == '-' && eargv[i][1] == '\0')
+        if(eargv[i] == console)
             return(0);
         else
             return(eargv[i]);
@@ -523,7 +525,7 @@ oldfile()
     if (cflg) { os = stdout; return; }
     if(outfil) {
         if((os=fopen(outfil, "w")) == NULL) {
-            diag("can't create ",outfil);
+            diag("cannot create ",outfil);
             term(0);
         }
     } else
@@ -796,10 +798,10 @@ int k;
         case 't':
             /* sed's case convention for the one-character separator. */
             ++s;
-            if (!*s) usage(1);
+            if (!*s) usage(2);
             if (*s == '%') {
                 ++s;
-                if (!*s) usage(1);
+                if (!*s) usage(2);
                 tabchar = *s;
                 if (tabchar >= 'a' && tabchar <= 'z') tabchar -= 'a'-'A';
             } else if (*s == '\\' && s[1] == '%') {
@@ -824,7 +826,7 @@ int k;
             d = 1;
 
         default:
-            if (!isdigit(*s)) usage(1);
+            if (!isdigit(*s)) usage(2);
             if (d) p->n[k] = number(&s);
             else p->m[k] = number(&s);
         }
