@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <string.h>
+#include "dice.h"
 #include "gfx.h"
+#include "part.h"
 #include "rbview.h"
 #include "sine.h"
 #include "sketch.h"
@@ -23,7 +25,7 @@ static const unsigned char dents[ROCK_SHAPES][CORNERS] = {
 /* The corners of a ship pointing up, in rows right and down of its position:
  * nose, right wing, notch, left wing. The flame leaves the notch. */
 static const signed char ship_right[] = { 0, 4, 0, -4 };
-static const signed char ship_down[] = { -6, 5, 3, 5 };
+static const signed char ship_down[] = { -SHIP_NOSE, 5, 3, 5 };
 #define SHIP_CORNERS 4
 #define NOTCH 2
 #define FLAME_DOWN 9
@@ -48,19 +50,12 @@ static int turn_of;                 /* 0 or 1: which half moves in this picture 
 
 static unsigned roll(void)
 {
-    chance ^= chance << 7;
-    chance ^= chance >> 9;
-    chance ^= chance << 8;
-    return chance &= 0xffffu;
+    return chance = dice_next(chance);
 }
 
 static int color(int ink)
 {
-    switch (tube->colors) {
-    case 16: return sixteen[ink];
-    case 4: return four[ink];
-    }
-    return ink != BLACK;
+    return tube_color(tube, sixteen, four, ink);
 }
 
 static void line(int x0, int y0, int x1, int y1, int ink)
@@ -73,9 +68,15 @@ static int pixel_x(unsigned x)
     return (int)((x >> 7) * (unsigned)(tube->width >> 3) >> 6);
 }
 
+/* Lines that space takes below the status line: an even number. */
+static int space_down(void)
+{
+    return (tube->height - top) & ~1;
+}
+
 static int pixel_y(unsigned y)
 {
-    return top + (int)((y >> 8) * (unsigned)((tube->height - top) >> 1) >> 7);
+    return top + (int)((y >> 8) * (unsigned)(space_down() >> 1) >> 7);
 }
 
 /* Pixels of a length given in 32nds of a row. */
@@ -113,7 +114,7 @@ int view_open(enum tube_detail detail, int reduced)
     high = tube->height * 16 / 200;
     top = tube->height / 20;
     dash = tube->width / 320 - 1;
-    wrap_frame(0, top, tube->width - 1, tube->height - 1);
+    wrap_frame(0, top, tube->width - 1, top + space_down() - 1);
     shape_rocks();
     sketch_open(line);
     pose.known = 0;
@@ -192,19 +193,20 @@ static void status(const struct game *g)
     sprintf(text, "%ld", g->score);
     strcat(text, "      ");             /* over the digits of a game before */
     gfx_text(0, 0, text, color(TEXT_INK));
-    sprintf(text, "wave %-2d ships %d", g->wave, g->lives);
-    gfx_text(tube->columns - 16, 0, text, color(TEXT_INK));
+    sprintf(text, "  wave %d ships %d", g->wave, g->lives);   /* over a longer text before */
+    gfx_text(tube->columns - (int)strlen(text), 0, text, color(TEXT_INK));
     shown_score = g->score;
     shown_lives = g->lives;
     shown_wave = g->wave;
 }
 
 /* Whether the picture of a rock has to follow it now: on its turn, and at
- * once when it appears, breaks or goes. */
+ * once when it appears, breaks or goes. A rock keeps its speed, so another
+ * speed in the same place of the table is another rock. */
 static int follows(const struct rock *is, const struct rock *was, int index)
 {
     return (index & 1) == turn_of || is->live != was->live || is->size != was->size
-        || is->shape != was->shape;
+        || is->shape != was->shape || is->at.dx != was->at.dx || is->at.dy != was->at.dy;
 }
 
 /* One group for each rock, each shot and the ship. */

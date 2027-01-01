@@ -18,11 +18,11 @@ static void steps(int count, int controls)
 
 static void test_sine(void)
 {
-    unsigned a;
+    unsigned long a;                    /* the 8086 counts an unsigned to 65535 */
     double pi = acos(-1.0);
 
-    for (a = 0; a < 65536u; a += 64)
-        assert(fabs(sine(a) - 32767 * sin(a * pi / 32768)) <= 0.51);
+    for (a = 0; a < 65536ul; a += 64)
+        assert(fabs(sine((unsigned)a) - 32767 * sin(a * pi / 32768)) <= 0.51);
     assert(sine(0) == 0 && sine(16384) == 32767 && sine(49152u) == -32767);
     assert(cosine(0) == 32767 && cosine(32768u) == -32767);
 }
@@ -38,7 +38,7 @@ static void test_start(void)
     assert(g.object[2].kind == NONE);
 }
 
-/* Facing down, the first ship gains cos >> 13 = -15 a frame and moves an
+/* Facing down, the first ship gains part(cos, 11) = -15 a frame and moves an
  * eighth of its speed, rounded towards zero. */
 static void test_thrust(void)
 {
@@ -197,19 +197,36 @@ static void test_collision(void)
 {
     int i;
 
-    place(3072, 0);
+    place(3072L, 0L);
     steps(1, 0);
     assert(g.object[0].kind == SHIP);
-    place(3071, 1537);
+    place(3071L, 1537L);
     steps(1, 0);
     assert(g.object[0].kind == SHIP);
-    place(-3071, 1536);
+    place(-3071L, 1536L);
     for (i = 0; i < 7; i++) {           /* two ships: 2048 >> 8, less one */
         steps(1, 0);
         assert(g.object[0].kind == EXPLOSION && g.object[1].kind == EXPLOSION);
     }
     steps(1, 0);
     assert(g.object[0].kind == NONE && g.object[1].kind == NONE);
+}
+
+/* Space has no edge: the ships are 2000 apart across the seam, and on the
+ * seam itself in the corner where the star throws a ship. */
+static void test_collision_wraps(void)
+{
+    game_start(&g, QUIET, 1);
+    g.object[0].x = SPACE_HALF - 1000;
+    g.object[1].x = -SPACE_HALF + 1000;
+    g.object[1].y = g.object[0].y;
+    steps(1, 0);
+    assert(g.object[0].kind == EXPLOSION && g.object[1].kind == EXPLOSION);
+    game_start(&g, QUIET, 1);
+    g.object[0].x = g.object[0].y = SPACE_HALF - 1;
+    g.object[1].x = g.object[1].y = -SPACE_HALF + 100;
+    steps(1, 0);
+    assert(g.object[0].kind == EXPLOSION && g.object[1].kind == EXPLOSION);
 }
 
 static void test_torpedo_hits(void)
@@ -311,6 +328,7 @@ int main(void)
     test_torpedo();
     test_magazine();
     test_collision();
+    test_collision_wraps();
     test_torpedo_hits();
     test_draw_scores_both();
     test_wrap();

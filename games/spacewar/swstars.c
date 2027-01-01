@@ -2,7 +2,8 @@
 #include "swsky.h"
 #include "swstars.h"
 
-#define WINDOW 1024             /* sky units across the screen */
+#define WINDOW SKY_WINDOW
+#define SCREEN_UNITS (65536L / WINDOW)   /* of screen_x and screen_y to a sky unit */
 #define FRAMES_PER_UNIT 32      /* the sky moves one unit to the right */
 #define MENDED 8                /* stars looked at each frame */
 #define NOWHERE (-32767 - 1)
@@ -16,7 +17,7 @@ static int place(const struct sky_star *s)
     int d = s->along - offset;
 
     d += d < 0 ? WINDOW : WINDOW - SKY_AROUND;
-    return d > 0 && d < WINDOW ? screen_x((d - WINDOW / 2) * 64) : NOWHERE;
+    return d > 0 && d < WINDOW ? screen_x((d - WINDOW / 2) * (int)SCREEN_UNITS) : NOWHERE;
 }
 
 static enum ink brightness(int star)
@@ -31,7 +32,7 @@ static enum ink brightness(int star)
 /* Draws the star again, at its new place if the sky moved. */
 static void mend(int star)
 {
-    int x = place(&sky[star]), y = screen_y(sky[star].up * 64);
+    int x = place(&sky[star]), y = screen_y(sky[star].up * (int)SCREEN_UNITS);
 
     if (column[star] != x && column[star] != NOWHERE)
         screen_line(column[star], y, column[star], y, BLACK);

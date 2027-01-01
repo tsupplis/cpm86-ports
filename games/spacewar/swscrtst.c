@@ -22,6 +22,14 @@ const struct tube *tube_open(enum tube_detail detail, int reduced)
     return &tube;
 }
 
+int tube_color(const struct tube *tube, const unsigned char *sixteen,
+               const unsigned char *four, int ink)
+{
+    (void)tube;
+    (void)four;
+    return sixteen[ink];
+}
+
 void tube_close(void)
 {
 }

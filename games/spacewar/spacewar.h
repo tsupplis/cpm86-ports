@@ -22,17 +22,11 @@
 /* The sense switches of the PDP-1 console. Switch 3 does nothing in 3.1 and
  * switch 4 only hides the background stars. */
 #define SWITCH(n) (1 << ((n) - 1))
-#define SW_MOMENTUM SWITCH(1)       /* a turn keeps going */
+#define SW_MOMENTUM SWITCH(1)       /* a turn key speeds the spin up; none slows it */
 #define SW_LIGHT_STAR SWITCH(2)     /* a quarter of the gravity */
 #define SW_NO_STARS SWITCH(4)
 #define SW_STAR_KILLS SWITCH(5)     /* otherwise the star throws a ship to a corner */
 #define SW_NO_STAR SWITCH(6)
-
-#define FUEL 8192
-#define TORPEDOES 32
-#define JUMPS 8                     /* through hyperspace */
-#define SHIP_SIZE 1024              /* sizes set how large and long an explosion is */
-#define TORPEDO_SIZE 16
 
 enum kind { NONE, SHIP, TORPEDO, EXPLOSION, HIDDEN, EMERGING };
 

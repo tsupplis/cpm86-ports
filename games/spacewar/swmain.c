@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "host.h"
 #include "keys.h"
+#include "option.h"
 #include "pace.h"
 #include "spacewar.h"
 #include "swctl.h"
@@ -29,30 +30,19 @@ static int switches(char *digits, int *set)
     return 1;
 }
 
-static int is_option(char *text, int letter)
-{
-    return text[0] == '-' && (text[1] & 0x5f) == letter && !text[2];
-}
-
-static int is_doubled(char *text, int letter)
-{
-    return text[0] == '-' && (text[1] & 0x5f) == letter && (text[2] & 0x5f) == letter
-        && !text[3];
-}
-
 static int parse(struct options *o, int argc, char **argv)
 {
     int i;
 
     o->coarse = o->reduced = o->switches = 0;
     for (i = 1; i < argc; ++i)
-        if (is_option(argv[i], 'C'))
+        if (option_is(argv[i], "C"))
             o->reduced = 1;
-        else if (is_option(argv[i], 'L'))
+        else if (option_is(argv[i], "L"))
             o->coarse = 1;
-        else if (is_doubled(argv[i], 'L'))
+        else if (option_is(argv[i], "LL"))
             o->coarse = 2;
-        else if (is_option(argv[i], 'W') && i + 1 < argc) {
+        else if (option_is(argv[i], "W") && i + 1 < argc) {
             if (!switches(argv[++i], &o->switches))
                 return 0;
         } else
@@ -99,8 +89,8 @@ int main(int argc, char **argv)
     }
     game_start(&game, options.switches, host_ticks());
     play();
-    keys_close();
     screen_close();
+    keys_close();
     printf("Spacewar: needle %d, wedge %d.\n", game.score[0], game.score[1]);
     return 0;
 }

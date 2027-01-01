@@ -1,5 +1,12 @@
+#include "dice.h"
+#include "part.h"
 #include "spacewar.h"
 
+#define FUEL 8192
+#define TORPEDOES 32
+#define JUMPS 8             /* through hyperspace */
+#define SHIP_SIZE 1024      /* sizes set how large and long an explosion is */
+#define TORPEDO_SIZE 16
 #define TURN 652            /* per frame; the original turns 1024 of 102944 */
 #define SPIN 5              /* gained per frame with SW_MOMENTUM; originally 8 of 102944 */
 #define RELOAD 16           /* frames between torpedoes */
@@ -17,18 +24,7 @@
 
 static unsigned roll(struct game *g)
 {
-    unsigned r = g->random;
-
-    r ^= r << 7;
-    r ^= r >> 9;
-    r ^= r << 8;
-    return g->random = r & 0xffffu;
-}
-
-/* The PDP-1 shifts a negative number towards zero. */
-static long shifted(long v, int places)
-{
-    return v < 0 ? -(-v >> places) : v >> places;
+    return g->random = dice_next(g->random);
 }
 
 static long wrapped(long v)
@@ -42,8 +38,8 @@ static long wrapped(long v)
 
 static void drift(struct object *o)
 {
-    o->x = wrapped(o->x + shifted(o->dx, 3));
-    o->y = wrapped(o->y + shifted(o->dy, 3));
+    o->x = wrapped(o->x + part_long(o->dx, 3));
+    o->y = wrapped(o->y + part_long(o->dy, 3));
 }
 
 /* count: how many more frames the explosion shows after this one. */
@@ -67,7 +63,7 @@ static int root(int n)      /* n < 16384 */
  * ship instead. */
 static int pull(const struct game *g, const struct object *o, long *ax, long *ay)
 {
-    int x = (int)shifted(o->x, GRAVITY_UNIT), y = (int)shifted(o->y, GRAVITY_UNIT);
+    int x = (int)part_long(o->x, GRAVITY_UNIT), y = (int)part_long(o->y, GRAVITY_UNIT);
     int square = x * x + y * y;
     long product, divisor;
 
@@ -230,9 +226,13 @@ static int solid(const struct object *o)
     return o->kind == SHIP || o->kind == TORPEDO;
 }
 
+/* The shorter way: space has no edge, as the 18-bit difference of the
+ * PDP-1 has none. */
 static long distance(long a, long b)
 {
-    return a < b ? b - a : a - b;
+    long d = wrapped(a - b);
+
+    return d < 0 ? -d : d;
 }
 
 static int touch(const struct object *a, const struct object *b)
@@ -293,7 +293,8 @@ void game_start(struct game *g, int switches, unsigned seed)
 }
 
 /* The round is decided when a ship is gone or neither can shoot. Whoever
- * still flies when the delay is over scores. */
+ * still flies when the delay is over scores. As in the listing, a ship in
+ * hyperspace is not flying: it neither holds the round nor scores. */
 static int round_over(struct game *g)
 {
     int i, flying = 0, armed = 0;

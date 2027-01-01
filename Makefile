@@ -143,6 +143,7 @@ test-games-pce:
 	$(MAKE) -C games/spacewar
 	$(MAKE) -C games/rubble
 	$(MAKE) -C games/blackjak blackjak.cmd
+	$(MAKE) -C games/trek trek.cmd
 	python3 tools/test-games-pce.py
 
 .PHONY: test-rogue-pce

@@ -50,9 +50,10 @@ The game runs at 18 frames a second. Space wraps around at its edges.
 | `rbview.c` | Draws rocks, shots, the ship and the status line |
 | `rbctl.c` | Key presses to controls |
 | `rbmain.c` | The options and the game loop |
-| `sketch.c`, `wrap.c`, `tube.c`, `pace.c`, `sine.c`, `keys.c`, `host.c` | Shared from `../common`: the picture of lines, lines that wrap, the graphics mode, the pace, sines, keys and facts about the machine |
+| `sketch.c`, `wrap.c`, `tube.c`, `pace.c`, `sine.c`, `part.c`, `dice.c`, `keys.c`, `lever.c`, `option.c`, `host.c` | Shared from `../common`: the picture of lines, lines that wrap, the graphics mode, the pace, sines, rounding shifts, random numbers, keys, controls that last, options and facts about the machine |
 
-`make test` checks the rules and the controls on the host and the options
-of the native CMD under three emu2 CP/M profiles. `make test-games-pce` in
-the repository root plays the game in PCE on VGA, EGA and CGA adapters.
-Hercules is not covered by a test.
+`make test` checks the rules and the controls on the host, runs the same
+rule checks as a CMD under emu2, where an `int` has 16 bits, and checks the
+options of the native CMD under three emu2 CP/M profiles.
+`make test-games-pce` in the repository root plays the game in PCE on VGA,
+EGA and CGA adapters and starts it on a Hercules card.

@@ -10,7 +10,7 @@ struct field {
 enum { CAVE, GEMS, TIME, LIVES, SCORE, MESSAGE, FIELDS };
 
 static struct field fields[FIELDS] = {
-    { 0,  7, DIM}, { 9, 10, ACCENT}, {21,  8, BRIGHT},
+    { 0,  8, DIM}, { 9, 11, ACCENT}, {21,  8, BRIGHT},
     {31,  2, ACCENT}, {34,  6, BRIGHT}, { 0, COLS - 1, ACCENT}
 };
 static const struct display *screen;

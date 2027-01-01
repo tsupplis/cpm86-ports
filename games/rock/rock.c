@@ -3,7 +3,7 @@
 
 /* Private bits of a cell. The state bits mean falling for a rock or gem,
  * the direction for a bug or moth, and the age for a blast. */
-#define TOUCHED 0x80        /* changed in this step: do not visit it again */
+#define TOUCHED (CELL_STATE(0xff) ^ 0xff)   /* changed in this step: do not visit it again */
 #define STATE(n) ((n) << 4)
 #define STATE_OF(cell) (((cell) >> 4) & 3)
 #define FALLING STATE(1)
@@ -14,7 +14,7 @@
 #define SLIME_LIMIT 150     /* larger slime turns to rock */
 #define SLIME_ODDS 31       /* mask: a cell grows once in 32 steps */
 
-static const int toward[4] = {-COLS, 1, COLS, -1};
+const int game_toward[4] = {-COLS, 1, COLS, -1};
 
 static void put(struct game *g, int at, int value)
 {
@@ -52,6 +52,8 @@ static void explode(struct game *g, int center)
             case STEEL: case CLOSED: case OPEN:
                 break;
             case MINER:
+                if (g->state == ESCAPED)    /* he stands in the exit, out of reach */
+                    break;
                 g->state = DEAD;
                 /* fall through */
             default:
@@ -100,7 +102,7 @@ static void take_gem(struct game *g)
 
 static void walk(struct game *g, enum command command)
 {
-    int from = g->miner, to = from + toward[command], beyond;
+    int from = g->miner, to = from + game_toward[command], beyond;
 
     switch (KIND(g->cell[to])) {
     case SPACE: case DIRT:
@@ -112,7 +114,7 @@ static void walk(struct game *g, enum command command)
         g->state = ESCAPED;
         break;
     case ROCK:
-        beyond = to + toward[command];
+        beyond = to + game_toward[command];
         if (command == UP || command == DOWN ||
             (g->cell[to] & FALLING) || !is_space(g, beyond))
             return;
@@ -132,17 +134,17 @@ static void crawl(struct game *g, int at, int cell, int turn)
     int kind = KIND(cell), heading = STATE_OF(cell), i, beside;
 
     for (i = 0; i < 4; ++i) {
-        beside = KIND(g->cell[at + toward[i]]);
+        beside = KIND(g->cell[at + game_toward[i]]);
         if (beside == MINER || beside == SLIME) {
             explode(g, at);
             return;
         }
     }
     i = (heading + turn) & 3;
-    if (!is_space(g, at + toward[i]))
+    if (!is_space(g, at + game_toward[i]))
         i = heading;
-    if (is_space(g, at + toward[i]))
-        move(g, at, at + toward[i], kind | STATE(i));
+    if (is_space(g, at + game_toward[i]))
+        move(g, at, at + game_toward[i], kind | STATE(i));
     else
         g->cell[at] = kind | STATE((heading - turn) & 3);
 }
@@ -153,13 +155,13 @@ static void ooze(struct game *g, int at)
 
     ++g->slime;
     for (i = 0; i < 4 && !g->slime_grows; ++i) {
-        beside = KIND(g->cell[at + toward[i]]);
+        beside = KIND(g->cell[at + game_toward[i]]);
         g->slime_grows = beside == SPACE || beside == DIRT;
     }
     dice = next_random(g);
     if (dice & SLIME_ODDS)
         return;
-    at += toward[(dice >> 5) & 3];
+    at += game_toward[(dice >> 5) & 3];
     beside = KIND(g->cell[at]);
     if (beside == SPACE || beside == DIRT)
         put(g, at, SLIME);

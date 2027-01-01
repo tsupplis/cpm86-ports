@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "rkcaves.h"
+#include "rkplay.h"
 #include "rksource.h"
 
 #define MOVES 5
@@ -23,8 +23,7 @@ struct link {
     char move;
 };
 
-static const char keys[MOVES] = {'.', 'w', 'd', 's', 'a'};
-static const int toward[4] = {-COLS, 1, COLS, -1};
+static const char keys[] = "." STEP_KEYS;     /* no key, then one for each command */
 static unsigned long noise = 1;
 
 static int find(const struct game *g, int kind)
@@ -57,7 +56,7 @@ static int distance(const struct game *g, int from, const char *target)
         if (target[at] && at != from)
             return steps[at];
         for (i = 0; i < 4; ++i) {
-            next = at + toward[i];
+            next = at + game_toward[i];
             if (steps[next] < 0 && passable(KIND(g->cell[next]))) {
                 steps[next] = steps[at] + 1;
                 queue[tail++] = next;
@@ -117,7 +116,7 @@ static unsigned long hash(const struct game *g)
     int at;
 
     for (at = 0; at < CELLS; ++at)
-        h = ((h ^ (g->cell[at] & 0x7f)) * 16777619UL) & 0xffffffffUL;
+        h = ((h ^ CELL_STATE(g->cell[at])) * 16777619UL) & 0xffffffffUL;
     return h | 1;
 }
 
@@ -179,7 +178,7 @@ static int solve(const struct game *start, int beam)
             for (move = 0; move < MOVES && !found; ++move) {
                 if (move) {
                     target = KIND(now[i].game.cell[find(&now[i].game, MINER) +
-                                                   toward[move - 1]]);
+                                                   game_toward[move - 1]]);
                     if (target == WALL || target == STEEL || target == CLOSED)
                         continue;
                 }

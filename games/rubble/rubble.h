@@ -9,6 +9,7 @@
 #define SHOTS 4
 #define ROW 328                 /* a 200th of the height */
 #define ROW_ACROSS 246          /* the same length across */
+#define SHIP_NOSE 6             /* rows from the ship's position to its nose */
 
 #define TURN_LEFT 8
 #define TURN_RIGHT 4

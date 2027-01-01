@@ -35,6 +35,8 @@ int main(void)
     expect("\033[A\033OB", "ws");               /* ANSI and application */
     expect("\003", "q");
     expect("\033q", "q");                       /* a lone ESC loses nothing */
+    expect("\033\003", "q");
+    expect("\033[x\033Oy", "xy");
     expect("\310x", "\310x");                   /* scan codes mean nothing here */
     keys_close();
     assert(direct == 0 && !sent[0]);

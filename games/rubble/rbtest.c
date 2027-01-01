@@ -1,5 +1,5 @@
-/* Host test of the rules. Expected values follow from the constants of the
- * design: sizes, points, lives and frame counts. */
+/* Test of the rules, on the host and on the target. Expected values follow
+ * from the constants of the design: sizes, points, lives and frame counts. */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -216,6 +216,37 @@ static void test_jump_and_extra_life(void)
     assert(g.score == 5050 && g.lives == 4);
 }
 
+/* Space wraps: half of it is the farthest two things can be, and the two
+ * sides of an edge are next to each other. */
+static void test_distance_wraps(void)
+{
+    struct rock *r = alone(LARGE);
+
+    r->at.x = 0;                        /* exactly half of space from the ship */
+    r->at.y = MIDDLE;
+    steps(1, 0);
+    assert(g.state == FLYING && live_rocks(-1) == 1);
+    g.ship.x = 65500u;
+    r->at.x = 30;                       /* 66 units away, over the edge */
+    steps(1, 0);
+    assert(g.state == WRECKED);
+}
+
+/* The engine pushes as hard to the left as to the right. */
+static void test_thrust_is_even(void)
+{
+    int left;
+
+    alone(SMALL);
+    g.angle = 200;
+    steps(1, THRUST);
+    left = g.ship.dx;
+    alone(SMALL);
+    g.angle = 65536ul - 200;
+    steps(1, THRUST);
+    assert(left < 0 && g.ship.dx == -left);
+}
+
 int main(void)
 {
     test_start();
@@ -228,6 +259,8 @@ int main(void)
     test_waves();
     test_flying();
     test_jump_and_extra_life();
+    test_distance_wraps();
+    test_thrust_is_even();
     puts("PASS rubble rules");
     return 0;
 }

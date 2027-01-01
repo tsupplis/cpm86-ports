@@ -17,8 +17,12 @@ enum kind {
 enum command { STAY = -1, UP, RIGHT, DOWN, LEFT };
 enum state { PLAYING, DEAD, ESCAPED };
 
-/* A cell holds its kind in the low four bits. The others belong to rock.c. */
+/* A cell holds its kind in the low four bits. The others belong to rock.c.
+ * CELL_STATE is all of a cell that the following steps depend on. */
 #define KIND(cell) ((cell) & 15)
+#define CELL_STATE(cell) ((cell) & 0x7f)
+
+extern const int game_toward[4];    /* from a cell to the next one, by command */
 
 /* Callers read the first group of fields. Only rock.c writes any of them. */
 struct game {
@@ -26,7 +30,7 @@ struct game {
     int changed[CELLS];     /* cells whose picture the last step replaced */
     int changes;
     int needed, gems;
-    int points;
+    long points;
     enum state state;
 
     int miner, exit;        /* cell numbers */

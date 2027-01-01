@@ -33,7 +33,9 @@ keyboard repeats a held key, so the controls last:
 - A turn key starts the turn. The opposite key stops it, and pressed once
   more turns the other way.
 - The thrust key fires the engine for 2 seconds. Press it again to go on.
-- The fire key launches one torpedo.
+- The fire key launches one torpedo and the hyperspace key jumps once. As
+  on the PDP-1, a press while the tube reloads or hyperspace recharges is
+  lost: press again.
 
 ## Rules
 
@@ -44,14 +46,16 @@ keyboard repeats a held key, so the controls last:
   thrown to the corner of space with no speed.
 - Space wraps around at its edges.
 - Hyperspace takes a ship away for 32 frames and brings it back anywhere,
-  at any speed and heading. The first return fails one time in eight, the
+  at any speed and heading. For 64 more frames it is a dot that cannot
+  steer, fire or be hit, and hyperspace recharges for 128 frames. The first return fails one time in eight, the
   second two in eight, and the eighth always.
 - The round ends 192 frames after a ship is lost or after both ran out of
-  torpedoes. Every ship still flying scores a point.
+  torpedoes. Every ship still flying scores a point; a ship in hyperspace
+  counts as lost while it is away.
 
 | Switch | Effect |
 | --- | --- |
-| 1 | A turn keeps going until the opposite key stops it |
+| 1 | Angular momentum: a turn key speeds the spin up for as long as its turn is on, and the ship keeps the spin |
 | 2 | Light star: a quarter of the gravity |
 | 4 | No background stars |
 | 5 | The star destroys a ship that reaches it |
@@ -81,12 +85,13 @@ keyboard repeats a held key, so the controls last:
 | `swstars.c` | Draws the slowly passing background |
 | `swscreen.c` | The graphics mode and the square of space on it |
 | `swctl.c` | Key presses to controls |
-| `sketch.c`, `wrap.c`, `tube.c`, `pace.c`, `sine.c`, `keys.c`, `host.c` | Shared from `../common`: the picture of lines, lines that wrap, the graphics mode, the pace, sines, keys and facts about the machine |
+| `sketch.c`, `wrap.c`, `tube.c`, `pace.c`, `sine.c`, `part.c`, `dice.c`, `keys.c`, `lever.c`, `option.c`, `host.c` | Shared from `../common`: the picture of lines, lines that wrap, the graphics mode, the pace, sines, rounding shifts, random numbers, keys, controls that last, options and facts about the machine |
 | `swmain.c` | Options and the game loop |
 
-`make test` checks the rules, the outlines, the controls and the wrapping
-at the edges of the screen on the host,
-with expected values worked out from the listing, and the options of the
-native CMD under three emu2 CP/M profiles. `make test-games-pce` in the
-repository root plays the game in PCE on VGA, EGA and CGA adapters.
-Hercules is not covered by a test.
+`make test` checks the rules, the outlines, the controls, the wrapping at
+the edges of the screen and the shared picture of lines and controls on the
+host, with expected values worked out from the listing. It runs the rule
+checks again as a CMD under emu2, where an `int` has 16 bits, and checks
+the options of the native CMD under three emu2 CP/M profiles.
+`make test-games-pce` in the repository root plays the game in PCE on VGA,
+EGA and CGA adapters and starts it on a Hercules card.

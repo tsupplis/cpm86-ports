@@ -1,7 +1,7 @@
 /* The text display: 80 x 24, two characters per cell. The status and the
  * message are in the middle. */
 #include "conio.h"
-#include "rkdisp.h"
+#include "rkscreen.h"
 
 struct look {
     char color;         /* IBM PC color */

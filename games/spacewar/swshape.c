@@ -75,7 +75,7 @@ static void keep(struct shape *s)
     int a = 0, e;
 
     s->count = 0;
-    while (a < raw) {
+    while (a < raw && s->count < SHAPE_POINTS) {
         s->back[s->count] = back[a];
         s->out[s->count] = out[a];
         s->joined[s->count++] = joined[a];

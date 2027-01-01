@@ -83,16 +83,19 @@ EXTRA group of `ROCK.CMD`, so the program needs no other file.
 | `rkgfx.c`, `rkart.c` | The graphics display and its pictures |
 | `rktext.c` | The text display |
 | `rkpanel.c` | Status and message lines |
-| `rkclock.c` | Pace |
-| `keys.c`, `host.c` | Keys and facts about the machine, shared from `../common` |
+| `rkclock.c` | Pace of the steps |
+| `keys.c`, `pace.c`, `host.c`, `option.c` | Keys, frames, facts about the machine and options, shared from `../common` |
 | `rkplay.c` | The session: the order of the caves, lives and score |
-| `rkmain.c` | Options, and the choice of caves and display |
+| `rkmain.c` | Options, and the choice of caves, display and key source |
 | `rksolve.c` | Host tool that finds a way through each cave |
 
 `make test` checks the rules, the cave reader and the key decoder on the host, and plays
 the way through each of the fifteen caves recorded in `rock.sol`. It
 then runs the native CMD under three emu2 CP/M profiles. After a change
 to `rock.cav`, `make test` first finds the ways again with `rksolve.c`,
-which takes about 12 seconds. The ways use one fixed growth of the slime.
+which takes about 12 seconds. A change to the rules keeps the recorded
+ways, so a cave that no longer opens fails the test; `make -B rock.sol`
+finds new ways when the change is intended. The ways use one fixed growth
+of the slime.
 `make test-games-pce` in the repository root starts the game in PCE on
 VGA, EGA, CGA and monochrome adapters.

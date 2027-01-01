@@ -33,8 +33,7 @@ static int scan_key(int code)
     return 0;
 }
 
-/* The last character of ESC A, ESC [ A or ESC O A. After a lone ESC it is
- * an ordinary key. */
+/* The last character of ESC A, ESC [ A or ESC O A; 0 for any other. */
 static int cursor_key(int c)
 {
     switch (c) {
@@ -43,7 +42,12 @@ static int cursor_key(int c)
     case 'C': return 'd';
     case 'D': return 'a';
     }
-    return c;
+    return 0;
+}
+
+static int plain_key(int c)
+{
+    return c == CTRL_C ? 'q' : c;
 }
 
 int keys_read(void)
@@ -63,9 +67,9 @@ int keys_read(void)
             prefix = 2;
         else if (prefix) {
             prefix = 0;
-            return cursor_key(c);
+            return cursor_key(c) ? cursor_key(c) : plain_key(c);
         } else
-            return c == CTRL_C ? 'q' : c;
+            return plain_key(c);
     }
     return 0;
 }

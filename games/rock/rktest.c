@@ -4,7 +4,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "rkcaves.h"
+#include "rkplay.h"
 #include "rksource.h"
 
 #define AT(x, y) ((y) * COLS + (x))
@@ -149,6 +149,19 @@ static void test_exit(void)
     assert(g.state == PLAYING && kind_at(4, 1) == CLOSED);
 }
 
+/* The bug below the exit meets the miner only once he is out: too late. */
+static void test_escape_is_final(void)
+{
+    static const char *rows[] = {"@ ", "#b"};
+
+    build(rows, 2, 1);
+    game_place(&g, 2, 1, OPEN);
+    game_step(&g, RIGHT);
+    assert(g.state == ESCAPED && kind_at(2, 1) == MINER);
+    steps(1);
+    assert(g.state == ESCAPED && kind_at(2, 1) == MINER);
+}
+
 static void test_time(void)
 {
     static const char *row[] = {"@"};
@@ -287,6 +300,9 @@ static void test_reader(void)
     expect_bad("hello", 1);
     expect_bad("cave 0 60 x\n", 1);
     expect_bad("\ncave 5 1000 x\n", 2);
+    expect_bad("cave 65541 60 x\n", 1);         /* 5 in 16 bits */
+    expect_bad("cave 4294967301 60 x\n", 1);    /* 5 in 32 bits */
+    expect_bad("cave 5 65596 x\n", 1);
     expect_bad("cave 5 60 x\n@X\n?\n", 3);
     expect_bad("cave 5 60 x\n@\n", 21);
     expect_bad("cave 5 60 x\n123456789012345678901234567890123456789\n", 2);
@@ -310,7 +326,7 @@ static void check_changes(unsigned char *shown)
 
 static void solve(const char *way)
 {
-    static const char keys[] = "wdsa";      /* in the order of the commands */
+    static const char keys[] = STEP_KEYS;
     static unsigned char shown[CELLS];
     const char *found;
     int at;
@@ -351,6 +367,7 @@ int main(void)
     test_crush();
     test_push();
     test_exit();
+    test_escape_is_final();
     test_time();
     test_crawl();
     test_blast();

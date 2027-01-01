@@ -3,7 +3,7 @@
 #include "conio.h"
 #include "gfx.h"
 #include "rkart.h"
-#include "rkdisp.h"
+#include "rkscreen.h"
 #include "host.h"
 
 static gfx_tile_t tiles[KINDS][FRAMES];

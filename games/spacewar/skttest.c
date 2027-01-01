@@ -1,0 +1,1 @@
+../common/skttest.c

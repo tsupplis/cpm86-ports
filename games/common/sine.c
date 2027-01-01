@@ -45,8 +45,3 @@ int sine(unsigned angle)
 
     return step & 512 ? -value : value;
 }
-
-int part(int v, int places)
-{
-    return v < 0 ? -(-v >> places) : v >> places;
-}

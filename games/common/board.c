@@ -22,6 +22,11 @@ int board_open(int reduced)
     return tube->colors;
 }
 
+void board_warm(void)
+{
+    gfx_palette(CGA_PALETTE_GRY);
+}
+
 void board_close(void)
 {
     tube_close();
@@ -72,6 +77,8 @@ void board_text(int column, int row, char *text, int color, int ground)
     static unsigned char pixels[BOARD_WIDTH];
     int length = strlen(text), y, i, x, bits;
 
+    if (column < 0)
+        return;
     if (length > BOARD_COLUMNS - column)
         length = BOARD_COLUMNS - column;
     for (y = 0; y < GLYPH; y++) {

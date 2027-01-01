@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "rkcaves.h"
@@ -15,7 +16,7 @@ static char kinds[] = {
 
 static int (*next_char)(void);
 static int line_number;
-static char *problem;
+static char problem[48];
 
 void caves_from(int (*next)(void))
 {
@@ -29,9 +30,10 @@ char *cave_error(int *line)
     return problem;
 }
 
-static enum cave_result bad(char *text)
+/* text may hold one %d for the limit. */
+static enum cave_result bad(char *text, int limit)
 {
-    problem = text;
+    sprintf(problem, text, limit);
     return CAVE_BAD;
 }
 
@@ -52,22 +54,22 @@ static int read_line(char line[LINE])
 /* The header is "cave <gems> <seconds> <name>". */
 static enum cave_result read_header(struct game *g, char *line, char *name)
 {
-    int gems, seconds;
+    long gems, seconds;
     char *rest;
 
     if (strncmp(line, "cave ", 5))
-        return bad("expected: cave <gems> <seconds> <name>");
-    gems = (int)strtol(line + 5, &rest, 10);
-    seconds = (int)strtol(rest, &rest, 10);
+        return bad("expected: cave <gems> <seconds> <name>", 0);
+    gems = strtol(line + 5, &rest, 10);
+    seconds = strtol(rest, &rest, 10);
     if (gems < 1 || gems > MAX_GEMS)
-        return bad("the gems must be from 1 to 99");
+        return bad("the gems must be from 1 to %d", MAX_GEMS);
     if (seconds < 1 || seconds > MAX_SECONDS)
-        return bad("the seconds must be from 1 to 999");
+        return bad("the seconds must be from 1 to %d", MAX_SECONDS);
     while (*rest == ' ')
         ++rest;
     strncpy(name, rest, CAVE_NAME - 1);
     name[CAVE_NAME - 1] = 0;
-    game_clear(g, gems, seconds);
+    game_clear(g, (int)gems, (int)seconds);
     return CAVE_READ;
 }
 
@@ -79,11 +81,11 @@ static enum cave_result read_map(struct game *g)
     for (y = 1; y <= HEIGHT; ++y) {
         read_line(line);        /* rows missing at the end are empty */
         if (strlen(line) > WIDTH)
-            return bad("the line is longer than 38 cells");
+            return bad("the line is longer than %d cells", WIDTH);
         for (x = 0; line[x]; ++x) {
             symbol = strchr(symbols, line[x]);
             if (!symbol)
-                return bad("unknown symbol");
+                return bad("unknown symbol", 0);
             kind = kinds[symbol - symbols];
             miners += kind == MINER;
             exits += kind == CLOSED;
@@ -91,7 +93,7 @@ static enum cave_result read_map(struct game *g)
         }
     }
     if (miners != 1 || exits != 1)
-        return bad("the cave needs one miner @ and one exit X");
+        return bad("the cave needs one miner @ and one exit X", 0);
     return CAVE_READ;
 }
 

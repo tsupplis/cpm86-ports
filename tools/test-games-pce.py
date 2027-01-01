@@ -213,6 +213,47 @@ def rubble(guest, mode, lowest):
     guest.until(PROMPT)
 
 
+def trek(guest, mode):
+    """The graphics screen asks on its prompt row; the terminal where there is none."""
+    guest.until(PROMPT)
+    guest.type("b:trek\n")
+    if mode == 7:
+        guest.until("random number")
+        guest.type("1\n")
+        guest.until(r"Command\?")
+        guest.monitor("key +ctrl z -ctrl")
+        guest.type("\n")
+        guest.until(PROMPT)
+        return
+    until(guest, f"Trek: expected BIOS mode {mode:02x}",
+          lambda: memory(guest, "40:49", 1) == bytes([mode]))
+    # The regions hold white or grey, which the one EGA plane read shows:
+    # the last gauge label, then the Enterprise, then the energy.
+    until(guest, "Trek gauge labels", lambda: any(region(guest, mode, 176, 80, 64, 8)))
+    assert not any(region(guest, mode, 16, 16, 120, 120)), "Trek sector before the game"
+    guest.type("1\n")
+    until(guest, "Trek sector", lambda: any(region(guest, mode, 16, 16, 120, 120)))
+    until(guest, "Trek energy", lambda: any(region(guest, mode, 256, 56, 32, 8)))
+    guest.monitor("c 2000000")
+    guest.monitor("key esc")
+    guest.until(PROMPT)
+
+
+def hercules(guest):
+    """Each game draws on the graphics page, past the 4000 bytes of the text screen."""
+    page = lambda: memory(guest, "b000:2000", 0x2000)
+    for command, leave in (("blackjak", "esc"), ("trek", "esc"),
+                           ("spacewar -w 46", "q"), ("rubble", "q")):
+        guest.until(PROMPT)
+        before = page()
+        guest.type("b:" + command + "\n")
+        until(guest, command + ": nothing drawn on the Hercules page", lambda: page() != before)
+        guest.monitor("c 4000000")
+        guest.monitor("key " + leave)
+        guest.until(PROMPT)
+        print("PASS cpm86", command.split()[0], "hgc", flush=True)
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="ports-games-") as tmp:
         work = Path(tmp)
@@ -221,7 +262,8 @@ def main():
         run(sys.executable, "tools/pack_floppy_320.py", logical, "--format", "cpm86-320",
             "--boot", "ref/bootsect.bin", "--loader", "ref/loader.bin")
         run("cpmcp", "-f", "cpm86-320", logical,
-            *(ROOT/"games"/g/(g+".cmd") for g in (*GAMES, "ladder", "spacewar", "rubble")), "0:")
+            *(ROOT/"games"/g/(g+".cmd")
+              for g in (*GAMES, "ladder", "spacewar", "rubble", "trek")), "0:")
         run(sys.executable, "tools/pack_floppy_order.py", "twist", logical, work/"games.img")
         displays = (("vga", 19), ("cga", 4), ("mda", 7), ("ega", 13))
         for system, boot, adapters in (
@@ -248,6 +290,15 @@ def main():
                     print("PASS", system, "spacewar", adapter, flush=True)
                     rubble(guest, highest, mode)
                     print("PASS", system, "rubble", adapter, flush=True)
+                    trek(guest, mode)
+                    print("PASS", system, "trek", adapter, flush=True)
+                finally:
+                    guest.close()
+            if system == "cpm86":
+                shutil.copyfile(ROOT / "ref" / boot, work/"boot.img")
+                guest = Guest(work, "hgc")
+                try:
+                    hercules(guest)
                 finally:
                     guest.close()
 

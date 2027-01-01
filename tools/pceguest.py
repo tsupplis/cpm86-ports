@@ -13,7 +13,7 @@ class Guest:
     """Advance the monitor in bounded chunks and gate input on guest screen text."""
 
     def __init__(self, work, adapter="vga"):
-        self.text_segment = "b000" if adapter == "mda" else "b800"
+        self.text_segment = "b000" if adapter in ("mda", "hgc") else "b800"
         self.work = work
         self.master, self.slave = pty.openpty()
         self.process = subprocess.Popen(

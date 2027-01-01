@@ -43,6 +43,16 @@ const struct tube *tube_open(enum tube_detail detail, int reduced)
     return 0;
 }
 
+int tube_color(const struct tube *tube, const unsigned char *sixteen,
+               const unsigned char *four, int ink)
+{
+    switch (tube->colors) {
+    case 16: return sixteen[ink];
+    case 4: return four[ink];
+    }
+    return ink != 0;
+}
+
 void tube_close(void)
 {
     gfx_mode(MODE_TEXT);

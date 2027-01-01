@@ -3,33 +3,9 @@
  * it. */
 #include <stdio.h>
 #include <string.h>
-#include <x86.h>
+#include "board.h"
 #include "conio.h"
-#include "gfx.h"
-#include "util.h"
 #include "bjtable.h"
-
-extern int bjvideo(int bios);
-extern void bjfill(unsigned segment, unsigned offset, int bytes, int rows,
-                   int stride, int pattern);
-extern void bjefill(unsigned offset, int bytes, int rows, int color);
-static int table_mode;
-
-/* The table is laid out for 320 x 200 pixels and 40 x 25 text cells. A
- * Hercules card shows it in the middle of 720 x 348: two pixels for one
- * across, three lines for two down. */
-#define HERCULES_LEFT 40
-static int hercules;
-
-static int across(int x)
-{
-    return hercules ? HERCULES_LEFT + 2*x : x;
-}
-
-static int down(int y)
-{
-    return hercules ? y + y/2 : y;
-}
 
 static int felt, paper, red, rim, gold, back, lattice, trim;
 static char last[41];
@@ -54,30 +30,9 @@ static char last[41];
 static int split;
 static int hand_cards[3][12], hand_count[3];
 
-/* Felt rectangles start and end on byte boundaries and span an even
- * number of bytes. CGA packs four pixels per byte and interleaves rows
- * between two 8K banks, including on the Concurrent direct CGA renderer. */
 static void fill_felt(int left, int top, int right, int bottom)
 {
-    int width = right - left + 1, height = bottom - top + 1;
-    if (hercules) {
-        gfx_fill_rect(across(left), down(top), across(right + 1) - 1,
-                      down(bottom + 1) - 1, felt);
-    } else if (table_mode == MODE_CGA_320X200) {
-        int bank, y, rows;
-        for (bank = 0; bank < 2; ++bank) {
-            y = top + ((top ^ bank) & 1);
-            rows = (bottom - y + 2)/2;
-            if (rows > 0)
-                bjfill(0xb800, bank*8192 + (y/2)*80 + left/4,
-                       width/4, rows, 80, felt*0x55);
-        }
-    } else if (table_mode == MODE_EGA_320X200) {
-        bjefill(40U*top + left/8, width/8, height, felt);
-    } else {
-        /* After either backend accepts mode 13h it exposes the same linear page. */
-        bjfill(0xa000, 320U*top + left, width, height, 320, felt);
-    }
+    board_fill(left, top, right, bottom, felt);
 }
 
 /* Ink the set bits of a mark, the leftmost of width bits first, each
@@ -87,40 +42,6 @@ static void mark(unsigned char *line, int bits, int width, int scale, int ink)
     for (; width--; line += scale)
         if (bits & (1 << width))
             memset(line, ink, scale);
-}
-
-/* A row of pixels of the layout. */
-static void scan(int left, int y, unsigned char *row, int count)
-{
-    static unsigned char twice[2*320];
-    int i, line;
-    if (!hercules) {
-        gfx_scanline(left, y, row, count);
-        return;
-    }
-    for (i = 0; i < count; ++i)
-        twice[2*i] = twice[2*i + 1] = row[i];
-    for (line = down(y); line < down(y + 1); ++line)
-        gfx_scanline(across(left), line, twice, 2*count);
-}
-
-/* The IBM PC ROM holds the 8 x 8 shapes of characters 0 to 127. */
-#define FONT_SEGMENT 0xf000
-#define FONT_OFFSET 0xfa6e
-
-/* Text on a ground of one color, at a cell of the 40 x 25 grid. */
-static void table_text(int col, int row, char *message, int color, int ground)
-{
-    static unsigned char pixels[320];
-    int length = strlen(message), y, i;
-    if (length > 40 - col) length = 40 - col;
-    for (y = 0; y < 8; ++y) {
-        memset(pixels, ground, 8*length);
-        for (i = 0; i < length; ++i)
-            mark(pixels + 8*i, peekb(FONT_OFFSET + 8*(message[i] & 127) + y, FONT_SEGMENT),
-                 8, 1, color);
-        scan(8*col, 8*row + y, pixels, 8*length);
-    }
 }
 
 static void line(int row, char *message)
@@ -133,18 +54,13 @@ static void line(int row, char *message)
     memset(field, ' ', 40);
     memcpy(field + left, message, length);
     field[40] = 0;
-    table_text(0, row, field, paper, 0);
+    board_text(0, row, field, paper, 0);
 }
 
 /* A rectangle of lines, `inset` pixels inside the felt. */
 static void frame(int inset, int color)
 {
-    int left = inset, right = 319 - inset;
-    int top = FELT_TOP + inset, bottom = FELT_BOTTOM - inset;
-    gfx_line(across(left), down(top), across(right), down(top), color);
-    gfx_line(across(left), down(bottom), across(right), down(bottom), color);
-    gfx_line(across(left), down(top), across(left), down(bottom), color);
-    gfx_line(across(right), down(top), across(right), down(bottom), color);
+    board_box(inset, FELT_TOP + inset, BOARD_WIDTH - 1 - inset, FELT_BOTTOM - inset, color);
 }
 
 /* A gaming chip seen from the side, with a black outline. */
@@ -157,32 +73,19 @@ static void chip(int left, int top, int color)
         width = CHIP_WIDTH - 2*inset[y];
         memset(row, y == 0 || y == CHIP_HEIGHT - 1 ? 0 : color, width);
         row[0] = row[width - 1] = 0;
-        scan(left + inset[y], top + y, row, width);
+        board_row(left + inset[y], top + y, row, width);
     }
 }
 
 int table_open(int cga)
 {
-    int version = osver();
-    int bios = version == 0x22 || version >= 0x60 ||
-               (version == 0x41 && !(ostype() & OSTYPE_MULTIUSER));
-    int adapter = bjvideo(bios);
-    if (!cga && (!bios || adapter == MODE_VGA_320X200) &&
-        gfx_mode(MODE_VGA_320X200) == 0)
-        table_mode = MODE_VGA_320X200;
-    else if (!cga && (!bios || adapter == MODE_EGA_320X200) &&
-             gfx_mode(MODE_EGA_320X200) == 0)
-        table_mode = MODE_EGA_320X200;
-    else if (adapter && gfx_mode(MODE_CGA_320X200) == 0) {
-        table_mode = MODE_CGA_320X200;
-        gfx_palette(0x10);
-        gfx_palette(CGA_PALETTE_GRY);
-    } else if (gfx_mode(MODE_HERCULES) == 0)
-        table_mode = MODE_HERCULES;
-    else
+    int colors = board_open(cga), hercules = colors == 2;
+
+    if (!colors)
         return 0;
-    cga = table_mode == MODE_CGA_320X200;
-    hercules = table_mode == MODE_HERCULES;
+    cga = colors == 4;
+    if (cga)
+        board_warm();
     /* On a Hercules card the felt is black and everything else white. */
     felt = hercules ? 0 : cga ? 1 : 2;
     paper = hercules ? 1 : cga ? 3 : 15;
@@ -192,20 +95,20 @@ int table_open(int cga)
     back = hercules ? 0 : cga ? 2 : 1;
     lattice = hercules ? 1 : cga ? 3 : 9;
     trim = hercules ? 1 : cga ? 2 : 6;
-    table_text(1, 0, "BLACKJACK", gold, 0);
-    fill_felt(0, FELT_TOP, 319, FELT_BOTTOM);
+    board_text(1, 0, "BLACKJACK", gold, 0);
+    fill_felt(0, FELT_TOP, BOARD_WIDTH - 1, FELT_BOTTOM);
     frame(2, gold);
     frame(4, trim);
     chip(16, 81, hercules ? 1 : cga ? 2 : 9);
     chip(16, 78, paper);
     chip(16, 75, hercules ? 1 : cga ? 2 : 12);
-    table_text(16, HOUSE_ROW, "Pays 3:2  Hits soft 17", gold, felt);
+    board_text(16, HOUSE_ROW, "Pays 3:2  Hits soft 17", gold, felt);
     return 1;
 }
 
 void table_close(void)
 {
-    gfx_mode(MODE_TEXT);
+    board_close();
 }
 
 /* A single hand and the dealer share the screen centerline. After a
@@ -224,7 +127,7 @@ static void caption(int lane, int points)
                  lane == 1 ? "Hand 1" : "Hand 2";
     if (points) sprintf(label, "%s  %2d", name, points);
     else strcpy(label, name);
-    table_text((center_x(lane) - 4*(int)strlen(label))/8,
+    board_text((center_x(lane) - 4*(int)strlen(label))/8,
              lane ? PLAYER_ROW : DEALER_ROW, label, paper, felt);
 }
 
@@ -261,7 +164,7 @@ void table_round(int wager)
     caption(1, 0);
     fill_felt(48, 8*HOUSE_ROW, 103, 8*HOUSE_ROW + 7);
     sprintf(label, "$%d", wager);
-    table_text(6, HOUSE_ROW, label, gold, felt);
+    board_text(6, HOUSE_ROW, label, gold, felt);
     last[0] = 0;
     line(20, "");
     line(21, "");
@@ -320,7 +223,7 @@ static void draw_card(int lane, int left, int card, int over)
             memset(line, 0, CARD_WIDTH + SHADOW);
             if (!over) memset(line, felt, SHADOW);
         }
-        scan(left, top + y, line, CARD_WIDTH + SHADOW);
+        board_row(left, top + y, line, CARD_WIDTH + SHADOW);
     }
 }
 
@@ -358,7 +261,7 @@ void table_balance(char *message)
     memset(field, ' ', width);
     memcpy(field + width - length, message, length);
     field[width] = 0;
-    table_text(BALANCE_COLUMN, 0, field, paper, 0);
+    board_text(BALANCE_COLUMN, 0, field, paper, 0);
 }
 
 void table_note(char *message)

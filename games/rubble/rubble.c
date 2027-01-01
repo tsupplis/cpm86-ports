@@ -1,3 +1,5 @@
+#include "dice.h"
+#include "part.h"
 #include "rubble.h"
 #include "sine.h"
 
@@ -7,7 +9,6 @@
 #define SHOT_LIFE 14
 #define RELOAD 4
 #define RECHARGE 18
-#define NOSE 6              /* rows from the ship's position to its nose */
 #define SHIP_RADIUS 3       /* rows */
 #define WRECK_FRAMES 36
 #define WAVE_FRAMES 36
@@ -22,12 +23,7 @@ static const int rock_points[SIZES] = { 20, 50, 100 };
 
 static unsigned roll(struct game *g)
 {
-    unsigned r = g->random;
-
-    r ^= r << 7;
-    r ^= r >> 9;
-    r ^= r << 8;
-    return g->random = r & 0xffffu;
+    return g->random = dice_next(g->random);
 }
 
 static void drift(struct body *b)
@@ -36,28 +32,27 @@ static void drift(struct body *b)
     b->y = (b->y + b->dy) & 0xffffu;
 }
 
-/* The shortest way from b to a around the wrapping space. */
-static int apart(unsigned a, unsigned b)
+/* The shortest way between a and b around the wrapping space: 0 to 32768. */
+static unsigned apart(unsigned a, unsigned b)
 {
-    int d = (int)((a - b) & 0xffffu);
+    unsigned d = (a - b) & 0xffffu;
 
-    if (d >= 32768L)
-        d = (int)(d - 65536L);
-    return d < 0 ? -d : d;
+    return d > 32768u ? (0u - d) & 0xffffu : d;
 }
 
 /* Within `rows` both ways: a box, which is close enough for rubble. */
 static int within(const struct body *a, const struct body *b, int rows)
 {
-    return apart(a->x, b->x) < rows * ROW_ACROSS && apart(a->y, b->y) < rows * ROW;
+    return apart(a->x, b->x) < (unsigned)(rows * ROW_ACROSS)
+        && apart(a->y, b->y) < (unsigned)(rows * ROW);
 }
 
 /* A speed of `rows` 256ths of a row a frame towards `angle`. The products
  * fit 32 bits for up to 16 rows a frame. */
 static void head(struct body *b, unsigned angle, int rows)
 {
-    b->dx -= (int)(((long)sine(angle) * rows >> 8) * ROW_ACROSS >> 15);
-    b->dy -= (int)(((long)cosine(angle) * rows >> 8) * ROW >> 15);
+    b->dx -= (int)part_long(part_long((long)sine(angle) * rows, 8) * ROW_ACROSS, 15);
+    b->dy -= (int)part_long(part_long((long)cosine(angle) * rows, 8) * ROW, 15);
 }
 
 static struct rock *free_rock(struct game *g)
@@ -73,16 +68,19 @@ static struct rock *free_rock(struct game *g)
 /* Smaller rocks are faster: 0.4 to 0.8 rows a frame for a large one. */
 static void throw_rock(struct game *g, struct rock *r, int size, unsigned x, unsigned y)
 {
+    unsigned angle;
+
     r->live = 1;
     r->size = size;
     r->shape = roll(g) % ROCK_SHAPES;
     r->at.x = x;
     r->at.y = y;
     r->at.dx = r->at.dy = 0;
-    head(&r->at, roll(g), (100 + roll(g) % 100) * (size + 1));
+    angle = roll(g);
+    head(&r->at, angle, (100 + roll(g) % 100) * (size + 1));
 }
 
-/* Rocks enter over an edge, far from a ship in the middle. */
+/* Rocks enter over an edge: far from a new ship, which starts in the middle. */
 static void new_wave(struct game *g)
 {
     int count = FIRST_WAVE + g->wave, i;
@@ -141,11 +139,11 @@ static void fire(struct game *g)
             s->life = SHOT_LIFE;
             s->at = g->ship;
             s->at.dx = s->at.dy = 0;
-            head(&s->at, g->angle, NOSE * 256);
+            head(&s->at, g->angle, SHIP_NOSE * 256);
             drift(&s->at);              /* from the nose */
             s->at.dx = g->ship.dx;
             s->at.dy = g->ship.dy;
-            head(&s->at, g->angle, NOSE * 256);
+            head(&s->at, g->angle, SHIP_NOSE * 256);
             g->reload = RELOAD;
             return;
         }

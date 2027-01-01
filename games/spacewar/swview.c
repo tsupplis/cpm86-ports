@@ -1,4 +1,6 @@
 #include <stdio.h>
+#include "dice.h"
+#include "part.h"
 #include "sketch.h"
 #include "swscreen.h"
 #include "swshape.h"
@@ -16,15 +18,7 @@ static unsigned chance = 1;
 
 static unsigned roll(void)
 {
-    chance ^= chance << 7;
-    chance ^= chance >> 9;
-    chance ^= chance << 8;
-    return chance &= 0xffffu;
-}
-
-static void mark(int x0, int y0, int x1, int y1, enum ink ink)
-{
-    sketch_line(x0, y0, x1, y1, ink);
+    return chance = dice_next(chance);
 }
 
 static int quarter(long v)      /* a position in the units of the screen */
@@ -81,12 +75,12 @@ static void ship(const struct game *g, int i)
                 continue;
             if (side && s->out[k] == 0 && s->out[k - 1] == 0)
                 continue;       /* on the axis: the other side drew it */
-            mark(x + p->x[side][k - 1], y + p->y[side][k - 1],
+            sketch_line(x + p->x[side][k - 1], y + p->y[side][k - 1],
                 x + p->x[side][k], y + p->y[side][k], ink);
         }
     if (flame) {
         back = s->tail - NOSE;
-        mark(x + part(back * p->back_x, 8), y + part(back * p->back_y, 8),
+        sketch_line(x + part(back * p->back_x, 8), y + part(back * p->back_y, 8),
             x + part((back + flame) * p->back_x, 8),
             y + part((back + flame) * p->back_y, 8), BLAST_INK);
     }
@@ -96,7 +90,7 @@ static void dot(const struct object *o, enum ink ink)
 {
     int x = screen_x(quarter(o->x)), y = screen_y(quarter(o->y));
 
-    mark(x, y, x, y, ink);
+    sketch_line(x, y, x, y, ink);
 }
 
 static int pixels(int distance, int scale)      /* distance in quarter units */
@@ -127,7 +121,7 @@ static void cloud(const struct object *o)
         r = roll();
         x = middle_x + pixels(flung((int)(r & 255) - 128, spread), screen_across());
         y = middle_y + pixels(flung((int)(r >> 8) - 128, spread), screen_down());
-        mark(x, y, x, y, BLAST_INK);
+        sketch_line(x, y, x, y, BLAST_INK);
     }
 }
 
@@ -143,7 +137,7 @@ static void star(void)
         x = -x;
     x = pixels(x, screen_across());
     y = pixels(y, screen_down());
-    mark(middle_x - x, middle_y - y, middle_x + x, middle_y + y, STAR_INK);
+    sketch_line(middle_x - x, middle_y - y, middle_x + x, middle_y + y, STAR_INK);
 }
 
 static void line(int x0, int y0, int x1, int y1, int ink)

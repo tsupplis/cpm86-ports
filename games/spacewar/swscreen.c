@@ -20,7 +20,9 @@ int screen_open(int coarse, int reduced)
     if (!tube)
         return 0;
     across = tube->width == 720 ? 34 : tube->width == 640 ? 30 : 15;
-    down = tube->height > 200 ? 22 : 12;        /* 350 lines lose one at each edge */
+    /* 352 lines on 350 or 348: wrap_line draws through gfx_line, which
+     * leaves out the one or two lines past each edge. */
+    down = tube->height > 200 ? 22 : 12;
     left = (tube->width - 16 * across) / 2;
     bottom = (tube->height + 16 * down) / 2 - 1;
     wrap_frame(left, bottom - 16 * down + 1, left + 16 * across - 1, bottom);
@@ -54,11 +56,7 @@ int screen_y(int y)
 
 static int color(enum ink ink)
 {
-    switch (tube->colors) {
-    case 16: return sixteen[ink];
-    case 4: return four[ink];
-    }
-    return ink != BLACK;
+    return tube_color(tube, sixteen, four, ink);
 }
 
 void screen_line(int x0, int y0, int x1, int y1, enum ink ink)

@@ -3,7 +3,7 @@
 /* The stars of "Expensive Planetarium" (Peter Samson, 1962), brightest
  * first: the sky between declinations of about 22 degrees, as in the
  * listing of Spacewar! 3.1. */
-const struct sky_star sky[SKY_STARS] = {
+const struct sky_star sky[] = {
     /* brightness 1 */
     {6655, 371}, {6430,-189}, {6202, 168}, {5912,-377}, {5609, 125}, {4761, 283},
     {3641,-242}, {3350, 448}, {1445, 196},
@@ -90,4 +90,7 @@ const struct sky_star sky[SKY_STARS] = {
     { 128,-344}, {  33, 144}, {  18,-149}, {   4,-407},
 };
 
-const int sky_ends[SKY_CLASSES] = { 9, 18, 99, 469 };
+/* Fails to compile when the table and SKY_STARS disagree. */
+typedef char sky_is_whole[sizeof sky / sizeof *sky == SKY_STARS ? 1 : -1];
+
+const int sky_ends[SKY_CLASSES] = { 9, 18, 99, SKY_STARS };

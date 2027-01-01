@@ -19,7 +19,4 @@ struct display {
     void (*close)(void);        /* leaves an empty text screen */
 };
 
-extern const struct display graphics_display;   /* reduced: CGA */
-extern const struct display text_display;       /* reduced: monochrome */
-
 #endif

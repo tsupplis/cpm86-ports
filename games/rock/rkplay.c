@@ -1,8 +1,6 @@
 /* A session: the caves in order, the lives of the miner and the score. */
 #include <stdio.h>
-#include "rkclock.h"
-#include "host.h"
-#include "keys.h"
+#include <string.h>
 #include "rkpanel.h"
 #include "rkplay.h"
 
@@ -22,35 +20,7 @@ static struct session {
 } session;
 
 static const struct display *display;
-static int stepped;
-
-/* Manual stepping takes one key per step from standard input. A dot is a
- * step without a key. */
-static int typed_key(void)
-{
-    int c;
-
-    do
-        c = getchar();
-    while (c == '\r' || c == '\n');
-    if (c == EOF)
-        return 'q';
-    return c == '.' ? 0 : c;
-}
-
-/* The last key pressed since the previous step, so that a held cursor key
- * leaves nothing behind when it is released. */
-static int step_key(void)
-{
-    int key, last = 0;
-
-    if (stepped)
-        return typed_key();
-    clock_wait();
-    while ((key = keys_read()) != 0)
-        last = key;
-    return last;
-}
+static const struct player *player;
 
 static int lower(int key)
 {
@@ -62,20 +32,17 @@ static int wait_key(int first, int second)
     int key;
 
     do
-        key = lower(step_key());
+        key = lower(player->key());
     while (key != first && key != second);
     return key;
 }
 
 static enum command command_of(int key)
 {
-    switch (key) {
-    case 'w': return UP;
-    case 'd': return RIGHT;
-    case 's': return DOWN;
-    case 'a': return LEFT;
-    }
-    return STAY;
+    static char keys[] = STEP_KEYS;
+    char *found = key ? strchr(keys, key) : 0;
+
+    return found ? (enum command)(found - keys) : STAY;
 }
 
 /* A shifted direction key keeps the miner going until the next key. */
@@ -127,7 +94,7 @@ static enum outcome play_steps(struct game *g)
     int key, after = 0;
 
     while (g->state == PLAYING || (g->state == DEAD && after++ < AFTERMATH)) {
-        key = step_key();
+        key = player->key();
         if (lower(key) == 'q' || (lower(key) == 'p' && !pause()))
             return QUIT;
         if (lower(key) == 'r')
@@ -146,7 +113,7 @@ static enum outcome play_cave(void)
     enum outcome outcome;
 
     *g = session.start;
-    game_seed(g, host_ticks());
+    game_seed(g, player->seed());
     display->cave(g);
     session.playing = 1;
     show_name();
@@ -197,12 +164,13 @@ enum cave_result session_start(int first)
     return result;
 }
 
-enum cave_result session_play(const struct display *screen, int manual)
+enum cave_result session_play(const struct display *screen,
+                              const struct player *who)
 {
     enum cave_result result = CAVE_READ;
 
     display = screen;
-    stepped = manual;
+    player = who;
     panel_open(display);
     while (win_cave()) {
         result = cave_read(&session.start, session.name);

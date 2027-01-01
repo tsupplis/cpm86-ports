@@ -39,3 +39,7 @@ with 0 when the dealer shows an ace.
 
 `make test` checks the rules with the host C compiler, then smoke-tests
 the production binaries under emu2 (CP/M profiles 2.2, 3.1 and 4.1, plus DOS).
+`make test-games-pce` in the repository root deals a hand on the graphics
+table in PCE on VGA, EGA and CGA adapters and opens it on a Hercules card.
+The table is laid out through `board.c`, shared from `../common` with
+`tube.c` and `host.c`.
