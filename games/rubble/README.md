@@ -8,12 +8,15 @@ two small ones. When the field is empty a larger wave arrives.
 
 | Command | Display |
 | --- | --- |
-| `RUBBLE` | 320 × 200 in 16 colors on VGA or EGA |
+| `RUBBLE` | 640 × 350 in 16 colors on VGA or EGA |
+| `RUBBLE -L` | 640 × 200 in 16 colors |
+| `RUBBLE -LL` | 320 × 200 in 16 colors |
 | `RUBBLE -C` | 320 × 200 in the four colors of CGA |
 
 Without an option the game uses VGA, then EGA, then CGA, whichever the
-machine has first, and 720 × 348 on a Hercules card. There is no text
-display. The option may be in lower case.
+machine has first, and 720 × 348 on a Hercules card. The ship and the rocks
+take the same share of the screen in every mode. There is no text display.
+An option may be in lower case.
 
 | Key | Action |
 | --- | --- |
@@ -46,7 +49,7 @@ The game runs at 18 frames a second. Space wraps around at its edges.
 | `rubble.c` | The rules of the game, frame by frame |
 | `rbview.c` | Draws rocks, shots, the ship and the status line |
 | `rbctl.c` | Key presses to controls |
-| `rbmain.c` | The option and the game loop |
+| `rbmain.c` | The options and the game loop |
 | `sketch.c`, `wrap.c`, `tube.c`, `pace.c`, `sine.c`, `keys.c`, `host.c` | Shared from `../common`: the picture of lines, lines that wrap, the graphics mode, the pace, sines, keys and facts about the machine |
 
 `make test` checks the rules and the controls on the host and the options

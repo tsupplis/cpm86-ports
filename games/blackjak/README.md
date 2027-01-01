@@ -5,9 +5,11 @@ A new C implementation of the house rules in the accompanying
 `rules.c` scores hands, checks actions, settles wagers and shuffles the deck
 using a supplied random picker. `blackjac.c` handles the console and the
 round sequence. On CP/M-86, `BLACKJAK` opens a 320×200 VGA card table using
-the first 16 palette entries. It tries native 16-color EGA, four-color CGA, then text when VGA is unavailable.
-Use `-c` to request CGA or `-t` for text. The dealer sits above the player. Split hands appear side by side,
-with a total beneath each hand. Overlapping cards keep their rank and suit visible.
+the first 16 palette entries. When VGA is unavailable it tries native 16-color EGA, four-color CGA,
+a white-on-black table at 720×348 on a Hercules card, then text.
+Use `-c` to request CGA or `-t` for text. The dealer sits above the player on a felt table. Split hands
+appear side by side, with a total beneath each hand. Overlapping cards keep their rank and suit visible.
+The wager lies beside a stack of chips and the balance stands in the title row.
 Enter each wager or action followed by Return. Esc leaves the graphics table.
 
 The text version uses standard C console calls and CP437 box drawing characters

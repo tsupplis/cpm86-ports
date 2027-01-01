@@ -177,7 +177,7 @@ def spacewar(guest, mode, lowest):
     guest.until(PROMPT)
 
 
-def rubble(guest, mode):
+def rubble(guest, mode, lowest):
     """The ship waits in the middle; a turn changes it and Q ends the game."""
     guest.until(PROMPT)
     guest.type("b:rubble\n")
@@ -187,6 +187,8 @@ def rubble(guest, mode):
         return
 
     def middle():
+        if mode == 16:
+            return region(guest, mode, 288, 160, 64, 48)
         return region(guest, mode, 144, 88, 32, 24)
 
     until(guest, f"Rubble: expected BIOS mode {mode:02x}",
@@ -198,6 +200,16 @@ def rubble(guest, mode):
     until(guest, "Rubble turn", lambda: middle() != still)
     guest.type("q")
     guest.until("Rubble: wave 1, score 0")
+    # The lower resolutions: 640 x 200, then 320 x 200 as VGA or EGA has it.
+    for option, coarse in (("-l", 14), ("-ll", lowest)):
+        if mode != 16:
+            break
+        guest.until(PROMPT)
+        guest.type("b:rubble " + option + "\n")
+        until(guest, f"Rubble {option}: expected BIOS mode {coarse:02x}",
+              lambda: memory(guest, "40:49", 1) == bytes([coarse]))
+        guest.type("q")
+        guest.until("Rubble: wave 1, score 0")
     guest.until(PROMPT)
 
 
@@ -231,9 +243,10 @@ def main():
                         play(guest, game, mode)
                         print("PASS", system, game, adapter, flush=True)
                     # VGA and EGA start in 640 x 350; their 320 x 200 mode is the lowest.
-                    spacewar(guest, 16 if mode in (19, 13) else mode, mode)
+                    highest = 16 if mode in (19, 13) else mode
+                    spacewar(guest, highest, mode)
                     print("PASS", system, "spacewar", adapter, flush=True)
-                    rubble(guest, mode)
+                    rubble(guest, highest, mode)
                     print("PASS", system, "rubble", adapter, flush=True)
                 finally:
                     guest.close()

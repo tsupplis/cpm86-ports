@@ -9,11 +9,12 @@ all: rubble.cmd
 rubble.cmd: $(OBJS) util.lib
 	$(CC) -target=cpm86 -o $@ $(OBJS) util.lib
 
-rbmain.o: rubble.h rbctl.h rbview.h host.h keys.h pace.h
+rbmain.o: rubble.h rbctl.h rbview.h host.h keys.h pace.h tube.h
 rbview.o: rbview.h rubble.h sketch.h sine.h tube.h wrap.h gfx.h
 wrap.o: wrap.h gfx.h
 rbctl.o: rbctl.h rubble.h keys.h
 rubble.o: rubble.h sine.h
+rbtest.o: rubble.h
 sketch.o: sketch.h
 tube.o: tube.h host.h gfx.h conio.h
 pace.o: pace.h host.h
@@ -23,9 +24,13 @@ host.o: host.h util.h
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+# The rule test again as the target computes it: 16-bit int, 32-bit long.
+rbrules.cmd: rbtest.o rubble.o sine.o
+	$(CC) -target=cpm86 -o $@ rbtest.o rubble.o sine.o
+
 HOSTFLAGS=-std=c89 -Wall -Wextra -Werror
 
-test: rubble.cmd
+test: rubble.cmd rbrules.cmd
 	@set -e; testbin=$$(mktemp); trap 'rm -f "$$testbin"' EXIT; \
 	$(HOSTCC) $(HOSTFLAGS) -I. rbtest.c rubble.c sine.c -o "$$testbin"; \
 	"$$testbin"; \
@@ -34,7 +39,7 @@ test: rubble.cmd
 	python3 rbtest.py "$(EMU2)"
 
 clean:
-	$(RM) $(OBJS) rubble.cmd
+	$(RM) $(OBJS) rubble.cmd rbtest.o rbrules.cmd
 
 .DELETE_ON_ERROR:
 .PHONY: all clean test

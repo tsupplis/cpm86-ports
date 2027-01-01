@@ -2,6 +2,31 @@
 
 CP/M-86 port of the classic 1970s text Star Trek game.
 
+## Screens
+
+On CP/M-86, `TREK` opens a graphics screen: the sector as a grid of icons,
+the ship's gauges, the galactic records as a map and five lines of messages.
+It uses VGA, then EGA, then CGA, whichever the machine has first, all at
+320 × 200, and 720 × 348 on a Hercules card. Without a graphics display it
+plays on the terminal, as the DOS build always does.
+
+| Command | Screen |
+| --- | --- |
+| `TREK` | Graphics, or the terminal where there is none |
+| `TREK -c` | Graphics in the four colors of CGA |
+| `TREK -t` | The terminal |
+
+The game and its commands are the same on both. On the graphics screen:
+
+- The galaxy map shows each known quadrant with a pip for each Klingon, up
+  to four, and a block for a starbase. The current quadrant is outlined.
+  The long range scan adds to it, so commands 3 and 6 print no table.
+- A torpedo leaves a track of dots across the sector.
+- The gauges stay when the short range sensors are out; the sector goes blank.
+- The messages fill five lines and then start again at the top. If some
+  are still unread, `-- more --` waits for a key first. Esc at a prompt
+  leaves it; at the command prompt it ends the game.
+
 ## Goal
 
 Destroy all Klingon battle cruisers before the stardate deadline runs out.
@@ -49,6 +74,8 @@ B  Starbase
 *  Star
 ```
 
+The sector map and the status display below are those of the terminal.
+
 ## Status display (right of sector map)
 
 | Field              | Meaning                          |
@@ -71,3 +98,16 @@ B  Starbase
 - Torpedoes travel in a straight line and can destroy stars and starbases — be careful.
 - Space storms occur randomly during warp and may damage or repair a subsystem.
 - Damaged warp engines cap speed at 0.2; other damaged systems disable their command.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `trek.c` | The game: rules, commands and the terminal screen |
+| `trek.h` | The sector map shared by the game and the graphics screen |
+| `trkview.c` | The graphics screen of the CP/M-86 build |
+| `board.c`, `tube.c`, `pace.c`, `host.c` | Shared from `../common`: the 320 × 200 layout on every display, the graphics mode, the pace and facts about the machine |
+
+`make test` plays a few commands on the terminal screen of both builds under
+emu2, checks the option message and runs the mission checks. The graphics
+screen has no automated test.

@@ -1,4 +1,4 @@
-/* Start-up: the option, the screen and the game loop. */
+/* Start-up: the options, the screen and the game loop. */
 #include <stdio.h>
 #include "host.h"
 #include "keys.h"
@@ -38,16 +38,29 @@ static void play(void)
     }
 }
 
+static int is_doubled(char *text, int letter)
+{
+    return text[0] == '-' && (text[1] & 0x5f) == letter && (text[2] & 0x5f) == letter
+        && !text[3];
+}
+
 int main(int argc, char **argv)
 {
-    int reduced = argc == 2 && is_option(argv[1], 'C');
+    enum tube_detail detail = TUBE_640X350;
+    int reduced = 0;
 
-    if (argc > 1 && !reduced) {
-        puts("Usage: RUBBLE [-C]");
+    if (argc == 2 && is_option(argv[1], 'C'))
+        reduced = 1;
+    else if (argc == 2 && is_option(argv[1], 'L'))
+        detail = TUBE_640X200;
+    else if (argc == 2 && is_doubled(argv[1], 'L'))
+        detail = TUBE_320X200;
+    else if (argc > 1) {
+        puts("Usage: RUBBLE [-L|-LL|-C]");
         return 1;
     }
     keys_open();
-    if (!view_open(reduced)) {
+    if (!view_open(detail, reduced)) {
         keys_close();
         puts("Rubble needs a graphics display.");
         return 1;

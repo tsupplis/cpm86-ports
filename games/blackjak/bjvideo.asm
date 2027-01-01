@@ -112,53 +112,5 @@ efrow:  pushf
         pop bp
         ret
 bjefill_ endp
-
-; Mode 13h opaque 8x8 ROM glyph, same vector 43h as the XIOS renderer.
-; The compiler passes printable ASCII and an in-bounds screen offset.
-        public bjglyph_
-bjglyph_ proc near
-        push bp
-        mov bp,sp
-        push ds
-        push es
-        push si
-        push di
-        push bx
-        xor ax,ax
-        mov es,ax
-        lds si,es:[010Ch]
-        mov ax,6[bp]
-        mov cl,3
-        shl ax,cl
-        add si,ax
-        mov ax,0A000h
-        mov es,ax
-        mov di,4[bp]
-        mov bh,byte ptr 8[bp]
-        mov bl,8
-        cld
-glyphrow:
-        lodsb
-        mov dl,al
-        mov cx,8
-glyphbit:
-        xor al,al
-        shl dl,1
-        jnc glyphstore
-        mov al,bh
-glyphstore:
-        stosb
-        loop glyphbit
-        add di,312
-        dec bl
-        jnz glyphrow
-        pop bx
-        pop di
-        pop si
-        pop es
-        pop ds
-        pop bp
-        ret
-bjglyph_ endp
 codeseg ends
         end

@@ -149,13 +149,22 @@ Ancillary goals:
 <br><sub>foundry &nbsp;·&nbsp; sokoban</sub><br>
 <img src="images/ladder.png" alt="Ladder gameplay on Easy Street" width="48%">
 <img src="images/rogue_death.png" alt="Rogue death screen" width="48%">
-<br><sub>ladder (Easy Street) &nbsp;·&nbsp; rogue (death screen)</sub>
+<br><sub>ladder (Easy Street) &nbsp;·&nbsp; rogue (death screen)</sub><br>
+<img src="images/spacwar.png" alt="Spacewar on VGA: the needle and the wedge among the stars" width="48%">
+<img src="images/rubble.png" alt="Rubble on VGA: a ship in a field of rocks" width="48%">
+<br><sub>spacewar &nbsp;·&nbsp; rubble</sub><br>
+<img src="images/blackjak.png" alt="Blackjack VGA card table" width="48%">
+<img src="images/rock.png" alt="Rock on VGA, cave 1" width="48%">
+<br><sub>blackjak &nbsp;·&nbsp; rock</sub><br>
+<img src="images/rogue.png" alt="Rogue dungeon level" width="48%">
+<img src="images/trek.png" alt="Trek VGA screen: the sector, the gauges and the galaxy map" width="48%">
+<br><sub>rogue &nbsp;·&nbsp; trek</sub>
 </p>
 
 | Project | What | From | License |
 | --- | --- | --- | --- |
 | [advent](games/advent/README.md) | Colossal Cave Adventure, the classic text exploration game | RetroBSD / DiscoBSD; C re-write by Jim Gillogly (1977) of the Crowther and Woods original | BSD 3-Clause |
-| [blackjak](games/blackjak/README.md) | Blackjack with VGA, CGA and text card tables, split hands, doubling and insurance | C implementation based on the house rules of a historical BASIC game | MIT |
+| [blackjak](games/blackjak/README.md) | Blackjack with VGA, EGA, CGA, Hercules and text card tables, split hands, doubling and insurance | C implementation based on the house rules of a historical BASIC game | MIT |
 | [foundry](games/foundry/README.md) | Falling-block puzzle with seven shapes, row clears, cursor keys and stamped VGA or CGA tiles | Original C game | MIT |
 | [ladder](games/ladder/README.md) | Climb Easy Street and dodge rolling rocks in 640 × 200 EGA/VGA or monochrome CGA | Aztec C rewrite of Yahoo Software's Ladder | MIT |
 | [life](games/life/README.md) | Conway's Game of Life for VT52 terminals, 20×60 grid | Kevin Boone, May 2021 | Public domain |
@@ -164,7 +173,7 @@ Ancillary goals:
 | [spacewar](games/spacewar/README.md) | Two ships duel around a star with torpedoes, gravity and hyperspace, drawn in lines on VGA, EGA, CGA or Hercules | Aztec C port of Spacewar! 3.1 for the PDP-1 (1962) | MIT |
 | [rogue](games/rogue/README.md) | Rogue 5.4, the classic dungeon exploration adventure | RetroBSD / DiscoBSD / Tim Stoehr | BSD 3-Clause |
 | [sokoban](games/sokoban/README.md) | Sokoban with VGA tiles, CGA and VT52 display options | CP/M-80 C sources | Freeware / Copyright |
-| [trek](games/trek/README.md) | Star Trek, the classic 1970s text-mode strategy game: hunt down the Klingon fleet before the stardate deadline (C port of the BASIC original) | Classic Star Trek BASIC game | Public domain / Abandonware |
+| [trek](games/trek/README.md) | Star Trek, the classic 1970s strategy game, on a graphics screen (VGA, EGA, CGA, Hercules) or the terminal: hunt down the Klingon fleet before the stardate deadline (C port of the BASIC original) | Classic Star Trek BASIC game | Public domain / Abandonware |
 
 ### Libraries
 

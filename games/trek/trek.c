@@ -8,20 +8,25 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <stdarg.h>
+#include "trek.h"
+#if defined(__CPM86__)
+#include "trkview.h"
+static int graphics;
+#else
+#define graphics 0
+#define view_say(text) ((void)0)
+#define view_input(prompt, line, size) 0
+#define view_track(row, col) ((void)0)
+#endif
 
 /* ------------------------------------------------------------------ */
 /* Constants                                                           */
 /* ------------------------------------------------------------------ */
-#define G               8       /* grid size (quadrants and sectors)  */
+#define G               SIDE    /* grid size (quadrants and sectors)  */
 #define KLINGON_SHIELDS 400     /* initial klingon shield strength     */
 
-/* sector map codes (index into glyphs-1) */
-#define EMPTY   1
-#define ENT     2
-#define KLING   3
-#define BASE    4
-#define STAR    5
-
+/* by sector map code, less one */
 static char glyphs[] = ".\xE8\xD8\x7F*";   /* glyphs[code-1] */
 
 static char *subsystem[6] = {
@@ -74,6 +79,47 @@ static double rnd()
     return rand() / 32768.0;
 }
 
+/* A message, on whichever screen is in use. */
+static void say(char *format, ...)
+{
+    char text[200];
+    va_list args;
+
+    va_start(args, format);
+    vsprintf(text, format, args);
+    va_end(args);
+    if (graphics) view_say(text);
+    else fputs(text, stdout);
+}
+
+/* A line from the player; 0 at the end of input. The terminal skips empty
+ * lines unless blank_ok. */
+static int ask_line(char *prompt, char *buf, int size, int blank_ok)
+{
+    do {
+        if (graphics) {
+            if (!view_input(prompt, buf, size)) return 0;
+        } else {
+            if (prompt) say("%s", prompt);
+            prompt = 0;
+            if (!fgets(buf, size, stdin)) return 0;
+        }
+    } while (!blank_ok && (buf[0] == '\n' || buf[0] == '\r' || !buf[0]));
+    return 1;
+}
+
+/* A number from the player; 0 if there is none. */
+static int ask_number(char *prompt, double *value)
+{
+    char buf[16];
+
+    if (!graphics) {
+        say("%s", prompt);
+        return scanf("%lf", value) == 1;
+    }
+    return view_input(prompt, buf, sizeof(buf)) && sscanf(buf, "%lf", value) == 1;
+}
+
 /* distance from klingon i to enterprise */
 static double kdist(game_context_t *g,int i)
 {
@@ -104,7 +150,7 @@ static void kattack(game_context_t *g)
     double h, d;
     if (g->klingons < 1) return;
     if (strcmp(g->condition, "DOCKED") == 0) {
-        printf("Starbase protects Enterprise\n");
+        say("Starbase protects Enterprise\n");
         return;
     }
     for (i = 0; i < G; i++) {
@@ -115,7 +161,7 @@ static void kattack(game_context_t *g)
         if (d < 0.5) d = 0.5;
         h = h / pow(d, 0.4);
         g->energy -= h;
-        printf("%.0f unit hit on Enterprise from sector %.0f-%.0f  (%.0f left)\n",
+        say("%.0f unit hit on Enterprise from sector %.0f-%.0f  (%.0f left)\n",
                h, g->klingon_row[i]+1.0, g->klingon_col[i]+1.0, g->energy);
     }
 }
@@ -150,42 +196,74 @@ static void srs(game_context_t *g)
 {
     int i, j;
     #if defined(__CPM86__)
-            printf("%cE",27);
+            say("%cE",27);
     #endif 
     for (i = 0; i < G; i++) {
         for (j = 0; j < G; j++) {
             if(g->sector[i][j]-1) {
             #if defined(__CPM86__)
-                    printf("%cb%c",27,12);
+                    say("%cb%c",27,12);
             #endif  
             } else {
             #if defined(__CPM86__)
-                    printf("%cb%c",27,2);
+                    say("%cb%c",27,2);
             #endif  
             }
-            printf("%c ", glyphs[g->sector[i][j]-1]);
+            say("%c ", glyphs[g->sector[i][j]-1]);
         }
         #if defined(__CPM86__)
-                printf("%cb%c",27,3);
+                say("%cb%c",27,3);
         #endif
-        printf("  ");
+        say("  ");
         switch (i) {
-        case 0: printf("Years             : %.0f",   g->stardate_end - g->stardate); break;
-        case 1: printf("Stardate          : %.0f",   g->stardate); break;
-        case 2: printf("Condition         : %s",    g->condition); break;
-        case 3: printf("Quadrant          : %d-%d",  g->quad_row+1, g->quad_col+1); break;
-        case 4: printf("Sector            : %d-%d",  g->ent_row+1,  g->ent_col+1); break;
-        case 5: printf("Energy            : %.0f", g->energy); break;
-        case 6: printf("Photon torpedoes  : %.0f", g->torps); break;
-        case 7: printf("Klingons left     : %d",g->total_klingons); break;
+        case 0: say("Years             : %.0f",   g->stardate_end - g->stardate); break;
+        case 1: say("Stardate          : %.0f",   g->stardate); break;
+        case 2: say("Condition         : %s",    g->condition); break;
+        case 3: say("Quadrant          : %d-%d",  g->quad_row+1, g->quad_col+1); break;
+        case 4: say("Sector            : %d-%d",  g->ent_row+1,  g->ent_col+1); break;
+        case 5: say("Energy            : %.0f", g->energy); break;
+        case 6: say("Photon torpedoes  : %.0f", g->torps); break;
+        case 7: say("Klingons left     : %d",g->total_klingons); break;
         }
-        printf("\n");
+        say("\n");
         #if defined(__CPM86__)
-                printf("%cu",27);
+                say("%cu",27);
         #endif
     }
     g->galaxy_record[g->quad_row][g->quad_col] = g->quadrant[g->quad_row][g->quad_col];
 }
+
+#if defined(__CPM86__)
+/* The same facts on the graphics screen. The gauges stay when the short
+ * range sensors are out; the sector does not. */
+static void show(game_context_t *g)
+{
+    static struct scene s;
+    int i, j;
+
+    s.blind = g->damage[1] > 0;
+    if (!s.blind)
+        g->galaxy_record[g->quad_row][g->quad_col] = g->quadrant[g->quad_row][g->quad_col];
+    for (i = 0; i < G; i++)
+        for (j = 0; j < G; j++) {
+            s.sector[i][j] = g->sector[i][j];
+            s.record[i][j] = g->galaxy_record[i][j];
+        }
+    s.no_records = g->damage[5] > 0;
+    s.quad_row = g->quad_row; s.quad_col = g->quad_col;
+    s.ent_row = g->ent_row;   s.ent_col = g->ent_col;
+    s.years = (int)(g->stardate_end - g->stardate);
+    s.stardate = (int)g->stardate;
+    s.energy = (int)g->energy;
+    s.energy_max = (int)g->energy_max;
+    s.torpedoes = (int)g->torps;
+    s.klingons = g->total_klingons;
+    s.condition = g->condition;
+    view_scene(&s);
+}
+#else
+#define show(g) ((void)0)
+#endif
 
 /* ------------------------------------------------------------------ */
 /* Enter quadrant (lines 330-410)                                      */
@@ -296,10 +374,10 @@ static void init_game(game_context_t *g)
 
     g->initial_klingons = g->total_klingons;
 
-    printf("A new StarTrek adventure ...\n");
-    printf("Objective: destroy %d Klingon battle cruisers in %d years.\n",
+    say("A new StarTrek adventure ...\n");
+    say("Objective: destroy %d Klingon battle cruisers in %d years.\n",
            g->total_klingons, (int)(g->stardate_end - g->stardate_start));
-    printf("The number of starbases is %d.\n", g->total_bases);
+    say("The number of starbases is %d.\n", g->total_bases);
 }
 
 /* ------------------------------------------------------------------ */
@@ -309,7 +387,7 @@ static void p3(int v)
 {
     if (v < 0) v = -v;
     v = v % 1000;
-    printf("%d%d%d", v/100, (v/10)%10, v%10);
+    say("%d%d%d", v/100, (v/10)%10, v%10);
 }
 
 /* ------------------------------------------------------------------ */
@@ -319,22 +397,30 @@ static void lrs(game_context_t *g)
 {
     int i, j;
     if (g->damage[2] > 0) {
-        printf("%s damaged. %.0f years estimated for repair.\n\n", subsystem[2], g->damage[2]);
+        say("%s damaged. %.0f years estimated for repair.\n\n", subsystem[2], g->damage[2]);
         return;
     }
-    printf("%s for quadrant %d-%d\n", subsystem[2], g->quad_row+1, g->quad_col+1);
+    for (i = g->quad_row-1; i <= g->quad_row+1; i++)
+        for (j = g->quad_col-1; j <= g->quad_col+1; j++)
+            if (i >= 0 && i < G && j >= 0 && j < G)
+                g->galaxy_record[i][j] = g->quadrant[i][j];
+    if (graphics) {
+        say("Long range scan of quadrant %d-%d is on the galaxy map.\n",
+            g->quad_row+1, g->quad_col+1);
+        return;
+    }
+    say("%s for quadrant %d-%d\n", subsystem[2], g->quad_row+1, g->quad_col+1);
     for (i = g->quad_row-1; i <= g->quad_row+1; i++) {
-        printf("   ");
+        say("   ");
         for (j = g->quad_col-1; j <= g->quad_col+1; j++) {
             if (i < 0 || i >= G || j < 0 || j >= G) {
-                printf("***");
+                say("***");
             } else {
-                g->galaxy_record[i][j] = g->quadrant[i][j];
                 p3(g->quadrant[i][j]);
             }
-            printf(" ");
+            say(" ");
         }
-        printf("\n");
+        say("\n");
     }
 }
 
@@ -345,18 +431,22 @@ static void galactic(game_context_t *g)
 {
     int i, j;
     if (g->damage[5] > 0) {
-        printf("%s damaged. %.0f years estimated for repair.\n\n", subsystem[5], g->damage[5]);
+        say("%s damaged. %.0f years estimated for repair.\n\n", subsystem[5], g->damage[5]);
         return;
     }
-    printf("Cumulative galactic map for stardate %.0f\n", g->stardate);
+    if (graphics) {
+        say("The galactic records are on the galaxy map.\n");
+        return;
+    }
+    say("Cumulative galactic map for stardate %.0f\n", g->stardate);
     for (i = 0; i < G; i++) {
         for (j = 0; j < G; j++) {
-            if (i == g->quad_row && j == g->quad_col) printf(" +");
-            else                                     printf("  ");
-            if (g->galaxy_record[i][j] < 0) printf("***");
+            if (i == g->quad_row && j == g->quad_col) say(" +");
+            else                                     say("  ");
+            if (g->galaxy_record[i][j] < 0) say("***");
             else                            p3(g->galaxy_record[i][j]);
         }
-        printf("\n");
+        say("\n");
     }
 }
 
@@ -382,7 +472,7 @@ static void do_move(game_context_t * g, int is_torp, double course, double warp)
         g->sector[g->ent_row][g->ent_col] = EMPTY;
     }
 
-    if (is_torp) printf("Track:  ");
+    if (is_torp && !graphics) say("Track:  ");
 
     crossed = 0;
     for (i = 1; i <= n; i++) {
@@ -393,19 +483,22 @@ static void do_move(game_context_t * g, int is_torp, double course, double warp)
             crossed = 1; break;
         }
 
-        if (is_torp) printf("%d-%d  ", yr+1, xr+1);
+        if (is_torp) {
+            if (graphics) view_track(yr, xr);
+            else say("%d-%d  ", yr+1, xr+1);
+        }
 
         if (g->sector[yr][xr] == EMPTY) continue;
 
         /* hit something */
-        printf("\n");
-        if (!is_torp) printf("Blocked by ");
+        say("\n");
+        if (!is_torp) say("Blocked by ");
 
         switch (g->sector[yr][xr]) {
         case KLING:
-            printf("Klingon");
+            say("Klingon");
             if (!is_torp) {
-                printf(" at sector %d-%d\n", yr+1, xr+1);
+                say(" at sector %d-%d\n", yr+1, xr+1);
                 g->ent_row = (int)(yp-dy); g->ent_col = (int)(xp-dx);
                 g->sector[g->ent_row][g->ent_col] = ENT;
                 chkcond(g);
@@ -418,9 +511,9 @@ static void do_move(game_context_t * g, int is_torp, double course, double warp)
             break;
 
         case STAR:
-            printf("Star");
+            say("Star");
             if (!is_torp) {
-                printf(" at sector %d-%d\n", yr+1, xr+1);
+                say(" at sector %d-%d\n", yr+1, xr+1);
                 g->ent_row = (int)(yp-dy); g->ent_col = (int)(xp-dx);
                 g->sector[g->ent_row][g->ent_col] = ENT;
                 chkcond(g);
@@ -430,9 +523,9 @@ static void do_move(game_context_t * g, int is_torp, double course, double warp)
             break;
 
         case BASE:
-            printf("Starbase");
+            say("Starbase");
             if (!is_torp) {
-                printf(" at sector %d-%d\n", yr+1, xr+1);
+                say(" at sector %d-%d\n", yr+1, xr+1);
                 g->ent_row = (int)(yp-dy); g->ent_col = (int)(xp-dx);
                 g->sector[g->ent_row][g->ent_col] = ENT;
                 chkcond(g);
@@ -446,14 +539,14 @@ static void do_move(game_context_t * g, int is_torp, double course, double warp)
         }
 
         /* torpedo destroyed something */
-        printf(" destroyed!");
+        say(" destroyed!");
         if (g->bases == 2) {
             g->bases = 0; g->total_bases--;
-            if      (g->total_bases > 1) printf(" %d starbases left....", g->total_bases);
-            else if (g->total_bases == 1) printf(" 1 starbase left....");
-            else                         printf(" No starbases left....");
+            if      (g->total_bases > 1) say(" %d starbases left....", g->total_bases);
+            else if (g->total_bases == 1) say(" 1 starbase left....");
+            else                         say(" No starbases left....");
         }
-        printf("\n");
+        say("\n");
         g->sector[yr][xr] = EMPTY;
         g->quadrant[g->quad_row][g->quad_col] = g->klingons*100 + g->bases*10 + g->stars;
         if (g->total_klingons < 1) return;
@@ -464,7 +557,7 @@ static void do_move(game_context_t * g, int is_torp, double course, double warp)
 
     /* nothing hit */
     if (is_torp) {
-        printf("\nMissed!\n");
+        say("\nMissed!\n");
         kattack(g);
         return;
     }
@@ -495,8 +588,8 @@ static void warp_events(game_context_t *g)
     x = (int)(rnd() * 6);
     if (rnd() > 0.5) {
         g->damage[x] += (int)(6.0 - rnd()*5.0);
-        printf("** Space storm, %s damage **\n", subsystem[x]);
-        printf("%s damaged. %.0f years estimated for repair.\n\n", subsystem[x], g->damage[x]);
+        say("** Space storm, %s damage **\n", subsystem[x]);
+        say("%s damaged. %.0f years estimated for repair.\n\n", subsystem[x], g->damage[x]);
         g->damage[x] += 1.0;
     } else {
         int found = -1;
@@ -505,7 +598,7 @@ static void warp_events(game_context_t *g)
             for (i = 0; i <= x; i++) if (g->damage[i] > 0) { found = i; break; }
         if (found >= 0) {
             g->damage[found] = 0.5;
-            printf("** Spock used a new repair technique **\n");
+            say("** Spock used a new repair technique **\n");
         }
     }
 
@@ -515,7 +608,7 @@ decay:
         g->damage[i] -= 1.0;
         if (g->damage[i] <= 0.0) {
             g->damage[i] = 0.0;
-            printf("%s are fixed!\n", subsystem[i]);
+            say("%s are fixed!\n", subsystem[i]);
         }
     }
 }
@@ -529,12 +622,11 @@ static void phasers(game_context_t *g)
     int i;
 
     if (g->damage[3] > 0) {
-        printf("%s damaged. %.0f years estimated for repair.\n\n", subsystem[3], g->damage[3]);
+        say("%s damaged. %.0f years estimated for repair.\n\n", subsystem[3], g->damage[3]);
         return;
     }
-    printf("Phasers ready: energy units to fire? ");
-    if (scanf("%lf", &x) != 1 || x <= 0) return;
-    if (x > g->energy) { printf("Only got %.0f\n", g->energy); phasers(g); return; }
+    if (!ask_number("Phasers ready: energy units to fire? ", &x) || x <= 0) return;
+    if (x > g->energy) { say("Only got %.0f\n", g->energy); phasers(g); return; }
 
     g->energy -= x;
     for (i = 0; i < G; i++) {
@@ -543,10 +635,10 @@ static void phasers(game_context_t *g)
         if (d < 0.5) d = 0.5;
         h = x / (g->klingons * pow(d, 0.4));
         g->klingon_shields[i] -= h;
-        printf("%.0f unit hit on Klingon at sector %.0f-%.0f  (%.0f left)\n",
+        say("%.0f unit hit on Klingon at sector %.0f-%.0f  (%.0f left)\n",
                h, g->klingon_row[i]+1.0, g->klingon_col[i]+1.0, g->klingon_shields[i]);
         if (g->klingon_shields[i] <= 0) {
-            printf("** Klingon destroyed **\n");
+            say("** Klingon destroyed **\n");
             g->klingons--; g->total_klingons--;
             g->sector[(int)g->klingon_row[i]][(int)g->klingon_col[i]] = EMPTY;
             g->quadrant[g->quad_row][g->quad_col] -= 100;
@@ -564,16 +656,15 @@ static void torpedo(game_context_t *g)
     double course;
 
     if (g->damage[4] > 0) {
-        printf("Space crud blocking tubes ");
-        printf("%s damaged. %.0f years estimated for repair.\n\n", subsystem[4], g->damage[4]);
+        say("Space crud blocking tubes ");
+        say("%s damaged. %.0f years estimated for repair.\n\n", subsystem[4], g->damage[4]);
         return;
     }
-    if (g->torps < 1) { printf("No torpedoes left\n"); return; }
+    if (g->torps < 1) { say("No torpedoes left\n"); return; }
 
-    printf("Torpedo ");
+    say("Torpedo ");
 get_tc:
-    printf("Course (1-8.9)? ");
-    if (scanf("%lf", &course) != 1 || course < 1) return;
+    if (!ask_number("Course (1-8.9)? ", &course) || course < 1) return;
     if (course > 9) goto get_tc;
 
     g->torps -= 1.0;
@@ -588,21 +679,22 @@ static void warp(game_context_t *g)
     double course, w;
 
 get_wc:
-    printf("Course (1-8.9)? ");
-    if (scanf("%lf", &course) != 1 || course < 1) return;
+    if (!ask_number("Course (1-8.9)? ", &course) || course < 1) return;
     if (course > 9) goto get_wc;
 
-    printf("Warp (0.125-12)? ");
-    if (scanf("%lf", &w) != 1 || w <= 0) goto get_wc;
+    if (!ask_number("Warp (0.125-12)? ", &w) || w <= 0) {
+        if (graphics) return;       /* the player left the prompt */
+        goto get_wc;
+    }
 
     if (w < 1.0 / G || w > 12.0) {
-        printf("Warp must be between 0.125 and 12.\n");
+        say("Warp must be between 0.125 and 12.\n");
         goto get_wc;
     }
 
     if (w > 0.2 && g->damage[0] > 0) {
-        printf("%s damaged, max is .2\n", subsystem[0]);
-        printf("%s damaged. %.0f years estimated for repair.\n\n", subsystem[0], g->damage[0]);
+        say("%s damaged, max is .2\n", subsystem[0]);
+        say("%s damaged. %.0f years estimated for repair.\n\n", subsystem[0], g->damage[0]);
         goto get_wc;
     }
 
@@ -618,20 +710,19 @@ get_wc:
 /* ------------------------------------------------------------------ */
 /* Main                                                               */
 /* ------------------------------------------------------------------ */
-int main(int argc, char ** argv)
+static void play(void)
 {
     char buf[64];
     int seed, cmd, i;
     static game_context_t g;
 
 restart:
-    printf("Please enter a random number? ");
-    if (!fgets(buf, sizeof(buf), stdin)) return 0;
+    if (!ask_line("Please enter a random number? ", buf, sizeof(buf), 1)) return;
     seed = (int)(unsigned char)buf[0];
     seed = seed - 11*(seed/11);
     srand((unsigned int)((unsigned long)seed * 1234567UL + 1UL));
     for (i = 0; i <= seed; i++) rnd();
-    printf("Working...\n");
+    say("Working...\n");
 
     { int x, y; rxy(&g,&x, &y); g.quad_row=x; g.quad_col=y; }
 
@@ -644,16 +735,15 @@ game_loop:
     if (g.total_klingons < 1)           goto win;
 
     i = 1;
-    if (g.damage[i] > 0) {
-        printf("%s damaged. %.0f years estimated for repair.\n\n", subsystem[i], g.damage[i]);
+    if (graphics) {
+        show(&g);
+    } else if (g.damage[i] > 0) {
+        say("%s damaged. %.0f years estimated for repair.\n\n", subsystem[i], g.damage[i]);
     } else {
         srs(&g);
     }
 
-    printf("Command? ");
-    do {
-        if (!fgets(buf, sizeof(buf), stdin)) return 0;
-    } while (buf[0] == '\n' || buf[0] == '\r');
+    if (!ask_line("Command? ", buf, sizeof(buf), 0)) return;
     cmd = buf[0] - '0';
 
     switch (cmd) {
@@ -664,7 +754,7 @@ game_loop:
     case 5: torpedo(&g);  break;
     case 6: galactic(&g); break;
     default:
-        for (i = 0; i < 6; i++) printf("  %d= %s\n", i+1, subsystem[i]);
+        for (i = 0; i < 6; i++) say("  %d= %s\n", i+1, subsystem[i]);
         break;
     }
 
@@ -673,29 +763,53 @@ game_loop:
     goto game_loop;
 
 lose:
-    printf("\nIt is stardate %.0f\n", g.stardate);
-    printf("Thanks to your bungling, the Federation will be\n");
-    printf("conquered by the remaining %d Klingon cruisers!\n", g.total_klingons);
-    printf("You are demoted to cabin boy!\n");
+    if (graphics) show(&g);
+    say("\nIt is stardate %.0f\n", g.stardate);
+    say("Thanks to your bungling, the Federation will be\n");
+    say("conquered by the remaining %d Klingon cruisers!\n", g.total_klingons);
+    say("You are demoted to cabin boy!\n");
     goto try_again;
 
 win:
-    printf("\nIt is stardate %.0f\n", g.stardate);
-    printf("The Federation has been saved!\n");
-    printf("You are promoted to Admiral!\n");
+    if (graphics) show(&g);
+    say("\nIt is stardate %.0f\n", g.stardate);
+    say("The Federation has been saved!\n");
+    say("You are promoted to Admiral!\n");
     {
         double dt = g.stardate - g.stardate_start;
         if (dt < 1.0) dt = 1.0;
-        printf("%d Klingons in %d years.  Rating=%d\n",
+        say("%d Klingons in %d years.  Rating=%d\n",
                g.initial_klingons, (int)dt,
                (int)((double)g.initial_klingons / dt * 1000.0));
     }
 
 try_again:
-    printf("Try again? ");
-    do {
-        if (!fgets(buf, sizeof(buf), stdin)) return 0;
-    } while (buf[0] == '\n' || buf[0] == '\r');
+    if (!ask_line("Try again? ", buf, sizeof(buf), 0)) return;
     if (buf[0] == 'Y' || buf[0] == 'y') goto restart;
+}
+
+#if defined(__CPM86__)
+static int is_option(char *text, int letter)
+{
+    return text[0] == '-' && (text[1] & 0x5f) == letter && !text[2];
+}
+#endif
+
+int main(int argc, char ** argv)
+{
+#if defined(__CPM86__)
+    int reduced = argc == 2 && is_option(argv[1], 'C');
+    int terminal = argc == 2 && is_option(argv[1], 'T');
+
+    if (argc > 1 && !reduced && !terminal) {
+        puts("Usage: TREK [-c|-t]");
+        return 1;
+    }
+    graphics = !terminal && view_open(reduced);
+#endif
+    play();
+#if defined(__CPM86__)
+    if (graphics) view_close();
+#endif
     return 0;
 }

@@ -52,11 +52,12 @@ static int within(const struct body *a, const struct body *b, int rows)
     return apart(a->x, b->x) < rows * ROW_ACROSS && apart(a->y, b->y) < rows * ROW;
 }
 
-/* A speed of `rows` 256ths of a row a frame towards `angle`. */
+/* A speed of `rows` 256ths of a row a frame towards `angle`. The products
+ * fit 32 bits for up to 16 rows a frame. */
 static void head(struct body *b, unsigned angle, int rows)
 {
-    b->dx -= (int)((long)sine(angle) * rows * ROW_ACROSS >> 23);
-    b->dy -= (int)((long)cosine(angle) * rows * ROW >> 23);
+    b->dx -= (int)(((long)sine(angle) * rows >> 8) * ROW_ACROSS >> 15);
+    b->dy -= (int)(((long)cosine(angle) * rows >> 8) * ROW >> 15);
 }
 
 static struct rock *free_rock(struct game *g)

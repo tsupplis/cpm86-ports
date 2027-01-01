@@ -4,7 +4,6 @@
 #include "rbview.h"
 #include "sine.h"
 #include "sketch.h"
-#include "tube.h"
 #include "wrap.h"
 
 #define CORNERS 8           /* of a rock */
@@ -38,9 +37,14 @@ static struct {
     int x[SHIP_CORNERS + 1], y[SHIP_CORNERS + 1];   /* the last is the flame's end */
 } pose;
 static int top;                     /* the first line of space, below the status line */
+static int dash;                    /* pixels a shot is longer than one */
 static long shown_score;
 static int shown_lives, shown_wave;
 static unsigned chance = 1;
+/* The rocks as drawn. Half of them move in each picture: redrawing a rock
+ * costs sixteen lines. */
+static struct rock drawn[ROCKS];
+static int turn_of;                 /* 0 or 1: which half moves in this picture */
 
 static unsigned roll(void)
 {
@@ -100,19 +104,21 @@ static void shape_rocks(void)
             }
 }
 
-int view_open(int reduced)
+int view_open(enum tube_detail detail, int reduced)
 {
-    tube = tube_open(TUBE_320X200, reduced);
+    tube = tube_open(detail, reduced);
     if (!tube)
         return 0;
     wide = (int)((long)tube->width * 48 / 800);     /* space is 4 wide, 3 high */
     high = tube->height * 16 / 200;
     top = tube->height / 20;
+    dash = tube->width / 320 - 1;
     wrap_frame(0, top, tube->width - 1, tube->height - 1);
     shape_rocks();
     sketch_open(line);
     pose.known = 0;
     shown_lives = -1;
+    memset(drawn, 0, sizeof drawn);
     return 1;
 }
 
@@ -193,21 +199,32 @@ static void status(const struct game *g)
     shown_wave = g->wave;
 }
 
+/* Whether the picture of a rock has to follow it now: on its turn, and at
+ * once when it appears, breaks or goes. */
+static int follows(const struct rock *is, const struct rock *was, int index)
+{
+    return (index & 1) == turn_of || is->live != was->live || is->size != was->size
+        || is->shape != was->shape;
+}
+
 /* One group for each rock, each shot and the ship. */
 void view_draw(const struct game *g)
 {
     int i;
 
     for (i = 0; i < ROCKS; i++) {
-        if (g->rock[i].live)
-            rock(&g->rock[i]);
+        if (follows(&g->rock[i], &drawn[i], i))
+            drawn[i] = g->rock[i];
+        if (drawn[i].live)
+            rock(&drawn[i]);
         sketch_group();
     }
+    turn_of ^= 1;
     for (i = 0; i < SHOTS; i++) {
         if (g->shot[i].life) {
             int x = pixel_x(g->shot[i].at.x), y = pixel_y(g->shot[i].at.y);
 
-            sketch_line(x, y, x, y, SHOT_INK);
+            sketch_line(x, y, x + dash, y, SHOT_INK);
         }
         sketch_group();
     }
