@@ -15,17 +15,20 @@ static int no_line(char *prompt, char *line, int size, int blank_ok)
     return 0;
 }
 
-static int no_number(char *prompt, double *value)
+static double typed;             /* the number the player gives */
+
+static int number(char *prompt, double *value)
 {
-    (void)prompt; (void)value;
-    return 0;
+    (void)prompt;
+    *value = typed;
+    return 1;
 }
 
 static void no_scene(const struct scene *s) { (void)s; }
 static void no_aim(void) {}
 static void no_track(int row, int col) { (void)row; (void)col; }
 
-static struct screen quiet = { keep, no_line, no_number, no_scene, no_scene, no_aim, no_track };
+static struct screen quiet = { keep, no_line, number, no_scene, no_scene, no_aim, no_track };
 static game_context_t game;
 
 static int fail(char *what)
@@ -104,12 +107,48 @@ static int check_alert(void)
     return game.condition != YELLOW;
 }
 
+/* As line 1350 of STARTREK.BAS: the energy is shared by the Klingons that
+ * were there before the first hit. 600 units on two at distance 1 are 300
+ * each, whether or not the first one dies of them. */
+static int check_phasers(void)
+{
+    alone(4, 4);
+    game.klingons = game.total_klingons = 2;
+    game.klingon_row[0] = 4; game.klingon_col[0] = 3; game.klingon_shields[0] = 100;
+    game.klingon_row[1] = 3; game.klingon_col[1] = 4; game.klingon_shields[1] = 400;
+    game.sector[4][3] = game.sector[3][4] = KLING;
+    game.quadrant[3][3] = RECORD(2, 0, 1);
+    game.condition = RED;
+    typed = 600;
+    srand(1);
+    phasers(&game);
+    if (game.klingons != 1 || game.sector[4][3] != EMPTY) return 1;
+    /* The survivor then fires with at most 0.4 of its shields. */
+    return game.klingon_shields[1] > 100 || game.klingon_shields[1] < 60;
+}
+
+/* As line 1420: the condition is looked at again after the phasers. */
+static int check_phasers_end_alert(void)
+{
+    alone(4, 4);
+    game.klingons = 1; game.total_klingons = 2;
+    game.klingon_row[0] = 4; game.klingon_col[0] = 3; game.klingon_shields[0] = 100;
+    game.sector[4][3] = KLING;
+    game.quadrant[3][3] = RECORD(1, 0, 1);
+    game.condition = RED;
+    typed = 600;
+    phasers(&game);
+    return game.klingons != 0 || game.condition != GREEN;
+}
+
 int main(void)
 {
     screen = &quiet;
     if (check_missions()) return fail("missions");
     if (check_top_edge()) return fail("top edge");
     if (check_alert()) return fail("alert");
+    if (check_phasers()) return fail("phaser shares");
+    if (check_phasers_end_alert()) return fail("condition after phasers");
     puts("Mission checks passed");
     return 0;
 }

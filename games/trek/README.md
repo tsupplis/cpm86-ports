@@ -103,7 +103,7 @@ Quantities are shown to the nearest whole number.
 ## Tips
 
 - Dock at a starbase (move adjacent) to restore energy, torpedoes, and repair all damage.
-- Phasers divide the energy by the number of Klingons still alive in the quadrant when each is hit, so the ones hit after a kill take a larger share; hit strength falls off with distance.
+- Phasers divide energy equally across all Klingons in the quadrant; hit strength falls off with distance.
 - Torpedoes travel in a straight line and can destroy stars and starbases — be careful.
 - Space storms occur randomly during warp and may damage or repair a subsystem.
 - Damaged warp engines cap speed at 0.2; other damaged systems disable their command.

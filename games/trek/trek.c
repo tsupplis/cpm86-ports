@@ -156,7 +156,7 @@ static void kattack(game_context_t *g)
 /* ------------------------------------------------------------------ */
 /* Condition                                                           */
 /* ------------------------------------------------------------------ */
-/* Klingons and low energy. Docking is left to chkcond: it resupplies. */
+/* Klingons and low energy. */
 static void alert(game_context_t *g)
 {
     if (g->klingons > 0)                    g->condition = RED;
@@ -471,6 +471,7 @@ static void do_move(game_context_t * g, int is_torp, double course, double warp)
     if (is_torp) {
         say("\nMissed!\n");
         kattack(g);
+        chkcond(g);
         return;
     }
 
@@ -531,7 +532,7 @@ decay:
 static void phasers(game_context_t *g)
 {
     double x, h, d;
-    int i;
+    int i, sharing;
 
     if (g->damage[PHASERS] > 0) {
         say_damage(g, PHASERS);
@@ -541,11 +542,12 @@ static void phasers(game_context_t *g)
     if (x > g->energy) { say("Only got %d\n", rounded(g->energy)); phasers(g); return; }
 
     g->energy -= x;
+    sharing = g->klingons;      /* those that die of it still take their share */
     for (i = 0; i < G; i++) {
         if (g->klingon_shields[i] <= 0) continue;
         d = kdist(g,i);
         if (d < 0.5) d = 0.5;
-        h = x / (g->klingons * pow(d, 0.4));
+        h = x / (sharing * pow(d, 0.4));
         g->klingon_shields[i] -= h;
         say("%d unit hit on Klingon at sector %d-%d  (%d left)\n", rounded(h),
                (int)g->klingon_row[i]+1, (int)g->klingon_col[i]+1, rounded(g->klingon_shields[i]));
@@ -558,6 +560,7 @@ static void phasers(game_context_t *g)
     }
     if (g->total_klingons < 1) return;
     kattack(g);
+    chkcond(g);
 }
 
 /* ------------------------------------------------------------------ */
@@ -652,7 +655,6 @@ game_loop:
     if (g.stardate > g.stardate_end)    goto lose;
     if (g.total_klingons < 1)           goto win;
 
-    if (g.condition != DOCKED) alert(&g);
     screen->scene(scene_of(&g, 0));
 
     if (!screen->line("Command? ", buf, sizeof(buf), 0)) return;
