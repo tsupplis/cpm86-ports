@@ -15,14 +15,16 @@ binaries: uuencode.cmd uudecode.cmd uuencode.com uudecode.com
 uuencode.cmd: uuencode.o
 	$(LD) $(CPM86_LDFLAGS) -o $@ uuencode.o
 
-uudecode.cmd: uudecode.o
-	$(LD) $(CPM86_LDFLAGS) -o $@ uudecode.o
+uudecode.cmd: uudecode.o stored.o
+	$(LD) $(CPM86_LDFLAGS) -o $@ $^
 
 uuencode.com: uuencode.o
 	$(LD) $(DOS_LDFLAGS) -o $@ uuencode.o
 
-uudecode.com: uudecode.o
-	$(LD) $(DOS_LDFLAGS) -o $@ uudecode.o
+uudecode.com: uudecode.o stored.o
+	$(LD) $(DOS_LDFLAGS) -o $@ $^
+
+uudecode.o stored.o: stored.h
 
 test: binaries
 	sh test.sh

@@ -80,6 +80,8 @@ util
 #include <stdlib.h>
 #include <string.h>
 
+/* link unit */
+
 char *unctrl(chtype c)
 {
     static char strbuf[3] = {0, 0, 0};
@@ -107,15 +109,21 @@ char *unctrl(chtype c)
     return strbuf;
 }
 
+/* link unit */
+
 void filter(void)
 {
     PDC_LOG(("filter() - called\n"));
 }
 
+/* link unit */
+
 void use_env(bool x)
 {
     PDC_LOG(("use_env() - called: x %d\n", x));
 }
+
+/* link unit */
 
 int delay_output(int ms)
 {

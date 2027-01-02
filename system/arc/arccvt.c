@@ -97,7 +97,7 @@ cvtfile(hdr)			/* convert a file */
 	long            starts, ftell();	/* where the file goes */
 	FILE           *tmp, *fopen();	/* temporary file */
 
-	if (!(tmp = fopen(tempname, "w+b")))
+	if (!(tmp = fopen(tempname, "w+")))
 		arcdie("Unable to create temporary file %s", tempname);
 
 	if (note) {
@@ -113,7 +113,8 @@ cvtfile(hdr)			/* convert a file */
 #if	_MTS
 	atoe(hdr->name, FNLEN);	/* writehdr translated this... */
 #endif
-	pack(tmp, new, hdr);	/* pack file into archive */
+	/* The file system rounds the temporary file up to a record. */
+	pack(tmp, new, hdr, hdr->length + 127);	/* pack file into archive */
 	fseek(new, starts, 0);	/* move back to header skeleton */
 	writehdr(hdr, new);	/* write out real header */
 	fseek(new, hdr->size, 1);	/* skip over data to next header */

@@ -1,8 +1,8 @@
 ;******************************************************************************
 ;
 ;	PROGRAM:	LTYPE86.A86
-;	VERSION:	1.04
-;	DATE:		11 October 1984
+;	VERSION:	1.05
+;	DATE:		2 January 2027
 ;	AUTHOR:		Charlie Godet-Ceraolo
 ;
 ;	DESCRIPTION:	This is a version of LTYPE for CP/M86 systems.
@@ -20,7 +20,7 @@
 ;*******************************************************************************
 ;
 Release		EQU	1
-Version		EQU	04
+Version		EQU	05
 FALSE		EQU	0
 TRUE		EQU	NOT FALSE
 ;
@@ -186,6 +186,8 @@ Search_Loop:
 		JC	skipit		; carry = no match
 		MOV	DX,Index[BX]	; found it
 		MOV	FCBRNO,DX	; position file to start
+		MOV	DX,Count[BX]
+		MOV	Records_Left,DX	; and read no further than its end
 		JMP	TYPESQ		; now display it
 skipit:
 		DEC	Entries_To_Do	; have we read em all?
@@ -228,12 +230,14 @@ TYPESQ:
 read_sq:
 		CALL	Read_Byte
 		CMP	AL,076H
-		JZ	check_two
-		JMP	Type_Loop
-check_two:
+		JNZ	not_squeezed
+
 		CALL	Read_Byte
 		CMP	AL,0FFH
 		JZ	read_header
+not_squeezed:				; start again at the first byte
+		MOV	Buf_Ptr,Offset BUFF
+		MOV	Buf_Counter,Buf_Size
 		JMP	Type_Loop
 
 ;	The "squeezed" marker is followed by a two-byte checksum,
@@ -241,6 +245,7 @@ check_two:
 ;	the source file, carried as a two byte sum modulo 2**16.
 
 read_header:
+		MOV	Squeezed,TRUE
 		CALL	Read_Word	;skip over checksum
 ;
 read_name:
@@ -259,10 +264,12 @@ read_name:
 get_tree_size:
 		CALL	CrLf
 		CALL	Read_Word
+		OR	BX,BX
+		JZ	exit			; no tree: an empty file
 		CMP	BX,Tree_Size
 		JBE	load_tree
 ;
-		MOV	DX,(Offset NoRoomMsg)	; no room
+		MOV	SI,(Offset NoRoomMsg)	; no room
 		JMP	Error_Exit
 ;
 load_tree:
@@ -278,8 +285,6 @@ move_em:
 		CALL	CrLf
 		MOV	BX,(Offset Rot_Counter)	
 		MOV	(byte ptr [BX]),1
-		MOV	BX,(Offset Squeezed)
-		MOV	(byte ptr [BX]),TRUE
 ;
 Type_Loop:
 		CALL	Get_Char		;byte from input stream
@@ -420,7 +425,8 @@ Open_File:
 		CALL	BDOS
 		RET
 ;
-;	Read one byte, refill buffer as needed.
+;	Read one byte, refill buffer as needed. Does not return at the end
+;	of the member: text may end there, squeezed data must end before it.
 ;
 Read_Byte:
 		PUSH	BX
@@ -428,7 +434,12 @@ Read_Byte:
 		OR	BX,BX
 		JNZ	no_read
 ;
+		CMP	Records_Left,0
+		JE	member_end
+		DEC	Records_Left
 		CALL	Read_Sector
+		OR	AL,AL
+		JNZ	cut_short
 		MOV	BX,(Offset BUFF)
 		MOV	Buf_Ptr,BX
 		MOV	BX,Buf_Size
@@ -441,6 +452,14 @@ no_read:
 		MOV	Buf_Ptr,BX
 		POP	BX
 		RET
+;
+member_end:
+		CMP	Squeezed,TRUE
+		JE	cut_short
+		JMP	Finis
+cut_short:
+		MOV	SI,Offset EofMsg
+		JMP	Error_Exit
 ;
 Read_Word:
 		CALL	Read_Byte
@@ -552,6 +571,7 @@ Repeat_Count	RB	1		; repeat factor
 		RB	0		; make sure all is even
 	ENDIF
 Entries_To_Do	RW	1		; how many so far
+Records_Left	RW	1		; records of the member not read yet
 Buf_Counter	RW	1		; byte counter - input buffer
 Buf_Ptr		RW	1		; byte pointer - input buffer
 		RB	256		; 256 bytes for stack

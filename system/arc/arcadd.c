@@ -15,6 +15,7 @@
  */
 #include <stdio.h>
 #include "arc.h"
+#include "filename.h"
 #if	_MTS
 #include <mts.h>
 #include <ctype.h>
@@ -23,6 +24,10 @@
 #if	BSD
 #include <strings.h>
 #endif
+#include "proto.h"
+
+/* The lists grow in steps, since growing one by one fragments the memory. */
+#define	NAMESTEP	64
 
 static	int	addfile();
 int	readhdr(), unlink();
@@ -73,9 +78,8 @@ int             fresh;		/* true if freshening */
 		arg[0] = "?";
 #endif
 	}
-	path = (char **) malloc(sizeof(char **));
-	name = (char **) malloc(sizeof(char **));
-
+	path = (char **) malloc(NAMESTEP * sizeof(char **));
+	name = (char **) malloc(NAMESTEP * sizeof(char **));
 
 	for (n = 0; n < num; n++) {	/* for each template supplied */
 		strcpy(buf, arg[n]);	/* get ready to fix path */
@@ -97,8 +101,12 @@ int             fresh;		/* true if freshening */
 		for (d = dir(arg[n]); d; d = dir(NULL)) {
 			notemp = 0;	/* template is giving results */
 			nfiles++;	/* add each matching file */
-			path = (char **) realloc(path, nfiles * sizeof(char **));
-			name = (char **) realloc(name, nfiles * sizeof(char **));
+			if (nfiles % NAMESTEP == 0) {
+				path = (char **) realloc(path, (nfiles + NAMESTEP) * sizeof(char **));
+				name = (char **) realloc(name, (nfiles + NAMESTEP) * sizeof(char **));
+			}
+			if (!path || !name)
+				arcdie("Not enough memory for the file list.");
 			strcpy(i, d);	/* put name in path */
 			path[nfiles - 1] = malloc(strlen(buf) + 1);
 			strcpy(path[nfiles - 1], buf);
@@ -163,12 +171,12 @@ addbunch(nfiles, path, name, move, update, fresh)	/* add a bunch of files */
 
 	for (n = 0; n < nfiles - 1;) {	/* consolidate the list of names */
 		if (!strcmp(path[n], path[n + 1])	/* if duplicate names */
-		    ||!strcmp(path[n], arcname)	/* or this archive */
+		    ||fs_same(path[n], arcname)	/* or this archive */
 #if	UNIX
 		    ||izadir(path[n])	/* or a directory */
 #endif
-		    ||!strcmp(path[n], newname)	/* or the new version */
-		    ||!strcmp(path[n], bakname)) {	/* or its backup */
+		    ||fs_same(path[n], newname)	/* or the new version */
+		    ||fs_same(path[n], bakname)) {	/* or its backup */
 			free(path[n]);	/* then forget the file */
 			free(name[n]);
 			for (m = n; m < nfiles - 1; m++) {
@@ -180,12 +188,12 @@ addbunch(nfiles, path, name, move, update, fresh)	/* add a bunch of files */
 			n++;	/* else test the next one */
 	}
 
-	if (!strcmp(path[n], arcname)	/* special check for last file */
-	    ||!strcmp(path[n], newname)	/* courtesy of Rick Moore */
+	if (fs_same(path[n], arcname)	/* special check for last file */
+	    ||fs_same(path[n], newname)	/* courtesy of Rick Moore */
 #if	UNIX
 	    ||izadir(path[n])
 #endif
-	    || !strcmp(path[n], bakname)) {
+	    || fs_same(path[n], bakname)) {
 		free(path[n]);
 		free(name[n]);
 		nfiles--;
@@ -377,7 +385,7 @@ addfile(path, name, update, fresh)	/* add named file to archive */
 #if	_MTS
 	atoe(nhdr.name, FNLEN); /* writehdr translated this... */
 #endif
-	pack(f, new, &nhdr);	/* pack file into archive */
+	pack(f, new, &nhdr, file_size(path));	/* pack file into archive */
 	fseek(new, starts, 0);	/* move back to header skeleton */
 	writehdr(&nhdr, new);	/* write out real header */
 	fseek(new, nhdr.size, 1);	/* skip over data to next header */

@@ -28,6 +28,14 @@ environments.
 
 VERSION LIST, most recent version first
 
+02/Jan/27 Version 1.2:
+	  - the library is never added to itself, and a member is not
+	    extracted over the library or to a name with wildcards
+	  - an updated member always replaces its old version
+	  - reorganize keeps the number of slots unless n is given
+	  - libraries up to 65535 sectors, checked directories
+	  - exit status 1 after any error
+
 08/Oct/26 Version 1.1 for Aztec C86, with fixes and features taken
 	  from the MS-DOS ports of "lar" (lar 1.3 by T. Bonfield and
 	  R. McVay, lar 2.2 by P.H. Mack):
@@ -123,6 +131,8 @@ Stephen Hemminger,  Mitre Corp. Bedford MA
 #include <stdio.h>
 #include <ctype.h>
 #include "fsave.h"
+#include "filename.h"
+#include "stored.h"
 
 #ifdef __AZTEC__
 #define fopenb	fopen	/* Aztec getc/putc/fread/fwrite are already binary */
@@ -135,13 +145,17 @@ Stephen Hemminger,  Mitre Corp. Bedford MA
 #define CTRLZ	0x1a
 
 #define MAXFILES 256
+#define MAXSECS	 0xffff		/* largest offset or length in an entry */
 #define SECTOR	 128
+#define PREFIX	 6		/* "nnn/d:" */
+#define NAMELEN	 (PREFIX + 13)
 #define DSIZE	( sizeof(struct ludir) )
 #define SLOTS_SEC (SECTOR/DSIZE)
+#define DIRSECS(n) (((n) + 1 + SLOTS_SEC - 1) / SLOTS_SEC) /* n + directory */
 #define equal(s1, s2) ( strcmp(s1,s2) == 0 )
 
 #define VERS 1		/* major revision number */
-#define REV 1		/* minor revision number */
+#define REV 2		/* minor revision number */
 
 /* if you don't have void type just define as blank */
 
@@ -164,9 +178,9 @@ typedef struct {
     char   hibyte;
 } word;
 
-/* convert word to int */
+/* convert word to unsigned */
 
-#define wtoi(w) ( ((w.hibyte & 0xff)<<8) + (w.lobyte & 0xff) )
+#define wtoi(w) ( ((unsigned)(w.hibyte & 0xff)<<8) + (w.lobyte & 0xff) )
 #define itow(dst,src)	dst.hibyte = (src & 0xff00) >> 8;\
 				dst.lobyte = src & 0xff;
 
@@ -180,12 +194,13 @@ struct ludir {			/* Internal library ldir structure */
 } ldir[MAXFILES];
 
 int     errcnt, nfiles, nslots;
-int	endsec;			/* first free sector at the end of the library */
+unsigned endsec;		/* first free sector at the end of the library */
 bool	verbose = false;
 int	newslots = 0;		/* slots requested via -n option */
 char	*cmdname;
 
-char   *getname(), *nopath(), *index(), *strcat(), *fgets();
+char   *getname(), *index(), *strcat(), *fgets();
+unsigned libend(), fcopy();
 int	update(), reorg(), table(), extract(), print(), delete();
 
 
@@ -196,7 +211,7 @@ char  **argv;
 {
     register char *flagp;
     char   *aname;			/* name of library file */
-    static char libname[20];
+    static char libname[SECTOR + 4];	/* command tail + type */
     int	   (*function)() = 0;	/* function to do on library */
 /* set the function to be performed, but detect conflicts */
 #define setfunc(val)	if(function != 0) conflict(); else function = val
@@ -218,8 +233,10 @@ char  **argv;
 #else
     aname = libname;
     ucase (aname,argv[2]);	/* get library name */
-    if (index (nopath (aname), '.') == 0)
+    if (index (name_part (aname), '.') == 0)
 	VOID strcat (aname, ".LBR");
+    if (wild (aname))
+	error ("wildcards in the library name");
 #endif /* UNIX */
 
     filenames (argc, argv);
@@ -236,8 +253,8 @@ char  **argv;
      }
      newslots = atoi(flagp);
      while (*(flagp+1)) flagp++;	/* consume rest of flag string */
-     if (newslots < 1 || newslots > MAXFILES) {
-  fprintf(stderr, "Slot count must be between 1 and %d\n", MAXFILES);
+     if (newslots < 1 || newslots >= MAXFILES) {
+  fprintf(stderr, "Slot count must be between 1 and %d\n", MAXFILES - 1);
   exit(1);
      }
      break;
@@ -274,6 +291,7 @@ char  **argv;
     }
 
     (*function)(aname);
+    exit (errcnt != 0);
 }
 
 /* print error message and exit */
@@ -351,7 +369,8 @@ table (lib)
 char   *lib;
 {
     FILE   *lfd;
-    register int    i, total;
+    register int    i;
+    unsigned total;
     int active = 0, unused = 0, deleted = 0;
     char *uname;
 
@@ -362,7 +381,7 @@ char   *lib;
     total = wtoi(ldir[0].l_len);
     if(verbose) {
  	printf("Name          Index Length\n");
-	printf("Directory           %4d\n", total);
+	printf("Directory           %4u\n", total);
     }
 
     for (i = 1; i < nslots; i++)
@@ -372,7 +391,7 @@ char   *lib;
 		uname = getname(ldir[i].l_name, ldir[i].l_ext);
 		if (filarg (uname))
 		    if(verbose)
-			printf ("%-12s   %4d %4d\n", uname,
+			printf ("%-12s   %4u %4u\n", uname,
 			    wtoi (ldir[i].l_off), wtoi (ldir[i].l_len));
 		    else
 			printf ("%s\n", uname);
@@ -386,7 +405,7 @@ char   *lib;
 	}
     if(verbose) {
 	printf("--------------------------\n");
-	printf("Total sectors       %4d\n", total);
+	printf("Total sectors       %4u\n", total);
 	printf("\nLibrary %s has %d slots, %d deleted, %d active, %d unused\n",
 		lib, nslots, deleted, active, unused);
     }
@@ -404,6 +423,9 @@ FILE *f;
     if (fread ((char *) & ldir[0], DSIZE, 1, f) != 1)
 	error ("No directory\n");
 
+    if (ldir[0].l_stat != ACTIVE || wtoi (ldir[0].l_off) != 0 ||
+	wtoi (ldir[0].l_len) < 1 || wtoi (ldir[0].l_len) > MAXFILES / SLOTS_SEC)
+	error ("Bad or too large directory - is it a library?");
     nslots = wtoi (ldir[0].l_len) * SLOTS_SEC;
 
     if (fread ((char *) & ldir[1], DSIZE, nslots - 1, f) != nslots - 1)
@@ -415,13 +437,16 @@ FILE *f;
  * the file is not reliable on CP/M: the size of a file that is open for
  * writing is not known until it is closed.
  */
-libend ()
+unsigned libend ()
 {
-    register int    i, n, e;
+    register int    i;
+    register unsigned n, e;
 
     for (e = i = 0; i < nslots; i++)
 	if (ldir[i].l_stat == ACTIVE) {
 	    n = wtoi (ldir[i].l_off) + wtoi (ldir[i].l_len);
+	    if (n < wtoi (ldir[i].l_off))
+		error ("Bad member size - is it a library?");
 	    if (n > e)
 		e = n;
 	}
@@ -431,7 +456,7 @@ libend ()
 putdir (f)
 FILE *f;
 {
-
+    ldir[0].l_fill[0] = ldir[0].l_fill[1] = 0;	/* CRC: not computed */
     if (fseek(f, 0L, 0) != 0 ||
         fwrite ((char *) ldir, DSIZE, nslots, f) != nslots)
 	error ("Can't write directory - library may be botched");
@@ -452,7 +477,7 @@ FILE *f;
  error ("Number of slots not specified: use -n<count> on the command line");
     nslots = newslots;
 
-    numsecs = (nslots + 1 + SLOTS_SEC - 1) / SLOTS_SEC;	/* + directory */
+    numsecs = DIRSECS (nslots);
     nslots = numsecs * SLOTS_SEC;
 
     for (i = 0; i < nslots; i++)
@@ -479,46 +504,23 @@ char *ustring, *lstring;
 }
 
 /* convert nm.ex to a Unix style string */
+/* The name without its attributes, which are bit 7 of some letters. */
 char   *getname (nm, ex)
 char   *nm, *ex;
 {
     static char namebuf[14];
     register char  *cp, *dp;
+    int c;
 
-    for (cp = namebuf, dp = nm; *dp != ' ' && dp != &nm[8];) {
-	*cp++ = islower (*dp) ? toupper (*dp) : *dp;
-	++dp;
-    }
+    for (cp = namebuf, dp = nm; dp != &nm[8] && (c = *dp & 0x7f) != ' '; ++dp)
+	*cp++ = toupper (c);
     *cp++ = '.';
 
-    for (dp = ex; *dp != ' ' && dp != &ex[3];) {
-	*cp++ = islower (*dp) ? toupper (*dp) : *dp;
-	++dp;
-    }
+    for (dp = ex; dp != &ex[3] && (c = *dp & 0x7f) != ' '; ++dp)
+	*cp++ = toupper (c);
 
     *cp = '\0';
     return namebuf;
-}
-
-putname (cpmname, unixname)
-char   *cpmname, *unixname;
-{
-    register char  *p1, *p2;
-
-    for (p1 = unixname, p2 = cpmname; *p1; p1++, p2++) {
-	while (*p1 == '.') {
-	    p2 = cpmname + 8;
-	    p1++;
-	}
-	if (p2 - cpmname < 11)
-	    *p2 = islower(*p1) ? toupper(*p1) : *p1;
-	else {
-	    fprintf (stderr, "%s: name truncated\n", unixname);
-	    break;
-	}
-    }
-    while (p2 - cpmname < 11)
-	*p2++ = ' ';
 }
 
 /* filarg - check if name matches argument list */
@@ -539,20 +541,13 @@ char   *name;
     return 0;
 }
 
-/* nopath - skip a d: drive prefix */
-char   *nopath (name)
-char   *name;
-{
-    return name[0] && name[1] == ':' ? name + 2 : name;
-}
-
 /* tofcb - name to the 11 character FCB form, * becomes ? */
 tofcb (fcb, name)
 char   *fcb, *name;
 {
     register int    i;
 
-    name = nopath (name);
+    name = name_part (name);
     for (i = 0; i < 11; i++)
 	fcb[i] = ' ';
     for (i = 0; i < 8 && *name && *name != '.'; name++)
@@ -599,32 +594,33 @@ register char   *name;
 }
 
 /*
- * expand - names of the disk files matching pat, with its drive prefix,
+ * expand - names of the disk files matching pat, with its prefix,
  * via BDOS search first/next. Returns the number found, at most max.
  */
 expand (pat, names, max)
 char   *pat;
-char    names[][16];
+char    names[][NAMELEN];
 int     max;
 {
     char    fcb[36], dma[128];
     register char  *dp, *cp;
     register int    i, n, rc;
+    int     user, prefix;
 
     for (i = 0; i < 36; i++)
 	fcb[i] = 0;
-    if (pat[0] && pat[1] == ':')
-	fcb[0] = (islower (pat[0]) ? toupper (pat[0]) : pat[0]) - 'A' + 1;
-    tofcb (fcb + 1, pat);
+    user = fcbinit (pat, fcb);
+    prefix = name_part (pat) - pat;
+    if (user < 0 || prefix > PREFIX)
+	return 0;
 
+    setusr (user);			/* 255: stay in the current one */
     bdos (26, dma);			/* set DMA */
     for (n = 0, rc = bdos (17, fcb); rc != 255 && n < max; rc = bdos (18, fcb)) {
 	dp = dma + (rc & 3) * 32;
 	cp = names[n++];
-	if (pat != nopath (pat)) {
-	    *cp++ = pat[0];
-	    *cp++ = ':';
-	}
+	for (i = 0; i < prefix; i++)
+	    *cp++ = pat[i];
 	for (i = 1; i < 9 && (dp[i] & 0x7f) != ' '; i++)
 	    *cp++ = dp[i] & 0x7f;
 	*cp++ = '.';
@@ -632,6 +628,7 @@ int     max;
 	    *cp++ = dp[i] & 0x7f;
 	*cp = '\0';
     }
+    rstusr ();
     return n;
 }
 
@@ -678,6 +675,11 @@ bool	pflag;
 	if (!filarg (unixname))
 	    continue;
 	fprintf(stderr,"%s", unixname);
+	if (!pflag && (!stored_name_ok (unixname) || fs_same (unixname, name))) {
+	    fprintf (stderr, "  - unsafe name, not extracted\n");
+	    errcnt++;
+	    continue;
+	}
 	if (ofd != stdout)
 	    ofd = fopenb (unixname, "w");
 	if (ofd == 0) {
@@ -685,10 +687,13 @@ bool	pflag;
 	    errcnt++;
 	}
 	else {
-	    VOID fseek (lfd, (long) wtoi (ldir[i].l_off) * SECTOR, 0);
+	    if (fseek (lfd, (long) wtoi (ldir[i].l_off) * SECTOR, 0) != 0)
+		error ("read seek error");
 	    acopy (lfd, ofd, wtoi (ldir[i].l_len));
-	    if (ofd != stdout)
-		VOID fclose (ofd);
+	    if (ofd != stdout && fclose (ofd) != 0) {
+		fprintf (stderr, "  - can't close");
+		errcnt++;
+	    }
 	}
 	putc('\n', stderr);
     }
@@ -730,7 +735,7 @@ char   *name;
     FILE *lfd;
     register int    i, j;
     int     n;
-    static char names[MAXFILES][16];
+    static char names[MAXFILES][NAMELEN];
 
     if ((lfd = fopenb (name, "r+")) == 0) {
 	if ((lfd = fopenb (name, "w+")) == 0)
@@ -751,72 +756,91 @@ char   *name;
 		errcnt++;
 	    }
 	    for (j = 0; j < n; j++)
-		addfil (names[j], lfd);
+		addfil (names[j], lfd, name);
 	}
 	else
-	    addfil (fname[i], lfd);
+	    addfil (fname[i], lfd, name);
     if (errcnt == 0)
 	putdir (lfd);
     else
 	fprintf (stderr, "fatal errors - library not changed\n");
-    VOID fclose (lfd);
+    if (fclose (lfd) != 0)
+	error ("can't close library");
 }
 
-addfil (name, lfd)
-char   *name;
+addfil (name, lfd, lib)
+char   *name, *lib;
 FILE *lfd;
 {
     FILE	*ifd;
-    register int secoffs, numsecs;
-    register int i;
+    unsigned numsecs;
+    register int i, slot;
+
+    if (fs_same (name, lib)) {
+	fprintf (stderr, "%s: is the library, not added\n", name);
+	return;
+    }
 
     if ((ifd = fopenb (name, "r")) == 0) {
 	fprintf (stderr, "%s: can't find to add\n",name);
 	errcnt++;
 	return;
     }
-    for (i = 1; i < nslots; i++) {
-	if (ldir[i].l_stat == ACTIVE &&
-	    match (getname (ldir[i].l_name, ldir[i].l_ext), name)) {
-	    fprintf (stderr, "Replacing %s\n", nopath (name));
-	    break;
-	}
+    for (i = 1, slot = 0; i < nslots; i++)
 	if (ldir[i].l_stat != ACTIVE) {
-	    fprintf (stderr, "Adding %s\n", nopath (name));
+	    if (slot == 0)
+		slot = i;
+	}
+	else if (match (getname (ldir[i].l_name, ldir[i].l_ext), name)) {
+	    slot = i;
 	    break;
 	}
-    }
-    if (i >= nslots) {
+    if (slot == 0) {
 	fprintf (stderr, "%s: can't add library is full\n",name);
 	errcnt++;
 	VOID fclose (ifd);
 	return;
     }
+    fprintf (stderr, "%s %s\n", i < nslots ? "Replacing" : "Adding",
+	name_part (name));
+    if (!fs_valid_name (name))
+	fprintf (stderr, "%s: name truncated\n", name);
 
-    ldir[i].l_stat = ACTIVE;
-    putname (ldir[i].l_name, nopath (name));
-    secoffs = endsec;		/* append to end */
-    VOID fseek(lfd, (long) secoffs * SECTOR, 0);
-
-    itow (ldir[i].l_off, secoffs);
     numsecs = fcopy (ifd, lfd);
-    itow (ldir[i].l_len, numsecs);
-    endsec += numsecs;
+    setentry (&ldir[slot], numsecs);
+    tofcb (ldir[slot].l_name, name);
     VOID fclose (ifd);
 }
 
-fcopy (ifd, ofd)
+/* setentry - describe the nsecs sectors just written at the library's end */
+setentry (new, nsecs)
+struct ludir *new;
+unsigned nsecs;
+{
+    static struct ludir empty;		/* ACTIVE, no CRC or dates */
+
+    *new = empty;
+    itow (new->l_off, endsec);
+    itow (new->l_len, nsecs);
+    endsec += nsecs;
+}
+
+/* fcopy - write ifd at the library's end, returns the sectors */
+unsigned fcopy (ifd, ofd)
 FILE *ifd, *ofd;
 {
-    register int total = 0;
+    unsigned total = 0;
     register int i, n;
     char sectorbuf[SECTOR];
 
-
+    if (fseek (ofd, (long) endsec * SECTOR, 0) != 0)
+	error ("write seek error");
     while ( (n = fread( sectorbuf, 1, SECTOR, ifd)) != 0) {
 	if (n != SECTOR)
 	    for (i = n; i < SECTOR; i++)
 		sectorbuf[i] = CTRLZ;
+	if (total == MAXSECS - endsec)
+	    error("library would be too large");
 	if (fwrite( sectorbuf, 1, SECTOR, ofd ) != SECTOR)
 		error("write error");
 	++total;
@@ -837,8 +861,9 @@ char   *lname;
 	error("delete by name only");
 
     getdir (f);
-    for (i = 0; i < nslots; i++) {
-	if (!filarg ( getname (ldir[i].l_name, ldir[i].l_ext)))
+    for (i = 1; i < nslots; i++) {
+	if (ldir[i].l_stat != ACTIVE ||
+	    !filarg ( getname (ldir[i].l_name, ldir[i].l_ext)))
 	    continue;
 	ldir[i].l_stat = DELETED;
     }
@@ -848,7 +873,8 @@ char   *lname;
 	fprintf (stderr, "errors - library not updated\n");
     else
 	putdir (f);
-    VOID fclose (f);
+    if (fclose (f) != 0)
+	error ("can't close library");
 }
 
 reorg (name)
@@ -856,31 +882,33 @@ char  *name;
 {
     FILE *olib, *nlib;
     int oldsize;
-    register int i, j;
+    register int i, j, active;
     static struct ludir odir[MAXFILES];
     char tmpname[SECTOR];
     if( (olib = fopenb(name,"r")) == 0)
 	cant(name);
 
-    if( (nlib = fs_create(tmpname, sizeof(tmpname), name)) == 0)
-	cant(tmpname);
-
     getdir(olib);
     printf("Old library has %d slots\n", oldsize = nslots);
-    for(i = 0; i < nslots ; i++)
+    for(i = active = 0; i < nslots ; i++) {
 	    copymem( (char *) &odir[i], (char *) &ldir[i],
 			sizeof(struct ludir));
+	    if( odir[i].l_stat == ACTIVE )
+		active++;		/* counts the directory too */
+    }
+    if( newslots < 1 )
+	newslots = oldsize - 1;
+    if( active > DIRSECS(newslots) * SLOTS_SEC )
+	error("Not enough room in new library");
+
+    if( (nlib = fs_create(tmpname, sizeof(tmpname), name)) == 0)
+	cant(tmpname);
     initdir(nlib);
     endsec = libend();
     errcnt = 0;
 
     for (i = j = 1; i < oldsize; i++)
 	if( odir[i].l_stat == ACTIVE ) {
-	    if (j >= nslots) {
-		errcnt++;
-		fprintf(stderr, "Not enough room in new library\n");
-		break;
-	    }
 	    if(verbose)
 		fprintf(stderr, "Copying: %s\n",
 			getname(odir[i].l_name, odir[i].l_ext));
@@ -906,22 +934,18 @@ copyentry( old, of, new, nf )
 struct ludir *old, *new;
 FILE *of, *nf;
 {
-    register int secoffs, numsecs;
+    register unsigned numsecs;
     char buf[SECTOR];
 
-    new->l_stat = ACTIVE;
-    copymem(new->l_name, old->l_name, 8);
-    copymem(new->l_ext, old->l_ext, 3);
     if (fseek(of, (long) wtoi(old->l_off)*SECTOR, 0) != 0)
         error("read seek error");
-    secoffs = endsec;
-    if (fseek(nf, (long) secoffs * SECTOR, 0) != 0)
+    if (fseek(nf, (long) endsec * SECTOR, 0) != 0)
         error("write seek error");
 
-    itow (new->l_off, secoffs);
     numsecs = wtoi(old->l_len);
-    itow (new->l_len, numsecs);
-    endsec += numsecs;
+    setentry (new, numsecs);
+    copymem(new->l_name, old->l_name, 8);
+    copymem(new->l_ext, old->l_ext, 3);
 
     while(numsecs-- != 0) {
 	if( fread( buf, 1, SECTOR, of) != SECTOR)

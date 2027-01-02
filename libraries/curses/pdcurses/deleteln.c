@@ -55,6 +55,8 @@ deleteln
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int wdeleteln(WINDOW *win)
 {
     chtype blank, *temp, *ptr;
@@ -91,12 +93,16 @@ int wdeleteln(WINDOW *win)
     return OK;
 }
 
+/* link unit */
+
 int deleteln(void)
 {
     PDC_LOG(("deleteln() - called\n"));
 
     return wdeleteln(stdscr);
 }
+
+/* link unit */
 
 int mvdeleteln(int y, int x)
 {
@@ -108,6 +114,8 @@ int mvdeleteln(int y, int x)
     return wdeleteln(stdscr);
 }
 
+/* link unit */
+
 int mvwdeleteln(WINDOW *win, int y, int x)
 {
     PDC_LOG(("mvwdeleteln() - called\n"));
@@ -117,6 +125,8 @@ int mvwdeleteln(WINDOW *win, int y, int x)
 
     return wdeleteln(win);
 }
+
+/* link unit */
 
 int winsdelln(WINDOW *win, int n)
 {
@@ -144,12 +154,16 @@ int winsdelln(WINDOW *win, int n)
     return OK;
 }
 
+/* link unit */
+
 int insdelln(int n)
 {
     PDC_LOG(("insdelln() - called\n"));
 
     return winsdelln(stdscr, n);
 }
+
+/* link unit */
 
 int winsertln(WINDOW *win)
 {
@@ -185,12 +199,16 @@ int winsertln(WINDOW *win)
     return OK;
 }
 
+/* link unit */
+
 int insertln(void)
 {
     PDC_LOG(("insertln() - called\n"));
 
     return winsertln(stdscr);
 }
+
+/* link unit */
 
 int mvinsertln(int y, int x)
 {
@@ -201,6 +219,8 @@ int mvinsertln(int y, int x)
 
     return winsertln(stdscr);
 }
+
+/* link unit */
 
 int mvwinsertln(WINDOW *win, int y, int x)
 {

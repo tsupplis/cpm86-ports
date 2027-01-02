@@ -5,11 +5,11 @@ import subprocess
 import struct
 import tempfile
 
-root=Path(__file__).resolve().parent
+root=Path(os.environ.get('XSQ_BIN',Path(__file__).resolve().parent))
 checks=0
 
 def run(wd,binary,*args):
-    p=subprocess.run(['emu2',str(root/(binary+'.cmd')),*args],cwd=wd,
+    p=subprocess.run(['emu2',str(root/(binary+'.cmd')),*args],cwd=wd,env=dict(os.environ,EMU2_DEFAULT_DRIVE='A:',EMU2_DRIVE_A=str(wd)),
                      stdin=subprocess.DEVNULL,capture_output=True,start_new_session='CPM86_TEST_CONSOLE' not in os.environ,timeout=5)
     return (p.stdout+p.stderr).decode('latin1')
 
@@ -89,13 +89,46 @@ for binary in ('usq','sqtype'):
             assert set(file(wd,'OUT.TXT').read_bytes()) <= {0},text
         checks+=1
 
+def keeps(message, files, *command):
+    """Run a command that must report message and leave the files alone."""
+    global checks
+    with tempfile.TemporaryDirectory() as folder:
+        wd=Path(folder)
+        for name,body in files.items():
+            (wd/name).write_bytes(body)
+        text=run(wd,*command)
+        left={p.name.upper():p.read_bytes() for p in wd.iterdir()}
+        for name,body in files.items():
+            assert left.get(name)==body,(command,name,sorted(left),text)
+        assert message in text,(command,text)
+        checks+=1
+        return left
+
+# A stored name that is not one file here, then a good archive.
+for name in (b'????????.???',b'?OUT.TXT',b'A\\B.TXT',b'\xbf'*8+b'.'+b'\xbf'*3):
+    left=keeps('unsafe original filename',
+               {'KEEP.TXT':b'keep','BAD.SQ':archive(name=name),'GOOD.SQ':archive(name=b'GOOD.TXT')},
+               'usq','-U','BAD.SQ','GOOD.SQ')
+    assert left['GOOD.TXT'][:1]==b'A'
+# A damaged archive that carries its own name must survive.
+for name in ('F.TXT','A:F.TXT'):
+    keeps('unsafe original filename',{'F.TXT':archive(name=b'F.TXT',crc=1)},'usq','-U',name)
+keeps('unsafe original filename',{'F.TXT':archive(name=b'\xc6.TXT')},'usq','-U','F.TXT')
+keeps('takes one file',{'A.TXT':b'a'*128,'B.TXT':b'b'*128},'sq','-','A.TXT','B.TXT')
+# Both readers report an archive that stops, with a good sum, before its end
+# token: one record whose 110 data bytes are 880 letters A.
+for binary in ('usq','sqtype'):
+    keeps('is truncated',{'CUT.SQ':archive(crc=880*65,bits=b'\0'*110)},binary,'CUT.SQ')
+
+# Names keep no user area or drive, whichever way the archive was made.
 with tempfile.TemporaryDirectory() as folder:
     wd=Path(folder)
-    (wd/'BAD.SQ').write_bytes(archive(name=b'?:OUT.TXT'))
-    (wd/'GOOD.SQ').write_bytes(archive(name=b'GOOD.TXT'))
-    text=run(wd,'usq','-U','BAD.SQ','GOOD.SQ')
-    assert "can't create ?:OUT.TXT" in text,text
-    assert file(wd,'GOOD.TXT').read_bytes()[:1]==b'A',text
-    checks+=1
+    (wd/'F.TXT').write_bytes(b'hello'.ljust(128))
+    run(wd,'sq','0/A:F.TXT')
+    assert file(wd,'F.TQT').read_bytes()[4:10]==b'F.TXT\0',file(wd,'F.TQT').read_bytes()[:16]
+    (wd/'OLD.SQ').write_bytes(archive(name=b'0/A:OLD.TXT'))
+    run(wd,'usq','-U','OLD.SQ')
+    assert file(wd,'OLD.TXT').read_bytes()[:1]==b'A'
+    checks+=2
 
 print('XSQ: %d binary, malformed-input and recovery checks passed'%checks)

@@ -45,7 +45,7 @@ readhdr(hdr, f)			/* read a header from an archive */
 
 	if (hdrver != ARCMARK) {	/* check archive validity */
 		if (warn) {
-			printf("An entry in %s has a bad header.\n", arcname);
+			printf("An entry in %s has a bad header.\n", readname);
 			nerrs++;
 		}
 		printf("hdrver: %x\n", hdrver);
@@ -63,10 +63,10 @@ readhdr(hdr, f)			/* read a header from an archive */
 		}
 
 		if (feof(f) && first)
-			arcdie("%s is not an archive", arcname);
+			arcdie("%s is not an archive", readname);
 
 		if (changing && warn)
-			arcdie("%s is corrupted -- changes disallowed", arcname);
+			arcdie("%s is corrupted -- changes disallowed", readname);
 
 		if (warn)
 			printf("  %d bytes skipped.\n", try);
@@ -76,17 +76,17 @@ readhdr(hdr, f)			/* read a header from an archive */
 	}
 	hdrver = fgetc(f);	/* get header version */
 	if (hdrver & 0x80)	/* sign bit? negative? */
-		arcdie("Invalid header in archive %s", arcname);
+		arcdie("Invalid header in archive %s", readname);
 	if (hdrver == 0)
 		return 0;	/* note our end of archive marker */
 	if (hdrver > ARCVER) {
 		if (fread(name, sizeof(char), FNLEN, f) != FNLEN)
-			arcdie("%s was truncated", arcname);
+			arcdie("%s was truncated", readname);
 #if	_MTS
 		atoe(name, strlen(name));
 #endif
 		printf("I don't know how to handle file %s in archive %s\n",
-		       name, arcname);
+		       name, readname);
 		printf("I think you need a newer version of ARC.\n");
 		exit(1);
 	}
@@ -94,17 +94,17 @@ readhdr(hdr, f)			/* read a header from an archive */
 
 	if (hdrver == 1) {	/* old style is shorter */
 		if (fread(hdr, sizeof(struct heads) - sizeof(long int), 1, f) != 1)
-			arcdie("%s was truncated", arcname);
+			arcdie("%s was truncated", readname);
 		hdrver = 2;	/* convert header to new format */
 		hdr->length = hdr->size;	/* size is same when not
 						 * packed */
 	} else
 #if	__MSDOS__
 		if (fread(hdr, sizeof(struct heads), 1, f) != 1)
-			arcdie("%s was truncated", arcname);
+			arcdie("%s was truncated", readname);
 #else
 		if (fread(dummy, 27, 1, f) != 1)
-			arcdie("%s was truncated", arcname);
+			arcdie("%s was truncated", readname);
 
 	for (i = 0; i < FNLEN; hdr->name[i] = dummy[i], i++);
 #if	_MTS
@@ -116,6 +116,9 @@ readhdr(hdr, f)			/* read a header from an archive */
 	hdr->crc = (short) ((dummy[22] << 8) + dummy[21]);
 	for (i = 0, hdr->length=0; i<4; hdr->length<<=8, hdr->length += dummy[26-i], i++);
 #endif
+
+	if (hdr->size < 0 || hdr->length < 0)
+		arcdie("Invalid header in archive %s", readname);
 
 	if (hdr->date > olddate
 	    || (hdr->date == olddate && hdr->time > oldtime)) {
@@ -262,7 +265,8 @@ filecopy(f, t, size)		/* bulk file copier */
 			bufl = size;
 		if (ferror(f))
 			arcdie("Unexpected EOF copying archive");
-		if (!cpy) break;
+		if (!cpy)
+			arcdie("%s was truncated", readname);
 	}
 }
 #endif

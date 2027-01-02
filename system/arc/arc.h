@@ -137,6 +137,7 @@ extern char     hdrver;		/* header version */
 extern FILE    *arc;		/* the old archive */
 extern FILE    *new;		/* the new archive */
 extern char     arcname[STRLEN];/* storage for archive name */
+extern char    *readname;	/* name of the archive being read */
 extern char     bakname[STRLEN];/* storage for backup copy name */
 extern char     newname[STRLEN];/* storage for new archive name */
 extern u_short	arcdate;	/* archive date stamp */

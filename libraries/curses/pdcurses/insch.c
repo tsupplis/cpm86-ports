@@ -64,6 +64,8 @@ insch
 
 #include <string.h>
 
+/* link unit */
+
 int winsch(WINDOW *win, chtype ch)
 {
     int x, y;
@@ -169,12 +171,16 @@ int winsch(WINDOW *win, chtype ch)
     return OK;
 }
 
+/* link unit */
+
 int insch(chtype ch)
 {
     PDC_LOG(("insch() - called\n"));
 
     return winsch(stdscr, ch);
 }
+
+/* link unit */
 
 int mvinsch(int y, int x, chtype ch)
 {
@@ -186,6 +192,8 @@ int mvinsch(int y, int x, chtype ch)
     return winsch(stdscr, ch);
 }
 
+/* link unit */
+
 int mvwinsch(WINDOW *win, int y, int x, chtype ch)
 {
     PDC_LOG(("mvwinsch() - called\n"));
@@ -195,6 +203,8 @@ int mvwinsch(WINDOW *win, int y, int x, chtype ch)
 
     return winsch(win, ch);
 }
+
+/* link unit */
 
 int winsrawch(WINDOW *win, chtype ch)
 {
@@ -208,12 +218,16 @@ int winsrawch(WINDOW *win, chtype ch)
     return winsch(win, ch);
 }
 
+/* link unit */
+
 int insrawch(chtype ch)
 {
     PDC_LOG(("insrawch() - called\n"));
 
     return winsrawch(stdscr, ch);
 }
+
+/* link unit */
 
 int mvinsrawch(int y, int x, chtype ch)
 {
@@ -224,6 +238,8 @@ int mvinsrawch(int y, int x, chtype ch)
 
     return winsrawch(stdscr, ch);
 }
+
+/* link unit */
 
 int mvwinsrawch(WINDOW *win, int y, int x, chtype ch)
 {

@@ -38,6 +38,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert default.read_bytes() == original
     listing = run('arc86', 'v', 'B:BASE').upper()
     assert all(name in listing for name in ['ONE.TXT', 'TWO.TXT', 'THREE.TXT']), listing
-    assert 'No errors detected' in run('arc86', 't', 'B:BASE')
+    for name in ('ONE.TXT', 'TWO.TXT', 'THREE.TXT'):
+        original = find(wd, name).read_bytes()
+        find(wd, name).unlink()
+        run('arc86', 'x', 'B:BASE', name)
+        assert find(wd, name).read_bytes().rstrip(b'\0') == original, name
     assert (drive / 'FS0000.TMP').read_bytes() == b'EXISTING TEMP'
 print('ARC/MARC: cross-drive replacement, backup, collision and archive integrity PASS')

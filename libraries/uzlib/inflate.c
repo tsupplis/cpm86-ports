@@ -127,18 +127,33 @@ static int build(tree *t, const unsigned char *lengths, unsigned n,
 }
 
 /* At each depth, skip all shorter codes. Unsigned arithmetic keeps
- * the longest (15-bit) codes representable on the 8086. */
+ * the longest (15-bit) codes representable on the 8086. This takes its
+ * bits itself: calling read_bits for each made decoding 58% slower. */
 static int symbol(stream *s, const tree *t)
 {
-    unsigned i, code = 0, skipped = 0;
-    for (i = 1; i <= t->depth; ++i) {
-        code = (code << 1) | read_bits(s, 1);
-        if (code < t->count[i])
-            return t->symbols[skipped + code];
-        code -= t->count[i];
-        skipped += t->count[i];
+    register const unsigned *count = t->count + 1;
+    register unsigned code = 0;
+    unsigned skipped = 0, tag = s->tag, bits = s->bits, depth = t->depth;
+    int found = UZ_DATA;
+
+    while (depth--) {
+        if (!bits) {
+            tag = next_byte(s);
+            bits = 8;
+        }
+        code = (code << 1) | (tag & 1);
+        tag >>= 1;
+        --bits;
+        if (code < *count) {
+            found = t->symbols[skipped + code];
+            break;
+        }
+        code -= *count;
+        skipped += *count++;
     }
-    return UZ_DATA;
+    s->tag = tag;
+    s->bits = bits;
+    return found;
 }
 
 static int block_trees(stream *s, tree *lit, tree *dist, int fixed)

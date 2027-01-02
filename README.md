@@ -74,6 +74,7 @@ Ancillary goals:
 | Project | What | From | License |
 | --- | --- | --- | --- |
 | [ansi2kr](devel/ansi2kr/README.md) | ANSI C to K&R C converter for BDS C and MSX-C. Used by [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) | masakioba / upstream ansi2kr sources | BSD 2-Clause |
+| [apple1](devel/apple1/README.md) | Apple 1 emulator with the Woz Monitor and Integer BASIC | Arthur Ferreira, Reinette; Steve Wozniak (ROMs) | MIT; ROM terms unspecified |
 | [cpu](devel/cpu/README.md) | CPU tools: 80x86 (8080-to-8086 source translator), vcpm (V20 hardware 8080 emulator, CP/M-86 only, not safe with Concurrent OSes), z80 (software 8080/Z80 emulator) and cpuid (processor detection). Preferably use CP/M-86 OS [Kernel replacements](#kernel-replacements-for-vcpm-and-z80) | Harold V. McIntosh; Stephen Hunt; Pat Hester and Bill Earnest; Richard C. Leinecker and Kirk Lawrence | Mixed / Freeware |
 | [figforth](devel/figforth/README.md) | Native fig-FORTH 1.0 with file-backed block storage | Thomas Newman / Charlie Krajewski, CP/M-86 adapter | Public domain; retain FIG credit |
 | [focal](devel/focal/README.md) | FOCAL-81 interpretive language interpreter | Dave Conroy / Akira KIDA | Public domain |

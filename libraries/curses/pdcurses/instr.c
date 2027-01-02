@@ -64,6 +64,8 @@ instr
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int winnstr(WINDOW *win, char *str, int n)
 {
 #ifdef PDC_WIDE
@@ -99,6 +101,8 @@ int winnstr(WINDOW *win, char *str, int n)
 #endif
 }
 
+/* link unit */
+
 int instr(char *str)
 {
     PDC_LOG(("instr() - called: string=\"%s\"\n", str));
@@ -106,12 +110,16 @@ int instr(char *str)
     return (ERR == winnstr(stdscr, str, stdscr->_maxx)) ? ERR : OK;
 }
 
+/* link unit */
+
 int winstr(WINDOW *win, char *str)
 {
     PDC_LOG(("winstr() - called: \n"));
 
     return (ERR == winnstr(win, str, win->_maxx)) ? ERR : OK;
 }
+
+/* link unit */
 
 int mvinstr(int y, int x, char *str)
 {
@@ -123,6 +131,8 @@ int mvinstr(int y, int x, char *str)
     return (ERR == winnstr(stdscr, str, stdscr->_maxx)) ? ERR : OK;
 }
 
+/* link unit */
+
 int mvwinstr(WINDOW *win, int y, int x, char *str)
 {
     PDC_LOG(("mvwinstr() - called: y %d x %d \n", y, x));
@@ -133,12 +143,16 @@ int mvwinstr(WINDOW *win, int y, int x, char *str)
     return (ERR == winnstr(win, str, win->_maxx)) ? ERR : OK;
 }
 
+/* link unit */
+
 int innstr(char *str, int n)
 {
     PDC_LOG(("innstr() - called: n %d \n", n));
 
     return winnstr(stdscr, str, n);
 }
+
+/* link unit */
 
 int mvinnstr(int y, int x, char *str, int n)
 {
@@ -149,6 +163,8 @@ int mvinnstr(int y, int x, char *str, int n)
 
     return winnstr(stdscr, str, n);
 }
+
+/* link unit */
 
 int mvwinnstr(WINDOW *win, int y, int x, char *str, int n)
 {

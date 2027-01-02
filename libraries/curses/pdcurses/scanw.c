@@ -50,9 +50,13 @@ scanw
 # include <ctype.h>
 # include <limits.h>
 
-static int _pdc_vsscanf(const char *, const char *, va_list);
-
 # define vsscanf _pdc_vsscanf
+#endif
+
+/* link unit */
+
+#ifndef HAVE_VSSCANF
+static int _pdc_vsscanf(const char *, const char *, va_list);
 #endif
 
 int vwscanw(WINDOW *win, const char *fmt, va_list varglist)

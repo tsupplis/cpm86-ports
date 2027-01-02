@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "stored.h"
 
 /* single character decode */
 #define DEC(c)	(((c) - ' ') & 077)
@@ -81,8 +82,13 @@ char **argv;
 		fprintf(stderr, "uudecode: invalid begin line\n");
 		return 3;
 	}
-	if (!outfile)
+	if (!outfile) {
+		if (!stored_name_ok(dest)) {
+			fprintf(stderr, "uudecode: cannot create %s here, use -o\n", dest);
+			return 4;
+		}
 		outfile = dest;
+	}
 
 	/* The input may be a console stream. Validate it in one pass and
 	 * keep the destination intact until the complete transfer is ready. */
@@ -99,7 +105,11 @@ char **argv;
 	}
 	if (in != stdin)
 		fclose(in);
-	if (!ok || fflush(staged) || fseek(staged, 0L, 0)) {
+	if (ok && (fflush(staged) || fseek(staged, 0L, 0))) {
+		fprintf(stderr, "uudecode: temporary write failed\n");
+		ok = 0;
+	}
+	if (!ok) {
 		fclose(staged);
 		return 5;
 	}

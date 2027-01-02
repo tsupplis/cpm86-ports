@@ -40,6 +40,8 @@ scroll
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int wscrl(WINDOW *win, int n)
 {
     int i, l, dir, start, end;
@@ -88,12 +90,16 @@ int wscrl(WINDOW *win, int n)
     return OK;
 }
 
+/* link unit */
+
 int scrl(int n)
 {
     PDC_LOG(("scrl() - called\n"));
 
     return wscrl(stdscr, n);
 }
+
+/* link unit */
 
 int scroll(WINDOW *win)
 {

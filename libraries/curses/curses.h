@@ -35,8 +35,6 @@ Defined by this header:
 #define PDC_VER_MINOR   9
 #define PDC_VERDOT   "3.9"
 
-#define CHTYPE_LONG     1      /* chtype >= 32 bits */
-
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
 # define PDC_99         1
 #endif
@@ -89,11 +87,7 @@ extern "C"
 typedef unsigned char bool;
 #endif
 
-#if _LP64
-typedef unsigned int chtype;
-#else
-typedef unsigned long chtype;  /* 16-bit attr + 16-bit char */
-#endif
+typedef unsigned int chtype;  /* 8-bit attr + 8-bit char */
 
 #ifdef PDC_WIDE
 typedef chtype cchar_t;
@@ -420,16 +414,16 @@ PDCEX  char         ttytype[];    /* terminal name/description */
 Text Attributes
 ===============
 
-PDCurses uses a 32-bit integer for its chtype:
+This port uses a 16-bit integer for its chtype:
 
-   color pair             | modifiers             | character eg 'a'
-   -----------------------|-----------------------|--------------------
-   31 30 29 28 27 26 25 24|23 22 21 20 19 18 17 16|15 14 13 ..  2  1  0
+   modifiers              | character eg 'a'
+   -----------------------|-----------------------
+   15 14 13 12 11 10  9  8| 7  6  5  4  3  2  1  0
 
-There are 256 color pairs (8 bits), 8 bits for modifiers, and 16 bits
-for character data. The modifiers are bold, underline, right-line,
-left-line, italic, reverse and blink, plus the alternate character set
-indicator.
+There are 8 bits for modifiers and 8 bits for character data. The
+modifiers are bold, underline, right-line, left-line, italic, reverse
+and blink, plus the alternate character set indicator. The console is
+monochrome: A_COLOR is 0 and the only color pair is 0.
 
 **man-end****************************************************************/
 
@@ -437,20 +431,20 @@ indicator.
 
 #define A_NORMAL      (chtype)0
 
-#define A_ALTCHARSET  (chtype)0x00010000
-#define A_RIGHT       (chtype)0x00020000
-#define A_LEFT        (chtype)0x00040000
-#define A_ITALIC      (chtype)0x00080000
-#define A_UNDERLINE   (chtype)0x00100000
-#define A_REVERSE     (chtype)0x00200000
-#define A_BLINK       (chtype)0x00400000
-#define A_BOLD        (chtype)0x00800000
+#define A_ALTCHARSET  (chtype)0x0100
+#define A_RIGHT       (chtype)0x0200
+#define A_LEFT        (chtype)0x0400
+#define A_ITALIC      (chtype)0x0800
+#define A_UNDERLINE   (chtype)0x1000
+#define A_REVERSE     (chtype)0x2000
+#define A_BLINK       (chtype)0x4000
+#define A_BOLD        (chtype)0x8000
 
-#define A_ATTRIBUTES  (chtype)0xffff0000
-#define A_CHARTEXT    (chtype)0x0000ffff
-#define A_COLOR       (chtype)0xff000000
+#define A_ATTRIBUTES  (chtype)0xff00
+#define A_CHARTEXT    (chtype)0x00ff
+#define A_COLOR       (chtype)0x0000
 
-#define PDC_COLOR_SHIFT 24
+#define PDC_COLOR_SHIFT 0
 
 #define A_LEFTLINE    A_LEFT
 #define A_RIGHTLINE   A_RIGHT

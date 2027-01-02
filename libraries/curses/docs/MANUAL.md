@@ -29,16 +29,16 @@ Defined by this header:
 Text Attributes
 ===============
 
-PDCurses uses a 32-bit integer for its chtype:
+This port uses a 16-bit integer for its chtype:
 
-   color pair             | modifiers             | character eg 'a'
-   -----------------------|-----------------------|--------------------
-   31 30 29 28 27 26 25 24|23 22 21 20 19 18 17 16|15 14 13 ..  2  1  0
+   modifiers              | character eg 'a'
+   -----------------------|-----------------------
+   15 14 13 12 11 10  9  8| 7  6  5  4  3  2  1  0
 
-There are 256 color pairs (8 bits), 8 bits for modifiers, and 16 bits
-for character data. The modifiers are bold, underline, right-line,
-left-line, italic, reverse and blink, plus the alternate character set
-indicator.
+There are 8 bits for modifiers and 8 bits for character data. The
+modifiers are bold, underline, right-line, left-line, italic, reverse
+and blink, plus the alternate character set indicator. The console is
+monochrome: A_COLOR is 0 and the only color pair is 0.
 
 
 
@@ -2560,10 +2560,6 @@ slk
 
     int slk_wset(int labnum, const wchar_t *label, int justify);
 
-    int PDC_mouse_in_slk(int y, int x);
-    void PDC_slk_free(void);
-    void PDC_slk_initialize(void);
-
     wchar_t *slk_wlabel(int labnum)
 
 ### Description
@@ -2612,9 +2608,6 @@ slk
    slk_attr_set          |    Y   |    Y    |   Y
    slk_attr_off          |    Y   |    Y    |   Y
    slk_wset              |    Y   |    Y    |   Y
-   PDC_mouse_in_slk      |    -   |    -    |   -
-   PDC_slk_free          |    -   |    -    |   -
-   PDC_slk_initialize    |    -   |    -    |   -
    slk_wlabel            |    -   |    -    |   -
 
 

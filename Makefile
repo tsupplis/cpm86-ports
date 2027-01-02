@@ -5,7 +5,7 @@ VOLUMES = prod-1 prod-2 devel-1 devel-2 comms-1 system-1 unix-1 games-1 games-2 
 prod-1   = prod/dbunk prod/edix prod/edlin prod/hpglview prod/imgview prod/sheet
 prod-2   = prod/agenda prod/outline
 devel-1  = $(addprefix devel/,figforth focal patcher sprolog tinasm tinybas xlisp yacc)
-devel-2  = $(addprefix devel/,ansi2kr cpu lex ratfor res86 vtl2)
+devel-2  = $(addprefix devel/,ansi2kr apple1 cpu lex ratfor res86 vtl2)
 comms-1  = $(addprefix comms/,kermit modem9 uucp)
 system-1 = $(addprefix system/,arc confview disk7 diskstat du filer frag fv lbr page sd seemem setboot sweep wash15 xsq)
 unix-1   = $(addprefix unix/,awk banner comm crc dc diff grep join sed sort tr uniq)
@@ -30,10 +30,11 @@ libraries:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter $(addprefix %/,agenda dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort comm join awk tinasm tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry rock rubble sluice spacewar sheet sweep sprolog ansi2kr setboot),$(SUBDIRS))
+TEST_SUBDIRS=$(filter $(addprefix %/,agenda dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm curses tr uniq sort comm join awk tinasm tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry rock rubble sluice spacewar sheet sweep sprolog ansi2kr setboot apple1),$(SUBDIRS))
 
 test: libraries
 	python3 tools/test-makefiles.py
+	python3 tools/test-pceguest.py
 	python3 tools/run-tests.py --make "$(MAKE)" common $(TEST_SUBDIRS)
 
 # Package the CP/M programs from each project's all target. Most programs
@@ -60,6 +61,7 @@ data.regexp = regexp.h regexp.lib LICENSE.md
 data.ndbm = ndbm.h ndbm.lib
 data.uzlib = uzlib.h uzlib.lib
 data.tinybas = a.bas hammurab.bas hurkle.bas lander.bas mandel.bas mugwump.bas tictacto.bas wumpus.bas
+data.apple1 = samples/hello.woz samples/guess.bas samples/e.bas
 data.vtl2 = ex0.vtl ex1.vtl ex2.vtl ex3.vtl ex4.vtl
 data.xlisp = demo.lsp pt.lsp t.lsp
 data.lex = lexlic.txt calc.l calc.y
@@ -162,7 +164,7 @@ test-rogue-pce:
 
 .PHONY: test-curses-pce
 test-curses-pce:
-	$(MAKE) -C libraries/curses all apitest.cmd
+	$(MAKE) -C libraries/curses all apitest.cmd keytest.cmd
 	python3 tools/test-curses-pce.py
 
 .PHONY: test-edix-pce

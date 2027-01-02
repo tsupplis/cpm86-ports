@@ -104,6 +104,8 @@ border
 
 **man-end****************************************************************/
 
+/* link unit */
+
 /* _attr_passthru() -- Takes a single chtype 'ch' and checks if the
    current attribute of window 'win', as set by wattrset(), and/or the
    current background of win, as set by wbkgd(), should by combined with
@@ -291,12 +293,16 @@ int wvline(WINDOW *win, chtype ch, int n)
     return OK;
 }
 
+/* link unit */
+
 int vline(chtype ch, int n)
 {
     PDC_LOG(("vline() - called\n"));
 
     return wvline(stdscr, ch, n);
 }
+
+/* link unit */
 
 int mvvline(int y, int x, chtype ch, int n)
 {
@@ -307,6 +313,8 @@ int mvvline(int y, int x, chtype ch, int n)
 
     return wvline(stdscr, ch, n);
 }
+
+/* link unit */
 
 int mvwvline(WINDOW *win, int y, int x, chtype ch, int n)
 {

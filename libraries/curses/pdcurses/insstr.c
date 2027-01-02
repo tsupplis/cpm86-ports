@@ -69,6 +69,8 @@ insstr
 
 #include <string.h>
 
+/* link unit */
+
 int winsnstr(WINDOW *win, const char *str, int n)
 {
 #ifdef PDC_WIDE
@@ -115,6 +117,8 @@ int winsnstr(WINDOW *win, const char *str, int n)
     return OK;
 }
 
+/* link unit */
+
 int insstr(const char *str)
 {
     PDC_LOG(("insstr() - called: string=\"%s\"\n", str));
@@ -122,12 +126,16 @@ int insstr(const char *str)
     return winsnstr(stdscr, str, -1);
 }
 
+/* link unit */
+
 int winsstr(WINDOW *win, const char *str)
 {
     PDC_LOG(("winsstr() - called: string=\"%s\"\n", str));
 
     return winsnstr(win, str, -1);
 }
+
+/* link unit */
 
 int mvinsstr(int y, int x, const char *str)
 {
@@ -139,6 +147,8 @@ int mvinsstr(int y, int x, const char *str)
     return winsnstr(stdscr, str, -1);
 }
 
+/* link unit */
+
 int mvwinsstr(WINDOW *win, int y, int x, const char *str)
 {
     PDC_LOG(("mvwinsstr() - called: string=\"%s\"\n", str));
@@ -149,12 +159,16 @@ int mvwinsstr(WINDOW *win, int y, int x, const char *str)
     return winsnstr(win, str, -1);
 }
 
+/* link unit */
+
 int insnstr(const char *str, int n)
 {
     PDC_LOG(("insnstr() - called: string=\"%s\" n %d \n", str, n));
 
     return winsnstr(stdscr, str, n);
 }
+
+/* link unit */
 
 int mvinsnstr(int y, int x, const char *str, int n)
 {
@@ -166,6 +180,8 @@ int mvinsnstr(int y, int x, const char *str, int n)
 
     return winsnstr(stdscr, str, n);
 }
+
+/* link unit */
 
 int mvwinsnstr(WINDOW *win, int y, int x, const char *str, int n)
 {

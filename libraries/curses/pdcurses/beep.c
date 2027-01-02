@@ -34,6 +34,8 @@ beep
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int beep(void)
 {
     PDC_LOG(("beep() - called\n"));
@@ -48,6 +50,8 @@ int beep(void)
 
     return OK;
 }
+
+/* link unit */
 
 int flash(void)
 {

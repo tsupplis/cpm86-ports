@@ -95,6 +95,8 @@ getch
 
 #include <stdlib.h>
 
+/* link unit */
+
 static int _get_box(int *y_start, int *y_end, int *x_start, int *x_end)
 {
     int start, end;
@@ -309,7 +311,8 @@ static int _mouse_key(void)
 
     /* Check for click in slk area */
 
-    i = PDC_mouse_in_slk(SP->mouse_status.y, SP->mouse_status.x);
+    i = PDC_slk ?
+        (*PDC_slk->mouse)(SP->mouse_status.y, SP->mouse_status.x) : 0;
 
     if (i)
     {
@@ -468,6 +471,8 @@ int wgetch(WINDOW *win)
     }
 }
 
+/* link unit */
+
 int mvgetch(int y, int x)
 {
     PDC_LOG(("mvgetch() - called\n"));
@@ -478,6 +483,8 @@ int mvgetch(int y, int x)
     return wgetch(stdscr);
 }
 
+/* link unit */
+
 int mvwgetch(WINDOW *win, int y, int x)
 {
     PDC_LOG(("mvwgetch() - called\n"));
@@ -487,6 +494,8 @@ int mvwgetch(WINDOW *win, int y, int x)
 
     return wgetch(win);
 }
+
+/* link unit */
 
 int PDC_ungetch(int ch)
 {
@@ -499,6 +508,8 @@ int PDC_ungetch(int ch)
 
     return OK;
 }
+
+/* link unit */
 
 int flushinp(void)
 {
@@ -516,6 +527,8 @@ int flushinp(void)
     return OK;
 }
 
+/* link unit */
+
 unsigned long PDC_get_key_modifiers(void)
 {
     PDC_LOG(("PDC_get_key_modifiers() - called\n"));
@@ -525,6 +538,8 @@ unsigned long PDC_get_key_modifiers(void)
 
     return SP->key_modifiers;
 }
+
+/* link unit */
 
 int PDC_return_key_modifiers(bool flag)
 {

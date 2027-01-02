@@ -547,7 +547,18 @@ loop:
 
 		goto loop;
 	}
-	if (len == 0)
+	if (len == 0) {
+		if (outbeg > outend) {
+			putb_pak(outbuf, (u_int) (outbeg-outbuf), ob);
+			outbeg = outbuf;
+		}
+		for (; cbitsrem > 0; cbitsrem -= 8) {	/* rest of SPEOF */
+			*outbeg++ = ccode;
+			ccode >>= 8;
+			size++;
+		}
+		cbitsrem = 0;
 		putb_pak(outbuf, (u_int) (outbeg - outbuf), ob);
+	}
 	return (size);
 }

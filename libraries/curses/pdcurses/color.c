@@ -114,6 +114,8 @@ color
 #include <stdlib.h>
 #include <string.h>
 
+/* link unit */
+
 int COLORS = 0;
 int COLOR_PAIRS = PDC_COLOR_PAIRS;
 
@@ -309,6 +311,8 @@ void PDC_init_atrtab(void)
     }
 }
 
+/* link unit */
+
 int free_pair(int pair)
 {
     if (pair < 1 || pair >= PDC_COLOR_PAIRS || !(SP->atrtab[pair].set))
@@ -317,6 +321,8 @@ int free_pair(int pair)
     SP->atrtab[pair].set = FALSE;
     return OK;
 }
+
+/* link unit */
 
 int find_pair(int fg, int bg)
 {
@@ -329,6 +335,8 @@ int find_pair(int fg, int bg)
 
     return -1;
 }
+
+/* link unit */
 
 static int _find_oldest()
 {

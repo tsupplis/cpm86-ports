@@ -343,8 +343,11 @@ Also, if you'd like `log` to default to the natural log instead of `log10`,
 then you can define `TE_NAT_LOG`.
 
 TinyExpr limits expression nesting (parentheses and function application) to
-512 levels, so that deeply nested input fails with a parse error instead of
-overflowing the stack. Define `TE_MAX_DEPTH` to change the limit.
+64 levels, so that deeply nested input fails with a parse error instead of
+overflowing the stack. About 300 levels overflow it. Define `TE_MAX_DEPTH` to
+change the limit. An unnested chain such as `1+1+1...` is not limited, and
+overflows the stack beyond about 900 terms,
+and can then return a wrong value without an error.
 
 ## Hints
 

@@ -50,9 +50,19 @@ tests/testfail.com: testfail.o
 	mkdir -p tests
 	$(LD) $(DOS_LDFLAGS) -o $@ testfail.o
 
-testfail.o: ndbm.c ndbm.h
+tests/testedge.cmd: testedge.o ndbm.lib
+	mkdir -p tests
+	$(LD) $(CPM86_LDFLAGS) -o $@ testedge.o ndbm.lib
 
-test: keydb.cmd keydb.com tests/testdb.cmd tests/testdb.com tests/testfail.cmd tests/testfail.com
+tests/testedge.com: testedge.o ndbm.lib
+	mkdir -p tests
+	$(LD) $(DOS_LDFLAGS) -o $@ testedge.o ndbm.lib
+
+testfail.o: ndbm.c
+ndbm.o keydb.o testdb.o testfail.o testedge.o: ndbm.h
+
+test: keydb.cmd keydb.com tests/testdb.cmd tests/testdb.com tests/testfail.cmd tests/testfail.com \
+	tests/testedge.cmd tests/testedge.com
 	sh test.sh
 	python3 test-integrity.py
 

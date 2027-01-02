@@ -49,6 +49,7 @@ char            hdrver;		/* header version */
 FILE           *arc;		/* the old archive */
 FILE           *new;		/* the new archive */
 char            arcname[STRLEN];	/* storage for archive name */
+char           *readname = arcname;	/* name of the archive being read */
 char            bakname[STRLEN];	/* storage for backup copy name */
 char            newname[STRLEN];	/* storage for new archive name */
 unsigned short  arcdate = 0;	/* archive date stamp */

@@ -9,6 +9,43 @@ import time
 KEYS = {"?": "+shift slash -shift", " ": "space", "-": "minus", ":": "+shift semicolon -shift", ".": "period", "\n": "return"}
 
 
+# PCE ignores normal stop requests and, once alone, runs at full speed forever.
+# This watcher reads a pipe that only the starting script holds open. The read
+# ends when that script does, even if it is killed.
+WATCHER = """read line
+case $(ps -o command= -p $1) in *pce-ibmpc*) kill -9 $1;; esac"""
+
+
+# PCE waits here until its watcher runs, or ends when the script does.
+GATE = 'read go <&%d && exec %d<&- "$@"'
+
+
+def start_pce(config, adapter, **options):
+    """Start PCE. It cannot outlive this script, however the script ends."""
+    gate, opener = os.pipe()
+    try:
+        process = subprocess.Popen(
+            ["/bin/sh", "-c", GATE % (gate, gate), "gate", "pce-ibmpc", "-c", str(config), "-t", "null", "-g", adapter],
+            # PCE's line editor adds escape codes to the prompt on other terminals.
+            env=dict(os.environ, TERM="dumb"),
+            pass_fds=[gate],
+            **options,
+        )
+        process.watcher = subprocess.Popen(
+            ["/bin/sh", "-c", WATCHER, "watcher", str(process.pid)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            # A signal for the script's process group must not stop the watcher.
+            start_new_session=True,
+        )
+        os.write(opener, b"go\n")
+    finally:
+        os.close(gate)
+        os.close(opener)
+    return process
+
+
 class Guest:
     """Advance the monitor in bounded chunks and gate input on guest screen text."""
 
@@ -16,11 +53,10 @@ class Guest:
         self.text_segment = "b000" if adapter in ("mda", "hgc") else "b800"
         self.work = work
         self.master, self.slave = pty.openpty()
-        self.process = subprocess.Popen(
-            ["pce-ibmpc", "-c", "test.cfg", "-t", "null", "-g", adapter],
+        self.process = start_pce(
+            "test.cfg",
+            adapter,
             cwd=work,
-            # PCE's line editor adds escape codes to the prompt on other terminals.
-            env=dict(os.environ, TERM="dumb"),
             stdin=self.slave,
             stdout=self.slave,
             stderr=self.slave,

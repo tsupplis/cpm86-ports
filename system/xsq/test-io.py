@@ -1,5 +1,6 @@
 """Inject target stdio failures into the real SQ/USQ sources."""
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -54,15 +55,18 @@ fault_exit(status)
 #define exit fault_exit
 '''
 
-for source,binary in (('xsq.c','sq'),('xusq.c','usq')):
+for source,binary,parts in (('xsq.c','sq',['stored.o']),
+                            ('xusq.c','usq',['unsq.o','getuhuff.o','filename.o','stored.o','util.lib'])):
     for mode,message,after in ((1,'write error',20),(1,'write error',1500),
                                (2,'flush error',0),(3,'close error',0)):
         with tempfile.TemporaryDirectory(prefix='xsq-io-') as name:
             work=Path(name)
             (work/'FAULT.C').write_text(prefix+(root/source).read_text())
+            for part in parts+['stored.h','filename.h','unsq.h']:
+                shutil.copy(root/part,work)
             command = ['aztec43_acc', '-I.', '-target=cpm86', '-lm', '-squeeze',
                        '-DFAULT='+str(mode), '-DFAIL_AFTER='+str(after),
-                       '-o', 'FAULT.CMD', 'FAULT.C']
+                       '-o', 'FAULT.CMD', 'FAULT.C', *parts]
             result=subprocess.run(command,cwd=work,capture_output=True,timeout=30)
             assert result.returncode==0,(command,result.stdout,result.stderr)
             payload=bytes(range(256))*8

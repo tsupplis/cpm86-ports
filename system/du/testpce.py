@@ -8,9 +8,12 @@ import re
 import select
 import shutil
 import subprocess
+import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools'))
+from pceguest import start_pce
 
 
 def run(*args):
@@ -23,9 +26,8 @@ class Machine:
         self.directory = directory
         self.log = (directory / 'monitor.log').open('wb')
         self.fd, slave = pty.openpty()
-        self.process = subprocess.Popen(
-            ['pce-ibmpc', '-c', str(directory / 'pce.cfg'), '-t', 'null', '-g', 'vga'],
-            cwd=directory, stdin=slave, stdout=slave, stderr=slave)
+        self.process = start_pce(
+            directory / 'pce.cfg', 'vga', cwd=directory, stdin=slave, stdout=slave, stderr=slave)
         os.close(slave)
         try:
             self.wait()

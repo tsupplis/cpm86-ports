@@ -44,8 +44,10 @@ For log = natural log uncomment the next line. */
 #include <limits.h>
 #include <ctype.h>
 
+/* Aztec folds the constant 0.0/0.0 to 0, so divide at run time. */
+static double te_zero = 0.0;
 #ifndef NAN
-#define NAN (0.0/0.0)
+#define NAN (te_zero/te_zero)
 #endif
 
 #ifndef INFINITY
@@ -95,7 +97,7 @@ typedef struct state {
 #define CHECK_NULL_FREE2(ptr, a, b) if ((ptr) == NULL) { te_free(a); te_free(b); return NULL; }
 
 #ifndef TE_MAX_DEPTH
-#define TE_MAX_DEPTH 512
+#define TE_MAX_DEPTH 64
 #endif
 
 static te_expr *new_expr(const int type) {

@@ -24,16 +24,11 @@ advance to the next file.
 
 #include <stdio.h>
 #include <signal.h>
+#include "unsq.h"
 #define ERROR (-1)
 #define OK 0
 #define CPMEOF 0x1A
 #define PATHLEN 128
-
-#define RECOGNIZE 0xFF76	/* unlikely pattern */
-#define DLE 0x90		/* repeat byte flag */
-#define SPEOF 256		/* special endfile token */
-#define NUMVALS 257		/* 256 data values plus SPEOF*/
-#define LARGE 30000
 
 #ifdef VAX	/*  simulate 16-bit integers and define type for uniformity */
 typedef short INT;
@@ -41,23 +36,10 @@ typedef short INT;
 typedef int INT;
 #endif
 
-struct _sqleaf {		/* Decoding tree */
-	INT _children[2];	/* left, right */
-};
-struct _sqleaf Dnode[NUMVALS - 1];
-
 INT early_exit = 0;
 INT lastchar = '\n';	/* controls whether we need an extra nl after file */
 FILE *infile;
 char stobuf[BUFSIZ];	/* use buffered output for efficiency */
-
-INT Bpos;		/* last bit position read */
-INT Curin;		/* last byte value read */
-INT Repct;		/* Number of times to retirn value */
-INT Value;		/* current byte value or EOF */
-INT TreeError;
-
-INT getcr(), getuhuff();
 
 snextfil()
 {
@@ -142,174 +124,35 @@ char *name;
 	return ('q');
 }
 
-/*
-	The following code is primarily from typesq.c and utr.c.  Typesq
-is a modification of USQ by Dick Greenlaw.  Those modifications (usq
-to typesq) were made by Bob Mathias, I am responsible for the butchery
-done to make it work with cat.
-
-*/
-
 qsend(fname)
 char *fname;
 {
-	register INT i, c, lc;
-	register char *p;
-	register INT numnodes;			/* size of decoding tree */
+	register INT c, lc;
+	INT status;
+	unsigned sum;
 	char origname[PATHLEN];		/* Original file name */
 
-	init_cr(); init_huff();
-
-	if(portgetw(infile) != RECOGNIZE) {	/* Process header */
+	status = sq_open(infile, origname, sizeof(origname), &sum);
+	if(status == SQ_PLAIN) {
 		fseek(infile, 0L, 0);	/* no rewind() in the Aztec CP/M-86 library */
 		return 'a';			/* not squeezed after all */
 	}
-	portgetw(infile);			/* discard checksum */
-	p = origname;				/* Get original file name */
-	for (;;) {
-		c = getc(infile);
-		if(c == EOF ||
-		   (c != '\0' && p >= origname + sizeof(origname) - 1)) {
-			fprintf(stderr, "type: %s has invalid original filename\n", fname);
-			fclose(infile);
-			return ERROR;
-		}
-		*p++ = c;
-		if(c == '\0')
-			break;
+	if(status != SQ_OK) {
+		fprintf(stderr, "type: %s %s\n", fname, sq_message(status));
+		fclose(infile);
+		return ERROR;
 	}
-
-	numnodes = portgetw(infile);
-	if(numnodes < 0 || numnodes >= NUMVALS || feof(infile) || ferror(infile))
-		goto badtree;
-	/* Initialize for possible empty tree (SPEOF only) */
-	Dnode[0]._children[0] = -(SPEOF + 1);
-	Dnode[0]._children[1] = -(SPEOF + 1);
-
-	for(i = 0; i < numnodes; ++i) {	/* Get decoding tree from file */
-		Dnode[i]._children[0] = portgetw(infile);
-		Dnode[i]._children[1] = portgetw(infile);
-		if(feof(infile) || ferror(infile) ||
-		   Dnode[i]._children[0] < -(SPEOF + 1) ||
-		   Dnode[i]._children[0] >= numnodes ||
-		   Dnode[i]._children[1] < -(SPEOF + 1) ||
-		   Dnode[i]._children[1] >= numnodes)
-			goto badtree;
-	}
-	/* Get translated output bytes and write file */
+	/* Get translated output bytes */
 	printf("\n%s -> %s\n\n",fname,origname);
 	lc = lastchar;
-	while( ((c = getcr(infile)) != EOF) && c != CPMEOF && (!early_exit) )
+	while( ((c = sq_getc()) != EOF) && c != CPMEOF && (!early_exit) )
 		putchar(lc=c);
 	lastchar=lc;
 	fclose(infile);
 	fflush(stdout);
-	if(TreeError) {
-		fprintf(stderr, "type: %s has invalid decode tree\n", fname);
+	if((status = sq_status()) != SQ_OK) {
+		fprintf(stderr, "type: %s %s\n", fname, sq_message(status));
 		return ERROR;
 	}
 	return OK;
-badtree:
-	fprintf(stderr, "%s has invalid decode tree\n", fname);
-	fclose(infile);
-	return ERROR;
-}
-/*** from utr.c - */
-/* initialize decoding functions */
-
-init_cr()
-{
-	Repct = 0;
-}
-
-init_huff()
-{
-	Bpos = 99;	/* force initial read */
-	TreeError = 0;
-}
-
-/* Get bytes with decoding - this decodes repetition,
- * calls getuhuff to decode file stream into byte
- * level code with only repetition encoding.
- *
- * The code is simple passing through of bytes except
- * that DLE is encoded as DLE-zero and other values
- * repeated more than twice are encoded as value-DLE-count.
- */
-
-INT
-getcr()
-{
-	register INT c;
-
-	if(Repct > 0) {
-		/* Expanding a repeated char */
-		--Repct;
-		return Value;
-	} else {
-		/* Nothing unusual */
-		if((c = getuhuff()) != DLE) {
-			/* It's not the special delimiter */
-			Value = c;
-			if(Value == EOF)
-				Repct = LARGE;
-			return Value;
-		} else {
-			/* Special token */
-			if((Repct = getuhuff()) == 0)
-				/* DLE, zero represents DLE */
-				return DLE;
-			else {
-				/* Begin expanding repetition */
-				Repct -= 2;	/* 2nd time */
-				return Value;
-			}
-		}
-	}
-}
-/* Decode file stream INTo a byte level code with only
- * repetition encoding remaining.
- */
-
-INT
-getuhuff()
-{
-	register INT i, depth;
-	register INT bitval;
-
-	/* Follow bit stream in tree to a leaf*/
-	i = 0;	/* Start at root of tree */
-	depth = 0;
-	do {
-		if(++depth > NUMVALS - 1) {
-			TreeError = 1;
-			return EOF;
-		}
-		if(++Bpos > 7) {
-			if((Curin = getc(infile)) == ERROR)
-				return ERROR;
-			Bpos = 0;
-			/* move a level deeper in tree */
-			i = Dnode[i]._children[1 & Curin];
-		} else
-			i = Dnode[i]._children[1 & (Curin >>= 1)];
-	} while(i >= 0);
-
-	/* Decode fake node index to original data value */
-	i = -(i + 1);
-	/* Decode special endfile token to normal EOF */
-	i = (i == SPEOF) ? EOF : i;
-	return i;
-}
-/*
- * Machine independent getw which always gets bytes in the same order
- *  as the CP/M version of SQ wrote them
- */
-portgetw(f)
-FILE *f;
-{
-	register INT c;
-
-	c = getc(f)&0377;
-	return c + (getc(f)<<8);
 }

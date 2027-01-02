@@ -30,6 +30,8 @@
 #endif
 
 #define BYTESIZ 8
+/* Aztec lseek wraps to the start of a CP/M file at this position. */
+#define MAXFILE 8388608L
 #undef setbit
 
 /* A seek-to-end size probe is unreliable with Aztec's CP/M-86 runtime.
@@ -174,6 +176,39 @@ dbm_close(db)
 	free((char *)db);
 }
 
+static int seekblock(fd, block, size)
+int fd, size;
+long block;
+{
+    return block < MAXFILE / size && lseek(fd, block * size, 0) >= 0;
+}
+
+/* Later failures must not use a buffer that may not match the disk. */
+static void ioerror(db)
+DBM *db;
+{
+    db->dbm_flags |= _DBM_IOERR;
+    db->dbm_pagbno = db->dbm_dirbno = -1L;
+}
+
+/* A page starts with the number of its items and their offsets. The items
+ * fill the page from its end down, and stay clear of the offsets. */
+static int goodpage(buf)
+char buf[PBLKSIZ];
+{
+    short *sp = (short *)buf;
+    int i, n = sp[0], end = PBLKSIZ;
+
+    if (n < 0 || n >= PBLKSIZ / (int)sizeof(short) || (n & 1))
+        return 0;
+    for (i = 1; i <= n; i++) {
+        if (sp[i] > end || sp[i] < (n + 1) * (int)sizeof(short))
+            return 0;
+        end = sp[i];
+    }
+    return 1;
+}
+
 /* A zero-length read is an unallocated block. Other short reads and seek
  * failures are errors, never empty database pages. */
 static int readblock(db, fd, block, buffer, size)
@@ -183,17 +218,17 @@ long block;
 char *buffer;
 {
     int n;
-    if (lseek(fd, block * size, 0) < 0)
+    if (!seekblock(fd, block, size))
         goto failed;
     n = read(fd, buffer, size);
-    if (n == size)
+    if (n == size && (fd != db->dbm_pagf || goodpage(buffer)))
         return 1;
     if (n == 0) {
         memset(buffer, 0, size);
         return 1;
     }
 failed:
-    db->dbm_flags |= _DBM_IOERR;
+    ioerror(db);
     return 0;
 }
 
@@ -203,10 +238,9 @@ int fd, size;
 long block;
 char *buffer;
 {
-    if (lseek(fd, block * size, 0) >= 0 &&
-        write(fd, buffer, size) == size)
+    if (seekblock(fd, block, size) && write(fd, buffer, size) == size)
         return 1;
-    db->dbm_flags |= _DBM_IOERR;
+    ioerror(db);
     return 0;
 }
 
@@ -551,53 +585,55 @@ dbm_firstkey(db)
 	return (dbm_nextkey(db));
 }
 
+/* A split that set bit b wrote page b + 1, so the directory names every page
+ * but page 0. The page file does not: an unwritten page ends a read on CP/M-86,
+ * and a failed split leaves a page without its bit.
+ * Returns the page after this one, or -1. */
+static long
+nextpage(db, page)
+	register DBM *db;
+	long page;
+{
+	register int bit, i;
+
+	db->dbm_bitno = page;
+	(void) getbit(db);	/* fetches the directory: it has one block */
+	if (page > db->dbm_maxbno || dbm_error(db))
+		return (-1L);
+	bit = (int)page % BYTESIZ;
+	for (i = (int)page / BYTESIZ; i < DBLKSIZ; i++, bit = 0) {
+		if (db->dbm_dirbuf[i] == 0)
+			continue;
+		for (; bit < BYTESIZ; bit++)
+			if (db->dbm_dirbuf[i] & (1<<bit))
+				return ((long)i * BYTESIZ + bit + 1);
+	}
+	return (-1L);
+}
+
 datum
 dbm_nextkey(db)
 	register DBM *db;
 {
 	datum item;
-	int nr;
+	long next;
 
-	if (dbm_error(db))
-		goto err;
-	for (;;) {
+	while (!dbm_error(db)) {
 		if (db->dbm_blkptr != db->dbm_pagbno) {
 			db->dbm_pagbno = db->dbm_blkptr;
-			if (lseek(db->dbm_pagf, db->dbm_blkptr*PBLKSIZ, 0) < 0) {
-                db->dbm_flags |= _DBM_IOERR;
-                goto err;
-            }
-			nr = read(db->dbm_pagf, db->dbm_pagbuf, PBLKSIZ);
-            if (nr == 0) break;
-            if (nr < 0) {
-                db->dbm_flags |= _DBM_IOERR;
-                goto err;
-            }
-            /* A failed split can leave an unreferenced (even partial)
-             * overflow page. Only committed directory leaves are records. */
-            findblock(db, db->dbm_blkptr);
-            if (dbm_error(db)) goto err;
-            if (db->dbm_blkno != db->dbm_blkptr) {
-                db->dbm_keyptr = 0;
-                ++db->dbm_blkptr;
-                continue;
-            }
-            if (nr != PBLKSIZ) {
-                db->dbm_flags |= _DBM_IOERR;
-                goto err;
-            }
+			if (!readblock(db, db->dbm_pagf, db->dbm_blkptr, db->dbm_pagbuf, PBLKSIZ))
+				break;
 		}
-		if (*(short *)db->dbm_pagbuf != 0) {
-			item = makdatum(db->dbm_pagbuf, db->dbm_keyptr);
-			if (item.dptr != NULL) {
-				db->dbm_keyptr += 2;
-				return (item);
-			}
-			db->dbm_keyptr = 0;
+		item = makdatum(db->dbm_pagbuf, db->dbm_keyptr);
+		if (item.dptr != NULL) {
+			db->dbm_keyptr += 2;
+			return (item);
 		}
-		++db->dbm_blkptr;
+		if ((next = nextpage(db, db->dbm_blkptr)) < 0)
+			break;
+		db->dbm_blkptr = next;
+		db->dbm_keyptr = 0;
 	}
-err:
 	item.dptr = NULL;
 	item.dsize = 0;
 	return (item);

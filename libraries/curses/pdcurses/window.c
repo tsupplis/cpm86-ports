@@ -152,6 +152,8 @@ window
 #include <stdlib.h>
 #include <string.h>
 
+/* link unit */
+
 WINDOW *PDC_makenew(int nlines, int ncols, int begy, int begx)
 {
     WINDOW *win;
@@ -159,11 +161,7 @@ WINDOW *PDC_makenew(int nlines, int ncols, int begy, int begx)
     PDC_LOG(("PDC_makenew() - called: lines %d cols %d begy %d begx %d\n",
              nlines, ncols, begy, begx));
 
-    /* Each allocation must fit one size_t in the small memory model. */
-    if (nlines <= 0 || ncols <= 0 ||
-        (size_t)nlines > (size_t)-1 / sizeof(chtype *) ||
-        (size_t)nlines > (size_t)-1 / sizeof(int) ||
-        (size_t)ncols > (size_t)-1 / sizeof(chtype))
+    if (nlines <= 0 || ncols <= 0)
         return NULL;
 
     /* allocate the window structure itself */
@@ -227,6 +225,8 @@ WINDOW *PDC_makenew(int nlines, int ncols, int begy, int begx)
     return win;
 }
 
+/* link unit */
+
 WINDOW *PDC_makelines(WINDOW *win)
 {
     int i, j, nlines, ncols;
@@ -261,6 +261,8 @@ WINDOW *PDC_makelines(WINDOW *win)
     return win;
 }
 
+/* link unit */
+
 void PDC_sync(WINDOW *win)
 {
     PDC_LOG(("PDC_sync() - called:\n"));
@@ -271,13 +273,17 @@ void PDC_sync(WINDOW *win)
         wsyncup(win);
 }
 
+/* link unit */
+
 /* Check by subtraction so even a large positive origin or size cannot
    wrap past the physical screen on a 16-bit host. */
-static bool fits_screen(int rows, int cols, int y, int x)
+bool PDC_fits_screen(int rows, int cols, int y, int x)
 {
     return SP && y >= 0 && x >= 0 && y < SP->lines && x < SP->cols &&
            rows > 0 && cols > 0 && rows <= SP->lines - y && cols <= SP->cols - x;
 }
+
+/* link unit */
 
 WINDOW *newwin(int nlines, int ncols, int begy, int begx)
 {
@@ -294,7 +300,7 @@ WINDOW *newwin(int nlines, int ncols, int begy, int begx)
     if (!ncols)
         ncols  = COLS  - begx;
 
-    if (!fits_screen(nlines, ncols, begy, begx))
+    if (!PDC_fits_screen(nlines, ncols, begy, begx))
         return (WINDOW *)NULL;
 
     win = PDC_makenew(nlines, ncols, begy, begx);
@@ -306,6 +312,8 @@ WINDOW *newwin(int nlines, int ncols, int begy, int begx)
 
     return win;
 }
+
+/* link unit */
 
 int delwin(WINDOW *win)
 {
@@ -331,6 +339,8 @@ int delwin(WINDOW *win)
     return OK;
 }
 
+/* link unit */
+
 int mvwin(WINDOW *win, int y, int x)
 {
     PDC_LOG(("mvwin() - called\n"));
@@ -345,6 +355,8 @@ int mvwin(WINDOW *win, int y, int x)
 
     return OK;
 }
+
+/* link unit */
 
 WINDOW *subwin(WINDOW *orig, int nlines, int ncols, int begy, int begx)
 {
@@ -369,7 +381,7 @@ WINDOW *subwin(WINDOW *orig, int nlines, int ncols, int begy, int begx)
     if (!ncols)
         ncols  = orig->_maxx - k;
 
-    if (!fits_screen(nlines, ncols, begy, begx))
+    if (!PDC_fits_screen(nlines, ncols, begy, begx))
         return NULL;
 
     win = PDC_makenew(nlines, ncols, begy, begx);
@@ -399,12 +411,16 @@ WINDOW *subwin(WINDOW *orig, int nlines, int ncols, int begy, int begx)
     return win;
 }
 
+/* link unit */
+
 WINDOW *derwin(WINDOW *orig, int nlines, int ncols, int begy, int begx)
 {
     if (!orig || begy < 0 || begx < 0 || begy >= orig->_maxy || begx >= orig->_maxx)
         return NULL;
     return subwin(orig, nlines, ncols, begy + orig->_begy, begx + orig->_begx);
 }
+
+/* link unit */
 
 int mvderwin(WINDOW *win, int pary, int parx)
 {
@@ -431,6 +447,8 @@ int mvderwin(WINDOW *win, int pary, int parx)
     return OK;
 }
 
+/* link unit */
+
 /* Duplicates and disk restores own their rows, even for a saved child.
    Copy scalar state only. The source pointers may belong to a past run. */
 WINDOW *PDC_copywin_state(const WINDOW *src)
@@ -445,7 +463,7 @@ WINDOW *PDC_copywin_state(const WINDOW *src)
         return NULL;
 
     if (!(src->_flags & (_PAD|_SUBPAD)) &&
-        !fits_screen(src->_maxy, src->_maxx, src->_begy, src->_begx))
+        !PDC_fits_screen(src->_maxy, src->_maxx, src->_begy, src->_begx))
         return NULL;
 
     dst = PDC_makenew(src->_maxy, src->_maxx, src->_begy, src->_begx);
@@ -477,6 +495,8 @@ WINDOW *PDC_copywin_state(const WINDOW *src)
     return dst;
 }
 
+/* link unit */
+
 WINDOW *dupwin(WINDOW *win)
 {
     WINDOW *copy = PDC_copywin_state(win);
@@ -488,6 +508,8 @@ WINDOW *dupwin(WINDOW *win)
     return copy;
 }
 
+/* link unit */
+
 WINDOW *wgetparent(const WINDOW *win)
 {
     PDC_LOG(("wgetparent() - called\n"));
@@ -497,6 +519,8 @@ WINDOW *wgetparent(const WINDOW *win)
 
     return win->_parent;
 }
+
+/* link unit */
 
 WINDOW *resize_window(WINDOW *win, int nlines, int ncols)
 {
@@ -534,7 +558,7 @@ WINDOW *resize_window(WINDOW *win, int nlines, int ncols)
             new_begx = win->_begx;
         }
 
-        if (!(win->_flags & _PAD) && !fits_screen(nlines, ncols, new_begy, new_begx))
+        if (!(win->_flags & _PAD) && !PDC_fits_screen(nlines, ncols, new_begy, new_begx))
             return NULL;
         new = PDC_makenew(nlines, ncols, new_begy, new_begx);
         if (!new)
@@ -590,10 +614,14 @@ WINDOW *resize_window(WINDOW *win, int nlines, int ncols)
     return win;
 }
 
+/* link unit */
+
 int wresize(WINDOW *win, int nlines, int ncols)
 {
     return (resize_window(win, nlines, ncols) ? OK : ERR);
 }
+
+/* link unit */
 
 void wsyncup(WINDOW *win)
 {
@@ -604,6 +632,8 @@ void wsyncup(WINDOW *win)
     for (tmp = win; tmp; tmp = tmp->_parent)
         touchwin(tmp);
 }
+
+/* link unit */
 
 int syncok(WINDOW *win, bool bf)
 {
@@ -617,6 +647,8 @@ int syncok(WINDOW *win, bool bf)
     return OK;
 }
 
+/* link unit */
+
 bool is_subwin(const WINDOW *win)
 {
     PDC_LOG(("is_subwin() - called\n"));
@@ -626,6 +658,8 @@ bool is_subwin(const WINDOW *win)
 
     return ((win->_flags & _SUBWIN) ? TRUE : FALSE);
 }
+
+/* link unit */
 
 bool is_syncok(const WINDOW *win)
 {
@@ -637,6 +671,8 @@ bool is_syncok(const WINDOW *win)
     return win->_sync;
 }
 
+/* link unit */
+
 void wcursyncup(WINDOW *win)
 {
     WINDOW *tmp;
@@ -646,6 +682,8 @@ void wcursyncup(WINDOW *win)
     for (tmp = win; tmp && tmp->_parent; tmp = tmp->_parent)
         wmove(tmp->_parent, tmp->_pary + tmp->_cury, tmp->_parx + tmp->_curx);
 }
+
+/* link unit */
 
 void wsyncdown(WINDOW *win)
 {

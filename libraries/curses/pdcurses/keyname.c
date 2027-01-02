@@ -38,6 +38,8 @@ keyname
 
 #include <string.h>
 
+/* link unit */
+
 static const char *names[] =
 {
     "KEY_BREAK", "KEY_DOWN", "KEY_UP", "KEY_LEFT", "KEY_RIGHT",
@@ -113,6 +115,8 @@ char *keyname(int key)
 
     return _keyname;
 }
+
+/* link unit */
 
 bool has_key(int key)
 {

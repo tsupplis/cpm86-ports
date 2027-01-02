@@ -31,8 +31,8 @@ The decoder allocates its tables on the stack and takes no heap storage.
 The Huffman tables and temporary arrays together occupy about 1 KiB on
 the 8086, in addition to the caller's window and call frames. With
 `-Osize -squeeze`, linking the decoder into a minimal Aztec CP/M-86 client
-added 2,164 code bytes and 20 initialized data bytes. The CMD grew by
-2,208 bytes including alignment.
+added 2,222 code bytes and 20 initialized data bytes. The CMD grew by
+2,256 bytes including alignment.
 
 `make test` links a test client and checks its output under emu2 against
 desktop-generated reference data, including maximum-length stored blocks,

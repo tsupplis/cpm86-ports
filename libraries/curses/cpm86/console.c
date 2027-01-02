@@ -3,6 +3,8 @@
 #include <cpm.h>
 #include "cpm86/keymode.h"
 
+/* link unit */
+
 /* VT100 ACS selectors index this IBM PC character map. Control-byte
  * pictograms use printable substitutes so the XIOS will not execute them. */
 chtype acs_map[128] = {
@@ -39,6 +41,24 @@ void PDC_gotoyx(int row, int col)
     bdos(6, col + 32);
 }
 
+/* Direct console I/O takes FDh to FFh as input requests. BDOS 2 prints them,
+ * but on CP/M-86 1.1 it also polls the keyboard: it swallows a waiting key
+ * and obeys ^S. There, BDOS 50 calls the BIOS console output instead. */
+static void put_char(unsigned ch)
+{
+    static struct { char function; int cx, dx; } conout = { 4 };
+
+    if (ch < 0xfd)
+        bdos(6, ch);
+    else if (early)
+    {
+        conout.cx = ch;
+        bdos(50, (int)&conout);
+    }
+    else
+        bdos(2, ch);
+}
+
 void PDC_transform_line(int row, int col, int count, const chtype *cells)
 {
     PDC_gotoyx(row, col);
@@ -55,11 +75,18 @@ void PDC_transform_line(int row, int col, int count, const chtype *cells)
         }
         if ((cell & A_ALTCHARSET) && ch < 128)
             ch = acs_map[ch];
-        if (ch < 32 || ch > 255)
+        if (ch < 32)
             ch = '?';
-        /* FD..FF select input operations in direct console I/O. */
-        bdos(ch >= 0xfd ? 2 : 6, (int)ch);
+        put_char(ch);
     }
+}
+
+/* The console blanks itself much faster than it prints 1920 spaces. */
+void PDC_clear_screen(void)
+{
+    escape('q');
+    reversed = FALSE;
+    escape('E');
 }
 
 int PDC_scr_open(void)

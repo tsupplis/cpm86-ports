@@ -208,6 +208,13 @@ checkdiag "no args prints usage"  0 "usage: keydb"
 checkdiag "get missing key"       1 "not found"   get $DB nosuchkey
 checkdiag "del missing key"       1 "failed"      del $DB nosuchkey
 
+# A page whose only key starts past its end.
+resetdb
+{ printf '\002\000\270\013\124\013'; head -c 1018 /dev/zero; } >${DB}.pag
+: >${DB}.dir
+checkdiag "get from a damaged page"  1 "read error"  get $DB a
+checkdiag "list a damaged page"      1 "read error"  list $DB
+
 # ------------------------------------------------------------------ #
 echo
 if [ $fail -eq 0 ]; then echo "all tests passed"

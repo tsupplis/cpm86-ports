@@ -27,10 +27,6 @@ slk
 
     int slk_wset(int labnum, const wchar_t *label, int justify);
 
-    int PDC_mouse_in_slk(int y, int x);
-    void PDC_slk_free(void);
-    void PDC_slk_initialize(void);
-
     wchar_t *slk_wlabel(int labnum)
 
 ### Description
@@ -79,9 +75,6 @@ slk
    slk_attr_set          |    Y   |    Y    |   Y
    slk_attr_off          |    Y   |    Y    |   Y
    slk_wset              |    Y   |    Y    |   Y
-   PDC_mouse_in_slk      |    -   |    -    |   -
-   PDC_slk_free          |    -   |    -    |   -
-   PDC_slk_initialize    |    -   |    -    |   -
    slk_wlabel            |    -   |    -    |   -
 
 **man-end****************************************************************/
@@ -89,6 +82,8 @@ slk
 #include <stdlib.h>
 
 enum { LABEL_NORMAL = 8, LABEL_EXTENDED = 10, LABEL_NCURSES_EXTENDED = 12 };
+
+/* link unit */
 
 static int label_length = 0;
 static int labels = 0;
@@ -113,6 +108,15 @@ static struct SLK {
        3 = 4-4-4 format (ncurses extension for PC 12 function keys -
     with index line)
       55 = 5 - 5 format (extended for PC, 10 function keys) */
+
+static void _slk_initialize(void);
+static void _slk_free(void);
+static int _mouse_in_slk(int y, int x);
+
+static SLK_HOOKS hooks =
+{
+    _slk_initialize, _slk_free, slk_noutrefresh, _mouse_in_slk
+};
 
 int slk_init(int fmt)
 {
@@ -152,9 +156,13 @@ int slk_init(int fmt)
     slk = calloc(labels, sizeof(struct SLK));
 
     if (!slk)
+    {
         labels = 0;
+        return ERR;
+    }
 
-    return slk ? OK : ERR;
+    PDC_slk = &hooks;
+    return OK;
 }
 
 /* draw a single button */
@@ -512,7 +520,7 @@ static void _slk_calc(void)
     _redraw();
 }
 
-void PDC_slk_initialize(void)
+static void _slk_initialize(void)
 {
     if (slk)
     {
@@ -558,7 +566,7 @@ void PDC_slk_initialize(void)
     }
 }
 
-void PDC_slk_free(void)
+static void _slk_free(void)
 {
     if (slk)
     {
@@ -570,6 +578,7 @@ void PDC_slk_free(void)
 
         free(slk);
         slk = (struct SLK *)NULL;
+        PDC_slk = (SLK_HOOKS *)NULL;
 
         label_length = 0;
         labels = 0;
@@ -579,11 +588,11 @@ void PDC_slk_free(void)
     }
 }
 
-int PDC_mouse_in_slk(int y, int x)
+static int _mouse_in_slk(int y, int x)
 {
     int i;
 
-    PDC_LOG(("PDC_mouse_in_slk() - called: y->%d x->%d\n", y, x));
+    PDC_LOG(("_mouse_in_slk() - called: y->%d x->%d\n", y, x));
 
     /* If the line on which the mouse was clicked is NOT the last line
        of the screen, we are not interested in it. */

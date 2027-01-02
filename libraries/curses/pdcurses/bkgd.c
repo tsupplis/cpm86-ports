@@ -65,11 +65,13 @@ bkgd
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int wbkgd(WINDOW *win, chtype ch)
 {
     int x, y;
     chtype oldcolr, oldch, newcolr, newch, colr, attr;
-    chtype oldattr = 0, newattr = 0;
+    chtype oldattr, newattr;
     chtype *winptr;
 
     PDC_LOG(("wbkgd() - called\n"));
@@ -81,16 +83,14 @@ int wbkgd(WINDOW *win, chtype ch)
         return OK;
 
     oldcolr = win->_bkgd & A_COLOR;
-    if (oldcolr)
-        oldattr = (win->_bkgd & A_ATTRIBUTES) ^ oldcolr;
+    oldattr = (win->_bkgd & A_ATTRIBUTES) ^ oldcolr;
 
     oldch = win->_bkgd & A_CHARTEXT;
 
     wbkgdset(win, ch);
 
     newcolr = win->_bkgd & A_COLOR;
-    if (newcolr)
-        newattr = (win->_bkgd & A_ATTRIBUTES) ^ newcolr;
+    newattr = (win->_bkgd & A_ATTRIBUTES) ^ newcolr;
 
     newch = win->_bkgd & A_CHARTEXT;
 
@@ -121,7 +121,7 @@ int wbkgd(WINDOW *win, chtype ch)
                were part of the old background, then combine the
                remaining ones with the new background */
 
-            attr ^= oldattr;
+            attr &= ~oldattr;
             attr |= newattr;
 
             /* change character if it is there because it was the old
@@ -143,12 +143,16 @@ int wbkgd(WINDOW *win, chtype ch)
     return OK;
 }
 
+/* link unit */
+
 int bkgd(chtype ch)
 {
     PDC_LOG(("bkgd() - called\n"));
 
     return wbkgd(stdscr, ch);
 }
+
+/* link unit */
 
 void wbkgdset(WINDOW *win, chtype ch)
 {
@@ -163,12 +167,16 @@ void wbkgdset(WINDOW *win, chtype ch)
     }
 }
 
+/* link unit */
+
 void bkgdset(chtype ch)
 {
     PDC_LOG(("bkgdset() - called\n"));
 
     wbkgdset(stdscr, ch);
 }
+
+/* link unit */
 
 chtype getbkgd(WINDOW *win)
 {

@@ -35,6 +35,22 @@ typedef struct           /* structure for ripped off lines */
     int (*init)(WINDOW *, int);
 } RIPPEDOFFLINE;
 
+extern RIPPEDOFFLINE linesripped[5];
+extern char linesrippedoff;
+
+/* Soft labels. slk_init() sets PDC_slk, so that only programs which call it
+   link them. It is NULL while no labels are in use. */
+
+typedef struct
+{
+    void (*initialize)(void);
+    void (*release)(void);
+    int (*refresh)(void);
+    int (*mouse)(int, int);       /* y, x: label number or 0 */
+} SLK_HOOKS;
+
+extern SLK_HOOKS *PDC_slk;
+
 /* Window properties */
 
 #define _SUBWIN    0x01  /* window is a subwindow */
@@ -57,6 +73,7 @@ void    PDC_beep(void);
 bool    PDC_can_change_color(void);
 int     PDC_color_content(short, short *, short *, short *);
 bool    PDC_check_key(void);
+void    PDC_clear_screen(void);
 int     PDC_curs_set(int);
 void    PDC_doupdate(void);
 void    PDC_flushinp(void);
@@ -91,9 +108,7 @@ void    PDC_init_atrtab(void);
 WINDOW *PDC_makelines(WINDOW *);
 WINDOW *PDC_copywin_state(const WINDOW *);
 WINDOW *PDC_makenew(int, int, int, int);
-int     PDC_mouse_in_slk(int, int);
-void    PDC_slk_free(void);
-void    PDC_slk_initialize(void);
+bool    PDC_fits_screen(int, int, int, int);
 void    PDC_sync(WINDOW *);
 
 #ifdef PDC_WIDE
@@ -121,7 +136,7 @@ size_t  PDC_wcstombs(char *, const wchar_t *, size_t);
 
 #define PDC_CLICK_PERIOD 150  /* time to wait for a click, if
                                  not set by mouseinterval() */
-#define PDC_COLOR_PAIRS  256
+#define PDC_COLOR_PAIRS  1    /* monochrome console */
 #define PDC_MAXCOL       768  /* maximum possible COLORS; may be less */
 
 #define _INBUFSIZ        512  /* size of terminal input buffer */

@@ -105,8 +105,8 @@ static long     in_count;	/* length of input */
 static int      in_off;		/* where to start reading input */
 static long     bytes_out;	/* length of compressed output */
 static long     bytes_last;	/* previous output size */
+static long     limit;		/* output size at which crunching has lost */
 static u_short   ent;
-static long     fcode;
 static int      hshift;
 
 /*
@@ -179,7 +179,8 @@ cl_block(t)			/* table clear for block compress */
 do {	bytes_out += bytes;\
 	outbeg += bytes;\
 	if (outend - outbeg < Bits) {\
-		putb_pak(outbuf, (u_int) (bytes_out - bytes_last), t);\
+		if (bytes_out < limit)\
+			putb_pak(outbuf, (u_int) (bytes_out - bytes_last), t);\
 		bytes_last = bytes_out;\
 		outbeg = outbuf;\
 	}\
@@ -354,8 +355,8 @@ inittabs()
 #if	__CPM86__
 	/*
 	 * 64K data segment: tables for 12-bit crunching only.  htab must also
-	 * hold the old-style string_tab, and the uncrunch suffix table and
-	 * stack (one byte per code each) overlay it.
+	 * hold the old-style string_tab, and decomp() lays its prefix and
+	 * suffix tables and its stack (one byte per code) over both.
 	 */
 	unsigned	hbytes = TABSIZE * sizeof(struct entry);
 
@@ -366,9 +367,6 @@ inittabs()
 			arcdie("Not enough memory for crunch table.");
 		if (!(codetab = (u_short *)malloc(CRHSIZE * sizeof(u_short))))
 			arcdie("Not enough memory for crunch code table.");
-		prefix = codetab;
-		suffix = (u_char *)htab;
-		stack = suffix + (1 << CRBITS);
 		string_tab = (struct entry *) htab;
 	}
 #else
@@ -400,13 +398,17 @@ inittabs()
  */
 
 VOID
-init_cm(buf)			/* initialize for compression */
+init_cm(buf, size)		/* initialize for compression */
 	u_char          *buf;	/* input buffer */
+	long             size;	/* crunching loses at this output size */
 {
+	long            hash;
+
 #if	__CPM86__
 	if (dosquash)
 		arcdie("Squashing (Q) needs more memory than CP/M-86 has");
 #endif
+	limit = size;
 	offset = 0;
 	clear_flg = 0;
 	ratio = 0;
@@ -437,57 +439,70 @@ init_cm(buf)			/* initialize for compression */
 
 	ent = *buf;
 	hshift = 0;
-	for (fcode = (long) Hsize; fcode < 65536L; fcode *= 2L)
+	for (hash = (long) Hsize; hash < 65536L; hash *= 2L)
 		hshift++;
 	hshift = 8 - hshift;
 }
 
+/*
+ * The key of an htab slot is a 20-bit value, (character << CRBITS) + prefix,
+ * handled as two words: 32-bit arithmetic costs the 8086 a fifth of the time.
+ * A high word of 0xffff marks an empty slot.  The second and later probes also
+ * take key 0 for an empty slot.  Every ARC 5 does, so this keeps the archives
+ * identical.
+ */
 VOID
 lzw_buf(buf, len, t)		/* compress a character */
 	u_char          *buf;	/* buffer to compress */
 	u_int            len;	/* length of buffer */
 	FILE           *t;	/* where to put it */
 {
-	int             i, j;
-	int             disp;
+	register u_short *key;
+	register int    i;
+	int             disp, c;
+	u_short         lo, hi;
+	u_char         *end = buf + len;
 
-	j = in_off;
+	if (bytes_out >= limit)	/* crunching has lost */
+		return;
+
 	buf += in_off;
 	in_off = 0;
-	for (; j < len; j++, buf++) {
+	for (; buf < end; buf++) {
 		in_count++;
 
-		fcode = (long) (((long) *buf << Bits) + ent);
-		i = (*buf << hshift) ^ ent;	/* xor hashing */
+		c = *buf;
+		lo = ((u_short) c << CRBITS) | ent;
+		hi = (u_short) c >> (16 - CRBITS);
+		i = (c << hshift) ^ ent;	/* xor hashing */
+		key = (u_short *) &htab[i];
 
-		if (htab[i] == fcode) {
-			ent = codetab[i];
-			continue;
-		} else if (htab[i] < 0)	/* empty slot */
-			goto nomatch;
-		disp = Hsize - i;	/* secondary hash (after G.Knott) */
-		if (i == 0)
-			disp = 1;
-
-probe:
-		if ((i -= disp) < 0)
-			i += Hsize;
-
-		if (htab[i] == fcode) {
+		if (key[0] == lo && key[1] == hi) {
 			ent = codetab[i];
 			continue;
 		}
-		if (htab[i] > 0)
-			goto probe;
+		if (key[1] != 0xffff) {
+			disp = i ? Hsize - i : 1;	/* secondary hash (after G.Knott) */
+			do {
+				if ((i -= disp) < 0)
+					i += Hsize;
+				key = (u_short *) &htab[i];
+				if (key[0] == lo && key[1] == hi)
+					goto match;
+			} while (key[1] != 0xffff && (key[0] | key[1]));
+		}
 
-nomatch:
 		putcode(ent, t);
-		ent = *buf;
+		ent = c;
 		if (free_ent < max_maxcode) {
 			codetab[i] = free_ent++;	/* code -> hashtable */
-			htab[i] = fcode;
+			key[0] = lo;
+			key[1] = hi;
 		} else if (in_count >= checkpoint)
 			cl_block(t);	/* check for adaptive reset */
+		continue;
+match:
+		ent = codetab[i];
 	}
 }
 
@@ -500,6 +515,8 @@ pred_cm(t)			/* report compressed size */
 	offset = (offset + 7) / 8;
 	bytes_out += offset;
 
+	if (bytes_out >= limit)	/* not all of it was written */
+		return 0x7fffffffL;
 	return bytes_out;	/* say how big it got */
 }
 
@@ -529,15 +546,22 @@ decomp(squash, f, t)		/* decompress a file */
 	VOID            (*output) PROTO((u_char *buf, u_int len, FILE *f));
 	u_int		inlen;
 
-#if	__CPM86__
-	if (squash)
-		arcdie("Squashed entries need more memory than CP/M-86 has");
-#endif
 	inlen = getb_unp(f);
 	inbeg = pinbuf;
 	inend = &inbeg[inlen];
 	outbeg = outbuf;
 	inittabs();
+#if	__CPM86__
+	if (squash) {		/* both tables fill htab */
+		prefix = (u_short *) htab;
+		suffix = (u_char *) (prefix + (1 << SQBITS));
+		stack = (u_char *) codetab;
+	} else {
+		prefix = codetab;
+		suffix = (u_char *) htab;
+		stack = suffix + (1 << CRBITS);
+	}
+#endif
 
 	if (squash) {
 		Bits = SQBITS;
@@ -823,6 +847,9 @@ init_ucr(new, f)		/* get set for uncrunching */
 		h = oldh;
 
 	inittabs();		/* allocate table space */
+#if	__CPM86__
+	stack = (u_char *) codetab;	/* string_tab fills htab */
+#endif
 	sp = 0;			/* clear out the stack */
 	init_tab();		/* set up atomic code definitions */
 	code_count = TABSIZE - 256;	/* note space left in table */
@@ -846,11 +873,16 @@ getb_ucr(f)			/* get next uncrunched byte */
 	do {
 	if (!sp) {		/* if stack is empty */
 		if (inbeg >= inend-1) {
+			int	left = inend - inbeg;	/* half a code pair */
+			u_char	carry = *inbeg;
+
 			inbeg = pinbuf;
 			inend = &inbeg[getb_unp(f)];
 			if (inbeg == inend) {
 				break;
 			}
+			if (left == 1)
+				*--inbeg = carry;
 		}
 		GOCODE(newcode);
 		code = newcode;

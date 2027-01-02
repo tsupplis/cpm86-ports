@@ -43,6 +43,8 @@ debug
 #endif
 #include <time.h>
 
+/* link unit */
+
 static bool want_fflush = FALSE;
 
 void PDC_debug(const char *fmt, ...)

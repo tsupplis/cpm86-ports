@@ -45,6 +45,8 @@ inch
 
 **man-end****************************************************************/
 
+/* link unit */
+
 chtype winch(WINDOW *win)
 {
     PDC_LOG(("winch() - called\n"));
@@ -55,12 +57,16 @@ chtype winch(WINDOW *win)
     return win->_y[win->_cury][win->_curx];
 }
 
+/* link unit */
+
 chtype inch(void)
 {
     PDC_LOG(("inch() - called\n"));
 
     return winch(stdscr);
 }
+
+/* link unit */
 
 chtype mvinch(int y, int x)
 {
@@ -71,6 +77,8 @@ chtype mvinch(int y, int x)
 
     return stdscr->_y[stdscr->_cury][stdscr->_curx];
 }
+
+/* link unit */
 
 chtype mvwinch(WINDOW *win, int y, int x)
 {

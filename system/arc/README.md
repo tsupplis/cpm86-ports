@@ -45,7 +45,7 @@ may be given in either case. The archive extension defaults to `.ARC`.
 | `n` | Suppress notes and comments |
 | `o` | Overwrite existing files when extracting |
 | `g<passw>` | Encrypt or decrypt archive entries with a password (must be last); see [Passwords](#passwords) |
-| `q` | Squash instead of crunching: **not supported** on CP/M-86 |
+| `q` | Squash instead of crunching: **not supported** on CP/M-86. Squashed entries are extracted |
 
 ### Passwords
 
@@ -76,8 +76,10 @@ in [`arc.h`](arc.h) and a few `#if __CPM86__` blocks.
 | File dates | Read with `getfdatetime()` from `util.lib` when the system supports file stamps; otherwise the system clock (`time()`) is used. Stamps before 1980 are clamped to 1980-01-01 |
 | Setting dates on extract | `setfdatetime()`; failure is accepted and reported once per run (`w` silences it) |
 | Directories and user areas | None: CP/M-86 has drives only. Names are `[d:]name.ext` |
-| Environment | None: `ARCTEMP` and `TMPDIR` are not used, temporary files go to the current drive |
-| Compression | Crunch (12 bit), pack, squeeze and store. Squashed entries (13 bit) need more memory than the 64K data segment gives and are refused with a message |
+| Environment | None: `ARCTEMP` and `TMPDIR` are not used, the new archive is built on the archive's drive, and removed after an error |
+| Stored names | An entry whose name has wildcards, or is the archive's own, is not extracted |
+| Compression | Crunch (12 bit), pack, squeeze and store. Squashing (13 bit) needs more memory than the 64K data segment gives and is refused with a message; squashed entries are extracted |
+| Archive length | An archive ends in the 128 byte record that holds its end mark. Only if its last entry is packed or squeezed can unused bytes follow: crunching was written first, and CP/M-86 cannot shorten a file. The entry and these bytes never exceed the length of the source file |
 | Buffers | 2 KB file buffers (`MYBUF`) |
 | File sizes | CP/M-86 stores sizes in 128 byte records: an extracted text file is padded with NULs up to the next record boundary, and the header length includes the padding |
 | `r` command | Not available (no `system()`) |
@@ -98,13 +100,19 @@ make clean
 
 ## Testing
 
-`make test` runs [`test.sh`](test.sh) under `emu2` and checks: add, list,
-integrity test, extract of all files and of a single file, wildcard add,
-delete, store-only, overwrite on extract, refusal of squash, 60 files on one
-command line, `marc86`
-merging, cross-extraction with `ARC86` and passwords (including the `%` case
-toggle). Extracted files are compared as a prefix of the original with only
-NUL record padding allowed after it.
+`make test` runs three suites under `emu2`:
+
+- [`test.sh`](test.sh): commands, wildcards, `marc86`, passwords and exchange with `ARC86`.
+- [`test-data.py`](test-data.py): every packing method around the 2 KB buffer size, old
+  crunched and squashed entries, crunched data and archive lengths up to 64 KB and above, damaged
+  archives, unsafe names, a full disk and long file lists.
+- [`test-drive.py`](test-drive.py): archives on another drive.
+
+Under `emu2` the `t` command finds no entry and always reports `No errors detected`, because
+`emu2` reads nothing more from an open file after a seek to its end. So the suites extract instead. `t` works on CP/M-86 1.1 and CCP/M-86 3.1.
+
+Archives with squeezed entries made by earlier builds of this port can hold damaged data.
+Extract them with this version: it also reads entries that only the old reader got wrong.
 
 ## Compatibility with ARC86
 
@@ -115,8 +123,8 @@ Reimer Mellin's ARCCPM ([`legacy/arc86.md`](legacy/arc86.md)).
 
 | Check | Result |
 | --- | --- |
-| Archive written by this ARC read by `ARC86` | Extracts correctly |
-| Archive written by `ARC86` read by this ARC | Extracts and tests clean (`No errors detected`) |
+| Archive written by this ARC read by `ARC86` | Extracts correctly, except squeezed entries: `ARC86` answers "not yet implemented" |
+| Archive written by `ARC86` read by this ARC | Extracts correctly |
 | Same three files archived by each tool | Archives are 2,816 bytes each; entry names, order, header version, crunched sizes, lengths (with 128 byte padding) and CRCs are identical |
 | Byte comparison of those archives | Differ only in the entry time stamp (seconds); with the stamp equal the archives are identical |
 | Entry types exercised | Crunched, packed, stored; text, binary and random data |
@@ -130,7 +138,7 @@ Reimer Mellin's ARCCPM ([`legacy/arc86.md`](legacy/arc86.md)).
 | `t` | Set the entry date and time; the docs say it prompts. Under `emu2` no prompt appeared and piped input was ignored (entries got the clock time) | Test archive integrity |
 | `z` (extended BIOS date, DEC Rainbow) | Yes | Not accepted |
 | `u`, `f`, `p`, `c`, `o` | No | Yes |
-| Number of files on one `a` command | 60 files by wildcard were added. An earlier run with 4 or more explicit names added only the first three; not re-checked | 60 by wildcard tested; the limit above that is not measured |
+| Number of files on one `a` command | 60 files by wildcard were added. An earlier run with 4 or more explicit names added only the first three; not re-checked | 90 by wildcard tested; the memory runs out between 95 and 100 |
 | Dates | Entered with `t`, or from the system clock | File stamp when available, else system clock |
 | Messages and listing layout | ARCCPM style | ARC 5.21 style |
 
@@ -144,8 +152,7 @@ Known ARC86 quirks, which this ARC does not reproduce:
 
 ### Not covered
 
-Squashed (`q`) entries, the `z` option, password-protected entries (`ARC86`
-cannot take an inline password, so they cannot be cross-checked), and file
+The `z` option, password-protected entries (`ARC86` cannot take an inline password, so they cannot be cross-checked), and file
 stamps read from a system that supports them.
 
 ---

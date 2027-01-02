@@ -9,7 +9,7 @@
 typedef unsigned char byte;
 #define MAX_FIELDS 128
 #define MAX_RECORD 4000
-#define LAST_POS 2147483647L
+#define LAST_POS 8388607L /* Aztec lseek wraps beyond it on CP/M-86 */
 
 typedef struct column {
     dbf_field_t spec;

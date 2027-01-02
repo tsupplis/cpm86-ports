@@ -5,6 +5,8 @@
 #include <x86.h>
 #include "cpm86/keymode.h"
 
+/* link unit */
+
 static int concurrent, pending, ticks_per_second;
 static union REGS regs;
 
@@ -47,31 +49,24 @@ static int navigation(int scan)
     }
 }
 
-/* The single-user IBM consoles expand some keys into text or swallow
- * them entirely. INT 16h preserves the scan code and the ASCII byte. */
+/* The next key, 0 when none waits, or ERR for a key that curses does not
+ * report. The single-user IBM consoles expand some keys into text or swallow
+ * them entirely. INT 16h preserves the scan code and the ASCII byte.
+ * Concurrent returns F1 (3Bh) to Del (53h) as the scan code plus 80h. */
 static int poll_key(void)
 {
-    int ch, key;
+    int ch;
     if (concurrent)
     {
         ch = bdos(6, 255) & 255;
-        if (ch & 128)
-        {
-            key = navigation(ch & 127);
-            if (key != ERR)
-                return key;
-        }
-        return ch;
+        return ch >= 0xbb && ch <= 0xd3 ? navigation(ch & 127) : ch;
     }
     regs.h.ah = 1;
     if (sysint(0x16, &regs, &regs) & 0x40)
         return 0;
     regs.h.ah = 0;
     sysint(0x16, &regs, &regs);
-    if (regs.h.al)
-        return regs.h.al;
-    key = navigation(regs.h.ah);
-    return key == ERR ? 0 : key;
+    return regs.h.al ? regs.h.al : navigation(regs.h.ah);
 }
 
 bool PDC_check_key(void)

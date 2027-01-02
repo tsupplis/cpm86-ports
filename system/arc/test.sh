@@ -61,16 +61,15 @@ for i in range(60):
 EOF
 mkdir orig && cp TEXT.TXT BIN.DAT ONE.DAT RAND.DAT orig/
 
-# add several files, list, test
-section "add, list, test"
+# add several files, list. emu2 reads no entry for the t command, which then
+# reports no errors whatever the archive holds, so extraction checks integrity.
+section "add, list"
 run arc86.cmd a T text.txt bin.dat one.dat rand.dat > add.log
 check "add reports files" has "Adding file" add.log
 run arc86.cmd v T > list.log
 for f in TEXT.TXT BIN.DAT ONE.DAT RAND.DAT; do
 	check "list shows $f" has "$f" list.log
 done
-run arc86.cmd t T > test.log
-check "integrity test clean" has "No errors detected" test.log
 
 # extract everything elsewhere and compare
 section "extract and compare"
@@ -121,9 +120,12 @@ check "squash refused" has "CP/M-86" q.log
 # many files on one command line
 section "many files"
 run arc86.cmd a MANY 'm*.txt' > many.log
-run arc86.cmd t MANY > manyt.log
+run arc86.cmd v MANY > manyl.log
+mkdir many && cp MANY.ARC many/ && (cd many && run ../arc86.cmd x MANY > ../manyx.log)
 check "60 files added" has "M59.TXT" many.log
-check "60 files test clean" has "No errors detected" manyt.log
+check "60 files listed" test "$(grep -c "M[0-9][0-9].TXT" manyl.log)" -eq 60
+check "60 files extracted" test "$(ls many | wc -l)" -eq 61
+check "60 files pass their CRC check" sh -c '! grep -q "fails CRC" manyx.log'
 check "no memory error" sh -c '! grep -q "Not enough memory" many.log'
 
 # marc merges archives
@@ -142,8 +144,6 @@ section "compatibility with ARC86"
 if [ $legacy = 1 ]; then
 	# archive written by ARC86, read by us
 	run legacy.cmd a L1 text.txt bin.dat one.dat > /dev/null
-	run arc86.cmd t L1 > lt.log
-	check "legacy archive tests clean with ours" has "No errors detected" lt.log
 	mkdir xl && cp L1.ARC xl/ && (cd xl && run ../arc86.cmd x L1 > /dev/null)
 	for f in TEXT.TXT BIN.DAT ONE.DAT; do
 		lc=$(echo "$f" | tr 'A-Z' 'a-z')
@@ -164,8 +164,8 @@ if [ $legacy = 1 ]; then
 	run arc86.cmd v D1 > d1.log
 	check "legacy delete from ours: entry gone" sh -c '! grep -q RAND.DAT d1.log'
 	check "legacy delete from ours: others kept" has "TEXT.TXT" d1.log
-	run arc86.cmd t D1 > d1t.log
-	check "legacy delete from ours: tests clean" has "No errors detected" d1t.log
+	mkdir xd && cp D1.ARC xd/ && (cd xd && run ../arc86.cmd x D1 > /dev/null)
+	check "legacy delete from ours: others extract" same orig/ONE.DAT xd/one.dat
 	run legacy.cmd a D2 text.txt rand.dat one.dat > /dev/null
 	run arc86.cmd d D2 rand.dat > /dev/null
 	run legacy.cmd l D2 > d2.log

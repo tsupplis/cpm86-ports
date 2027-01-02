@@ -1,6 +1,7 @@
 #ifndef FSAVE_H
 #define FSAVE_H
 #include <stdio.h>
+#include "fstemp.h"
 
 #include "copy.h"
 typedef struct {
@@ -14,10 +15,6 @@ void fs_count(file_stamp *stamp, const char *data, size_t count);
 int fs_length(const char *name, long *length);
 int fs_setlength(const char *name, long length);
 int fs_stamp(const char *name, file_stamp *stamp);
-
-/* Reserve a new temporary in the destination area. The caller owns the
- * stream and the name, including cleanup if copying fails. */
-FILE *fs_create(char *name, size_t namesize, const char *destination);
 
 /* report->temporary holds the verified copy on entry. Return a CopyStatus
  * and keep the names of files left on disk current even during rollback. */

@@ -112,6 +112,8 @@ addch
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int waddch(WINDOW *win, const chtype ch)
 {
     int x, y;
@@ -272,12 +274,16 @@ int waddch(WINDOW *win, const chtype ch)
     return OK;
 }
 
+/* link unit */
+
 int addch(const chtype ch)
 {
     PDC_LOG(("addch() - called: ch=%x\n", ch));
 
     return waddch(stdscr, ch);
 }
+
+/* link unit */
 
 int mvaddch(int y, int x, const chtype ch)
 {
@@ -289,6 +295,8 @@ int mvaddch(int y, int x, const chtype ch)
     return waddch(stdscr, ch);
 }
 
+/* link unit */
+
 int mvwaddch(WINDOW *win, int y, int x, const chtype ch)
 {
     PDC_LOG(("mvwaddch() - called: win=%p y=%d x=%d ch=%d\n", win, y, x, ch));
@@ -299,12 +307,16 @@ int mvwaddch(WINDOW *win, int y, int x, const chtype ch)
     return waddch(win, ch);
 }
 
+/* link unit */
+
 int echochar(const chtype ch)
 {
     PDC_LOG(("echochar() - called: ch=%x\n", ch));
 
     return wechochar(stdscr, ch);
 }
+
+/* link unit */
 
 int wechochar(WINDOW *win, const chtype ch)
 {
@@ -315,6 +327,8 @@ int wechochar(WINDOW *win, const chtype ch)
 
     return wrefresh(win);
 }
+
+/* link unit */
 
 int waddrawch(WINDOW *win, chtype ch)
 {
@@ -327,12 +341,16 @@ int waddrawch(WINDOW *win, chtype ch)
     return waddch(win, ch);
 }
 
+/* link unit */
+
 int addrawch(chtype ch)
 {
     PDC_LOG(("addrawch() - called: ch=%x\n", ch));
 
     return waddrawch(stdscr, ch);
 }
+
+/* link unit */
 
 int mvaddrawch(int y, int x, chtype ch)
 {
@@ -343,6 +361,8 @@ int mvaddrawch(int y, int x, chtype ch)
 
     return waddrawch(stdscr, ch);
 }
+
+/* link unit */
 
 int mvwaddrawch(WINDOW *win, int y, int x, chtype ch)
 {

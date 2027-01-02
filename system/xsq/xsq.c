@@ -9,6 +9,7 @@ static char *sccsid = "@(#)sq.c         1.7u (UCF) 82/12/15";
 
 #include <stdio.h>
 #include <signal.h>
+#include "stored.h"
 
 #define TRUE 1
 #define FALSE 0
@@ -171,6 +172,10 @@ char *argv[];
 	for(i = 1; i < argc; ++i) {
 		if(strcmp(argv[i], "-")==0)
 			Usestd = TRUE;
+	}
+	if(Usestd && argc > 3) {
+		fprintf(stderr, "sq: - takes one file\n");
+		exit(1);
 	}
 	for(i = 1; i < argc; ++i) {
 		if(strcmp(argv[i], "-")!=0)
@@ -707,9 +712,8 @@ char *infile;	/* input file name (w/ or w/o drive) */
 	putwe(RECOGNIZE, ob);	/* identifies as compressed */
 	putwe(crc, ob);		/* unsigned sum of original data */
 
-	/* Record the original file name w/o drive */
-	if(*(infile + 1) == ':')
-		infile += 2;	/* skip drive */
+	/* Record the original file name w/o user area and drive */
+	infile = name_part(infile);
 
 	do {
 		putce(*infile, ob);

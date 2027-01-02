@@ -113,13 +113,19 @@ envfind(name)
 #if __CPM86__
 #include "fsave.h"
 
+/* The copy being written and its name, until archive_commit takes it over. */
+static FILE *unfinished;
+static char *unfinished_name;
+
 FILE *archive_temp(char *name, const char *destination)
 {
-    return fs_create(name, STRLEN, destination);
+    unfinished_name = name;
+    return unfinished = fs_create(name, STRLEN, destination);
 }
 
 int archive_commit(const char *name, const char *destination, const char *keep)
 {
+    unfinished = NULL;
     return fs_commit(name, destination, keep);
 }
 #endif
@@ -274,6 +280,12 @@ arcdie(s, arg1, arg2, arg3)
 #endif
 #if	GEMDOS
 	exitpause();
+#endif
+#if	__CPM86__
+	if (unfinished) {
+		fclose(unfinished);
+		unlink(unfinished_name);
+	}
 #endif
 	exit(1);
 }

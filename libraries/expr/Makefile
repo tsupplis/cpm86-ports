@@ -52,6 +52,9 @@ expr.cmd expl.cmd expl2.cmd expl3.cmd smoke.cmd reg.cmd: Makefile
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+tinyexpr.o expr.o expl.o expl2.o expl3.o smoke.o: tinyexpr.h
+smoke.o: minctest.h
+
 test: expr.cmd expl.cmd expl2.cmd expl3.cmd smoke.cmd reg.cmd
 	python3 test.py
 

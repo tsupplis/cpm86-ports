@@ -80,6 +80,27 @@ openfcb(name, fcb)
 char	*malloc();
 #endif
 
+/*
+ * Length of a file in bytes, or more: CP/M-86 counts records, the others do not
+ * tell.  Seeking to the end of the open stream would also tell, but emu2 then
+ * reads nothing more from it.
+ */
+long
+file_size(name)
+	char           *name;
+{
+#if	__CPM86__
+	char            fcb[40];	/* the count has 3 bytes, at 33 */
+
+	setmem(fcb, sizeof(fcb), 0);
+	fcbinit(name, fcb);
+	bdos(35, (int) fcb);
+	return *(long *) &fcb[33] * 128L;
+#else
+	return 0x7fffffffL;
+#endif
+}
+
 VOID
 getstamp(f, date, time)		/* get a file's date/time stamp */
 #if	!_MTS && !__CPM86__

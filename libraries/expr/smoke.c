@@ -224,7 +224,7 @@ static test_case smoke_logic_cases[] = {
             {"-!0^2", 1},
     };
 
-static int smoke_depths[] = {10, 40};
+static int smoke_depths[] = {10, 60, 100, 300};
 
 static const char *smoke_partial_number_exprs[] = {"1e", "1e+", "0x", "."};
 
@@ -852,9 +852,9 @@ void test_depth() {
     int i;
     for (i = 0; i < (int)(sizeof(smoke_depths) / sizeof(int)); ++i) {
         const int depth = smoke_depths[i];
-        const int ok = depth < 500;
+        const int ok = depth < 64;
         int j, err;
-        int r;
+        double r;
 
         /* ((((...1...)))) */
         char *expr = malloc(depth * 2 + 2);
@@ -865,7 +865,7 @@ void test_depth() {
         expr[depth * 2 + 1] = '\0';
 
         r = te_interp(expr, &err);
-        lok(ok ? (err == 0 && r == 1.0) : (err != 0 && r != r));
+        lok(ok ? (err == 0 && r == 1.0) : (err != 0 && isnan(r)));
         free(expr);
 
         /* sin sin sin ... 1 */
@@ -876,7 +876,7 @@ void test_depth() {
         expr[depth * 4 + 1] = '\0';
 
         r = te_interp(expr, &err);
-        lok(ok ? (err == 0) : (err != 0 && r != r));
+        lok(ok ? (err == 0) : (err != 0 && isnan(r)));
         free(expr);
     }
 }

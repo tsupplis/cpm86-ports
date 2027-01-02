@@ -48,6 +48,8 @@ overlay
 
 **man-end****************************************************************/
 
+/* link unit */
+
 /* Thanks to Andreas Otte <venn@@uni-paderborn.de> for the
    corrected overlay()/overwrite() behavior. */
 

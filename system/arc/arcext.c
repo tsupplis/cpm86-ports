@@ -16,6 +16,8 @@
  */
 #include <stdio.h>
 #include "arc.h"
+#include "filename.h"
+#include "stored.h"
 #if	!__MSDOS__
 #include <ctype.h>
 #endif
@@ -138,6 +140,13 @@ extfile(hdr, path, prt)		/* extract a file */
 #endif
 	strcpy(i + 1, hdr->name);	/* replace template with name */
 
+	if (!stored_name_ok(hdr->name) || fs_same(fix, arcname)) {
+		printf("Unsafe name, not extracted: %s\n", fix);
+		nerrs++;
+		fseek(arc, hdr->size, 1);
+		return;
+	}
+
 	if (note)
 		printf("Extracting file: %s\n", fix);
 
@@ -200,7 +209,8 @@ extfile(hdr, path, prt)		/* extract a file */
 	/* now unpack the file */
 
 	unpack(arc, f, hdr);	/* unpack file from archive */
-	fclose(f);		/* all done writing to file */
+	if (fclose(f) != 0)	/* all done writing to file */
+		arcdie("Cannot write %s", fix);
 #if	!_MTS
 	setstamp(fix, hdr->date, hdr->time);	/* use filename for stamp */
 #endif

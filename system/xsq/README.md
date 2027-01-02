@@ -1,60 +1,23 @@
-# SQ(1)
+# SQ, USQ, SQTYPE
 
-
-## NAME
-
-	Squeeze/Unsqueeze/Type-Squeeze programs by Richard Greenlaw. 
-```
-xsq    -- squeeze files
-xusq   -- unsqueeze files
-xtype  -- type squeezed files
-```
-
-
-## SYNOPSIS
-
+Squeeze, unsqueeze and display squeezed (`.?Q?`) files, compatible with the CP/M programs
+of the same names.
 
 ```
-1.  xsq
-     Usage:  xsq [-] path1 path2 ...
-             - output to stdout
-
-2.  xusq
-     Usage:  xusq [-nu] file1 file2 ...
-             -n  Remove carriage returns
-             -u  Preserved upper-case pathnames
-
-3.  xtype
-     Usage:  xtype file1 file2 ...
-
+sq [-] file ...         squeeze FILE.TXT to FILE.TQT; - writes one file to the console output
+usq [-nu] file ...      unsqueeze to the original name
+                        -n  remove carriage returns
+                        -u  keep upper-case names
+sqtype file ...         display squeezed or plain text files
 ```
 
+USQ creates files in the current directory of the current drive. It refuses an original
+name that has wildcards or is the squeezed file's own name.
 
-## DESCRIPTION
+## Sources
 
-	xsq, xusq, and xtype are the UNIX complements of the CP/M programs sq, usq, and typesq, resp.  These two sets of programs are completely compatable. 	xsq/sq is used to compress files for data transfer.  No data is lost in the compression, and no character conversion (say, from CP/M to UNIX text file structure) is done. 	xusq/usq is used to uncompress files which were compressed by xsq/sq.  These programs are intended to be used after the data transfer is complete.  The UNIX xusq has the additional option of removing carriage returns from lines (to perform CP/M to UNIX text file conversion). 	xtype/typesq is used to type out a file that is compressed without having to first run xusq/usq. 
-
-## FILES
-
-
-```
- xsq.c
- xusq.c
- xtype.c
-```
-
-
-## SEE ALSO
-
-
-```
-UNIXCPM (1)
-CPMUNIX (1)
-COMHEX (1)
-CRCK (1)
-UC (1)
-```
-
+`xsq.c` is SQ, `xusq.c` USQ and `xtype.c` SQTYPE. USQ and SQTYPE share the decoder in
+`unsq.c` and `getuhuff.asm`.
 
 ## AUTHOR
 
@@ -68,7 +31,8 @@ UC (1)
 
 ## BUGS
 
-Malformed archive filenames and decoding trees are rejected with an error.
+Malformed archive filenames and decoding trees, and truncated archives, are
+rejected with an error.
 Unsqueezing stops cleanly if the destination cannot be created.
 SQ and USQ report output write, flush and close failures and return a failure
 status instead of reporting success. An incomplete output may remain after

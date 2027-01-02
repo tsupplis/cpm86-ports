@@ -11,6 +11,7 @@ VOID	upper PROTO ((char *string));
 int		move PROTO ((char *oldnam, char *newnam));
 int		crcbuf PROTO ((int, u_int, u_char *));
 FILE *	tmpopen PROTO ((char *path));
+long	file_size PROTO ((char *name));
 
 #if __CPM86__
 FILE *archive_temp PROTO ((char *, const char *));

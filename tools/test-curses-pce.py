@@ -38,7 +38,7 @@ class DisplayGuest(Guest):
 
 def make_disk(work, fat):
     """CDOS XM reads these commands from a 360K FAT data disk."""
-    programs = [ROOT / "libraries/curses" / (name + ".cmd") for name in ("smoke", "firework", "ptest", "apitest")]
+    programs = [ROOT / "libraries/curses" / (name + ".cmd") for name in ("smoke", "firework", "ptest", "apitest", "keytest")]
     disk = work / "demos.img"
 
     def run(*args):
@@ -55,6 +55,35 @@ def make_disk(work, fat):
         run(sys.executable, "tools/pack_floppy_order.py", "twist", raw, disk)
 
 
+def check_keys(guest):
+    """KEYTEST must see each typed character once and no function key, and
+    remove a stray line in a full repaint."""
+    guest.type("b:keytest\n")
+    guest.until(r"PAINTING \d")
+    for key in "abc":
+        guest.type(key)
+        guest.monitor("c 400000")
+    rows = guest.until(r"PAINTED: 97 98 99 END").splitlines()
+    assert rows[0] == "PAINTING 19" and rows[2:22] == ["²" * 79] * 20 and not any(rows[22:24]), rows
+    guest.type("x")
+    guest.until("TYPE AHEAD")
+    guest.monitor("key f1")
+    guest.monitor("c 20000")
+    guest.type("yz")
+    guest.until("FLUSHED: END")
+    guest.type("x")
+    guest.until("KEYS:")
+    guest.type("a")
+    for key in ("f1", "insert", "delete", "f10"):
+        guest.monitor("key " + key)
+        guest.monitor("c 300000")
+    guest.type("b")
+    guest.until("KEYS: 97 98$")
+    guest.type("q")
+    guest.until("KEYTEST DONE")
+    guest.until(PROMPT)
+
+
 def check_demos(guest, name):
     guest.until(PROMPT)
     guest.type("b:apitest\n")
@@ -68,6 +97,9 @@ def check_demos(guest, name):
         raise AssertionError(screen)
     guest.until(PROMPT)
     print(f"PASS {name} window, pad, formatting, startup and timing regressions", flush=True)
+
+    check_keys(guest)
+    print(f"PASS {name} keys while painting, flushed and function keys", flush=True)
 
     guest.type("b:smoke\n")
     screen = guest.until(r"^└─{78}┘$")

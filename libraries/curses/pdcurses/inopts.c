@@ -137,6 +137,8 @@ inopts
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int cbreak(void)
 {
     PDC_LOG(("cbreak() - called\n"));
@@ -148,6 +150,8 @@ int cbreak(void)
 
     return OK;
 }
+
+/* link unit */
 
 int nocbreak(void)
 {
@@ -162,6 +166,8 @@ int nocbreak(void)
     return OK;
 }
 
+/* link unit */
+
 int echo(void)
 {
     PDC_LOG(("echo() - called\n"));
@@ -173,6 +179,8 @@ int echo(void)
 
     return OK;
 }
+
+/* link unit */
 
 int noecho(void)
 {
@@ -186,6 +194,8 @@ int noecho(void)
     return OK;
 }
 
+/* link unit */
+
 int halfdelay(int tenths)
 {
     PDC_LOG(("halfdelay() - called\n"));
@@ -198,12 +208,16 @@ int halfdelay(int tenths)
     return OK;
 }
 
+/* link unit */
+
 int intrflush(WINDOW *win, bool bf)
 {
     PDC_LOG(("intrflush() - called\n"));
 
     return OK;
 }
+
+/* link unit */
 
 int keypad(WINDOW *win, bool bf)
 {
@@ -217,6 +231,8 @@ int keypad(WINDOW *win, bool bf)
     return OK;
 }
 
+/* link unit */
+
 int meta(WINDOW *win, bool bf)
 {
     PDC_LOG(("meta() - called\n"));
@@ -228,6 +244,8 @@ int meta(WINDOW *win, bool bf)
 
     return OK;
 }
+
+/* link unit */
 
 int nl(void)
 {
@@ -241,6 +259,8 @@ int nl(void)
     return OK;
 }
 
+/* link unit */
+
 int nonl(void)
 {
     PDC_LOG(("nonl() - called\n"));
@@ -252,6 +272,8 @@ int nonl(void)
 
     return OK;
 }
+
+/* link unit */
 
 int nodelay(WINDOW *win, bool flag)
 {
@@ -265,12 +287,16 @@ int nodelay(WINDOW *win, bool flag)
     return OK;
 }
 
+/* link unit */
+
 int notimeout(WINDOW *win, bool flag)
 {
     PDC_LOG(("notimeout() - called\n"));
 
     return OK;
 }
+
+/* link unit */
 
 int raw(void)
 {
@@ -285,6 +311,8 @@ int raw(void)
     return OK;
 }
 
+/* link unit */
+
 int noraw(void)
 {
     PDC_LOG(("noraw() - called\n"));
@@ -298,15 +326,21 @@ int noraw(void)
     return OK;
 }
 
+/* link unit */
+
 void noqiflush(void)
 {
     PDC_LOG(("noqiflush() - called\n"));
 }
 
+/* link unit */
+
 void qiflush(void)
 {
     PDC_LOG(("qiflush() - called\n"));
 }
+
+/* link unit */
 
 void timeout(int delay)
 {
@@ -314,6 +348,8 @@ void timeout(int delay)
 
     wtimeout(stdscr, delay);
 }
+
+/* link unit */
 
 void wtimeout(WINDOW *win, int delay)
 {
@@ -349,6 +385,8 @@ void wtimeout(WINDOW *win, int delay)
     }
 }
 
+/* link unit */
+
 int wgetdelay(const WINDOW *win)
 {
     PDC_LOG(("wgetdelay() - called\n"));
@@ -359,12 +397,16 @@ int wgetdelay(const WINDOW *win)
     return win->_delayms;
 }
 
+/* link unit */
+
 int typeahead(int fildes)
 {
     PDC_LOG(("typeahead() - called\n"));
 
     return OK;
 }
+
+/* link unit */
 
 int crmode(void)
 {
@@ -373,12 +415,16 @@ int crmode(void)
     return cbreak();
 }
 
+/* link unit */
+
 int nocrmode(void)
 {
     PDC_LOG(("nocrmode() - called\n"));
 
     return nocbreak();
 }
+
+/* link unit */
 
 bool is_keypad(const WINDOW *win)
 {
@@ -390,6 +436,8 @@ bool is_keypad(const WINDOW *win)
     return win->_use_keypad;
 }
 
+/* link unit */
+
 bool is_nodelay(const WINDOW *win)
 {
     PDC_LOG(("is_nodelay() - called\n"));
@@ -399,6 +447,8 @@ bool is_nodelay(const WINDOW *win)
 
     return win->_nodelay;
 }
+
+/* link unit */
 
 bool is_notimeout(const WINDOW *win)
 {

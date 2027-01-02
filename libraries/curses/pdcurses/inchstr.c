@@ -60,6 +60,8 @@ inchstr
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int winchnstr(WINDOW *win, chtype *ch, int n)
 {
     chtype *src;
@@ -83,6 +85,8 @@ int winchnstr(WINDOW *win, chtype *ch, int n)
     return OK;
 }
 
+/* link unit */
+
 int inchstr(chtype *ch)
 {
     PDC_LOG(("inchstr() - called\n"));
@@ -90,12 +94,16 @@ int inchstr(chtype *ch)
     return winchnstr(stdscr, ch, stdscr->_maxx - stdscr->_curx);
 }
 
+/* link unit */
+
 int winchstr(WINDOW *win, chtype *ch)
 {
     PDC_LOG(("winchstr() - called\n"));
 
     return winchnstr(win, ch, win->_maxx - win->_curx);
 }
+
+/* link unit */
 
 int mvinchstr(int y, int x, chtype *ch)
 {
@@ -107,6 +115,8 @@ int mvinchstr(int y, int x, chtype *ch)
     return winchnstr(stdscr, ch, stdscr->_maxx - stdscr->_curx);
 }
 
+/* link unit */
+
 int mvwinchstr(WINDOW *win, int y, int x, chtype *ch)
 {
     PDC_LOG(("mvwinchstr() - called:\n"));
@@ -117,12 +127,16 @@ int mvwinchstr(WINDOW *win, int y, int x, chtype *ch)
     return winchnstr(win, ch, win->_maxx - win->_curx);
 }
 
+/* link unit */
+
 int inchnstr(chtype *ch, int n)
 {
     PDC_LOG(("inchnstr() - called\n"));
 
     return winchnstr(stdscr, ch, n);
 }
+
+/* link unit */
 
 int mvinchnstr(int y, int x, chtype *ch, int n)
 {
@@ -133,6 +147,8 @@ int mvinchnstr(int y, int x, chtype *ch, int n)
 
     return winchnstr(stdscr, ch, n);
 }
+
+/* link unit */
 
 int mvwinchnstr(WINDOW *win, int y, int x, chtype *ch, int n)
 {

@@ -91,7 +91,9 @@ if __name__ == '__main__':
                                         (32, b'ABCDEFGHIJK', -4),
                                         (43, b'M', -3), (8, b'\x20\x00', -2),
                                         (10, b'\xff\xff', -2), (160, b'X', -2),
-                                        (4, b'\xff\xff\xff\x7f', -2)]:
+                                        (4, b'\xff\xff\xff\x7f', -2),
+                                        # 67,700 records end past 8 MB.
+                                        (4, struct.pack('<I', 67700), -2)]:
                 bad = fixture()
                 bad[offset:offset + len(value)] = value
                 (wd / 'bad.dbf').write_bytes(bad)

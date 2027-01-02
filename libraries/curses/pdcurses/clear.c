@@ -52,6 +52,8 @@ clear
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int wclrtoeol(WINDOW *win)
 {
     int x, y, minx;
@@ -82,12 +84,16 @@ int wclrtoeol(WINDOW *win)
     return OK;
 }
 
+/* link unit */
+
 int clrtoeol(void)
 {
     PDC_LOG(("clrtoeol() - called\n"));
 
     return wclrtoeol(stdscr);
 }
+
+/* link unit */
 
 int wclrtobot(WINDOW *win)
 {
@@ -118,12 +124,16 @@ int wclrtobot(WINDOW *win)
     return OK;
 }
 
+/* link unit */
+
 int clrtobot(void)
 {
     PDC_LOG(("clrtobot() - called\n"));
 
     return wclrtobot(stdscr);
 }
+
+/* link unit */
 
 int werase(WINDOW *win)
 {
@@ -135,12 +145,16 @@ int werase(WINDOW *win)
     return wclrtobot(win);
 }
 
+/* link unit */
+
 int erase(void)
 {
     PDC_LOG(("erase() - called\n"));
 
     return werase(stdscr);
 }
+
+/* link unit */
 
 int wclear(WINDOW *win)
 {
@@ -152,6 +166,8 @@ int wclear(WINDOW *win)
     win->_clear = TRUE;
     return werase(win);
 }
+
+/* link unit */
 
 int clear(void)
 {

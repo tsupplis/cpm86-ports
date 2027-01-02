@@ -1,7 +1,7 @@
 CC = aztec43_acc
 CFLAGS = -target=cpm86 -I. -squeeze
 ROOT = sheet.o view.o keys.o entry.o funcs.o dates.o finance.o format.o formula.o \
-       clip.o cells.o eval.o sylk.o overlay.o fsave.o crc32.o
+       clip.o cells.o eval.o sylk.o overlay.o fsave.o fstemp.o filename.o crc32.o
 PARTS = slkread.o slkwrite.o slkexpr.o editovr.o fill.o structur.o rewrite.o paste.o report.o style.o csv.o
 OVERLAYS = shsylk.ovr shedit.ovr shutil.ovr
 
@@ -48,10 +48,12 @@ sheet.o clip.o: clip.h
 funcs.o dates.o finance.o format.o eval.o slkexpr.o: funcs.h
 sheet.o sylk.o report.o slkread.o slkwrite.o slkexpr.o: sylk.h
 sheet.o format.o slkexpr.o: format.h
-sheet.o overlay.o sylk.o clip.o slkread.o slkwrite.o editovr.o fill.o structur.o paste.o report.o style.o csv.o: overlay.h format.h formula.h
-keys.o fsave.o: util.h
+sheet.o overlay.o sylk.o clip.o slkread.o slkwrite.o editovr.o fill.o structur.o paste.o report.o style.o csv.o: overlay.h format.h formula.h fsave.h fstemp.h filename.h
+keys.o filename.o: util.h
 cells.o: cmdseg.h
-sheet.o sylk.o report.o slkread.o slkwrite.o slkexpr.o fsave.o: fsave.h
+sheet.o sylk.o report.o slkread.o slkwrite.o slkexpr.o fsave.o: fsave.h fstemp.h filename.h
+fstemp.o: fstemp.h
+fstemp.o filename.o: filename.h
 fsave.o: crc32.h
 
 clean:

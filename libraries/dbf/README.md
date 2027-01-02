@@ -38,8 +38,8 @@ create a new file. Creation refuses to overwrite an existing file.
 ## File conventions and limits
 
 Accepts version 03 tables, up to 128 fields, ten-byte field names and a
-4,000-byte record including the deletion marker. File positions use checked
-signed 32-bit arithmetic. Logical length comes from the DBF header so CP/M
+4,000-byte record including the deletion marker. A table can be
+at most 8,388,607 bytes long, the limit of the Aztec run-time library. Logical length comes from the DBF header so CP/M
 filesystem padding does not add records. Memo versions, unsupported field
 types and tables flagged as encrypted, mid-transaction or indexed return `DBF_TYPE`. Standalone index
 files are never maintained. Use one writer and exclusive access for updates.

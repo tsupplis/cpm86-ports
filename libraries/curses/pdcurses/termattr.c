@@ -75,12 +75,16 @@ termattr
 #include <string.h>
 #include <limits.h>
 
+/* link unit */
+
 int baudrate(void)
 {
     PDC_LOG(("baudrate() - called\n"));
 
     return INT_MAX;
 }
+
+/* link unit */
 
 char erasechar(void)
 {
@@ -89,12 +93,16 @@ char erasechar(void)
     return _ECHAR;      /* character delete char (^H) */
 }
 
+/* link unit */
+
 bool has_ic(void)
 {
     PDC_LOG(("has_ic() - called\n"));
 
     return TRUE;
 }
+
+/* link unit */
 
 bool has_il(void)
 {
@@ -103,12 +111,16 @@ bool has_il(void)
     return TRUE;
 }
 
+/* link unit */
+
 char killchar(void)
 {
     PDC_LOG(("killchar() - called\n"));
 
     return _DLCHAR;     /* line delete char (^U) */
 }
+
+/* link unit */
 
 char *longname(void)
 {
@@ -117,6 +129,8 @@ char *longname(void)
     return ttytype + 9; /* skip "pdcurses|" */
 }
 
+/* link unit */
+
 chtype termattrs(void)
 {
     PDC_LOG(("termattrs() - called\n"));
@@ -124,12 +138,16 @@ chtype termattrs(void)
     return SP ? SP->termattrs : (chtype)0;
 }
 
+/* link unit */
+
 attr_t term_attrs(void)
 {
     PDC_LOG(("term_attrs() - called\n"));
 
     return SP ? SP->termattrs : (attr_t)0;
 }
+
+/* link unit */
 
 char *termname(void)
 {
@@ -139,6 +157,8 @@ char *termname(void)
 
     return _termname;
 }
+
+/* link unit */
 
 char wordchar(void)
 {

@@ -39,6 +39,8 @@ delch
 
 #include <string.h>
 
+/* link unit */
+
 int wdelch(WINDOW *win)
 {
     int y, x, maxx;
@@ -70,12 +72,16 @@ int wdelch(WINDOW *win)
     return OK;
 }
 
+/* link unit */
+
 int delch(void)
 {
     PDC_LOG(("delch() - called\n"));
 
     return wdelch(stdscr);
 }
+
+/* link unit */
 
 int mvdelch(int y, int x)
 {
@@ -86,6 +92,8 @@ int mvdelch(int y, int x)
 
     return wdelch(stdscr);
 }
+
+/* link unit */
 
 int mvwdelch(WINDOW *win, int y, int x)
 {

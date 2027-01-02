@@ -59,6 +59,8 @@ refresh
 
 #include <string.h>
 
+/* link unit */
+
 int wnoutrefresh(WINDOW *win)
 {
     int begy, begx;     /* window's place on screen   */
@@ -135,9 +137,11 @@ int wnoutrefresh(WINDOW *win)
     return OK;
 }
 
+/* link unit */
+
 int doupdate(void)
 {
-    int y;
+    int x, y;
     bool clearall;
 
     PDC_LOG(("doupdate() - called\n"));
@@ -154,29 +158,31 @@ int doupdate(void)
     else
         clearall = curscr->_clear;
 
+    if (clearall)           /* clear, then draw what is not blank */
+    {
+        PDC_clear_screen();
+        for (y = 0; y < SP->lines; y++)
+        {
+            for (x = 0; x < COLS; x++)
+                SP->lastscr->_y[y][x] = ' ';
+            curscr->_firstch[y] = 0;
+            curscr->_lastch[y] = COLS - 1;
+        }
+    }
+
     for (y = 0; y < SP->lines; y++)
     {
         PDC_LOG(("doupdate() - Transforming line %d of %d: %s\n",
                  y, SP->lines, (curscr->_firstch[y] != _NO_CHANGE) ?
                  "Yes" : "No"));
 
-        if (clearall || curscr->_firstch[y] != _NO_CHANGE)
+        if (curscr->_firstch[y] != _NO_CHANGE)
         {
-            int first, last;
+            int first = curscr->_firstch[y];
+            int last = curscr->_lastch[y];
 
             chtype *src = curscr->_y[y];
             chtype *dest = SP->lastscr->_y[y];
-
-            if (clearall)
-            {
-                first = 0;
-                last = COLS - 1;
-            }
-            else
-            {
-                first = curscr->_firstch[y];
-                last = curscr->_lastch[y];
-            }
 
             while (first <= last)
             {
@@ -186,16 +192,13 @@ int doupdate(void)
                    separated by a single unchanged cell, ignore the
                    break */
 
-                if (clearall)
-                    len = last - first + 1;
-                else
-                    while (first + len <= last &&
-                           (src[first + len] != dest[first + len] ||
-                            (len && first + len < last &&
-                             src[first + len + 1] != dest[first + len + 1])
-                           )
-                          )
-                        len++;
+                while (first + len <= last &&
+                       (src[first + len] != dest[first + len] ||
+                        (len && first + len < last &&
+                         src[first + len + 1] != dest[first + len + 1])
+                       )
+                      )
+                    len++;
 
                 /* update the screen, and SP->lastscr */
 
@@ -230,6 +233,8 @@ int doupdate(void)
     return OK;
 }
 
+/* link unit */
+
 int wrefresh(WINDOW *win)
 {
     bool save_clear;
@@ -252,12 +257,16 @@ int wrefresh(WINDOW *win)
     return doupdate();
 }
 
+/* link unit */
+
 int refresh(void)
 {
     PDC_LOG(("refresh() - called\n"));
 
     return wrefresh(stdscr);
 }
+
+/* link unit */
 
 int wredrawln(WINDOW *win, int start, int num)
 {
@@ -277,6 +286,8 @@ int wredrawln(WINDOW *win, int start, int num)
 
     return OK;
 }
+
+/* link unit */
 
 int redrawwin(WINDOW *win)
 {

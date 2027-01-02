@@ -42,7 +42,7 @@ u_char	state;		/* current packing state */
 #define SENTCHAR 1		/* lastchar set, no lookahead yet */
 
 extern	u_char	*pinbuf;
-extern	u_char	*pakbuf;	/* worst case, 2*inbuf */
+extern	u_char	*pakbuf;	/* worst case, a run from the buffer before and 2*inbuf */
 
 /* packing results */
 
@@ -50,9 +50,10 @@ long		stdlen;		/* length for standard packing */
 short		crcval;		/* CRC check value */
 
 VOID
-pack(f, t, hdr)			/* pack file into an archive */
+pack(f, t, hdr, size)		/* pack file into an archive */
 	FILE	       *f, *t;	/* source, destination */
 	struct heads   *hdr;	/* pointer to header data */
+	long		size;	/* length of the source, or more */
 {
 	long		ncrlen; /* length after packing */
 	long		huflen; /* length after squeezing */
@@ -81,7 +82,9 @@ pack(f, t, hdr)			/* pack file into an archive */
 		inbytes = getbuf(f);
 		if (inbytes) {
 
-			init_cm(pinbuf);
+			/* Crunched data as long as the file cannot be chosen.
+			 * Written, it would stay behind the archive's end. */
+			init_cm(pinbuf, size);
 
 			for (;; inbytes = getbuf(f)) {
 				pakbytes = ncr_buf(inbytes);
@@ -106,12 +109,12 @@ pack(f, t, hdr)			/* pack file into an archive */
 
 	hdr->crc = crcval;	/* note CRC check value */
 	hdr->length = stdlen;	/* set actual file length */
-	if (stdlen > MYBUF) {
+	if (stdlen >= MYBUF) {
 		fseek(f, 0L, 0);/* rewind input */
 		state = NOHIST; /* reinitialize ncr packing */
-		setcode();	/* reinitialize encryption */
 	} else
 		inbytes = stdlen;
+	setcode();		/* reinitialize encryption */
 
 	/* choose and use the shortest method */
 
@@ -126,7 +129,7 @@ pack(f, t, hdr)			/* pack file into an archive */
 		}
 		hdrver = 2;	/* note packing method */
 		fseek(t, tloc, 0);	/* reset output for new method */
-		if (nocomp || (stdlen > MYBUF)) {
+		if (nocomp || (stdlen >= MYBUF)) {
 			stdlen = crcval = 0;
 			while ((inbytes = getbuf(f)) != 0)
 				putb_pak(pinbuf, inbytes, t); /* store it straight */
@@ -142,7 +145,7 @@ pack(f, t, hdr)			/* pack file into an archive */
 		hdrver = 3;	/* note packing method */
 		hdr->size = ncrlen;	/* set data length */
 		fseek(t, tloc, 0);	/* reset output for new method */
-		if (stdlen > MYBUF) {
+		if (stdlen >= MYBUF) {
 			do {
 				inbytes = getbuf(f);
 				pakbytes = ncr_buf(inbytes);
@@ -158,7 +161,7 @@ pack(f, t, hdr)			/* pack file into an archive */
 		hdrver = 4;	/* note packing method */
 		fseek(t, tloc, 0);	/* reset output for new method */
 		huflen = head_sq();
-		if (stdlen > MYBUF) {
+		if (stdlen >= MYBUF) {
 			do {
 				inbytes = getbuf(f);
 				pakbytes = ncr_buf(inbytes);
@@ -237,6 +240,7 @@ ncr_buf(inbytes)
 			*pakptr++ = DLE;
 			*pakptr++ = cnt;
 		}
+		cnt = 1;	/* the run is out, should this be called again */
 	}
 	return (pakptr - pakbuf);
 }

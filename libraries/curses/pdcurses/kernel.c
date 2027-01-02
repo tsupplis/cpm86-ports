@@ -92,6 +92,8 @@ kernel
 
 #include <string.h>
 
+/* link unit */
+
 RIPPEDOFFLINE linesripped[5];
 char linesrippedoff = 0;
 
@@ -207,6 +209,8 @@ int savetty(void)
     return OK;
 }
 
+/* link unit */
+
 int curs_set(int visibility)
 {
     int ret_vis;
@@ -226,6 +230,8 @@ int curs_set(int visibility)
 
     return ret_vis;
 }
+
+/* link unit */
 
 int napms(int ms)
 {
@@ -255,6 +261,8 @@ int napms(int ms)
     return OK;
 }
 
+/* link unit */
+
 int ripoffline(int line, int (*init)(WINDOW *, int))
 {
     PDC_LOG(("ripoffline() - called: line=%d\n", line));
@@ -270,12 +278,16 @@ int ripoffline(int line, int (*init)(WINDOW *, int))
     return ERR;
 }
 
+/* link unit */
+
 int draino(int ms)
 {
     PDC_LOG(("draino() - called\n"));
 
     return napms(ms);
 }
+
+/* link unit */
 
 int resetterm(void)
 {
@@ -284,12 +296,16 @@ int resetterm(void)
     return reset_shell_mode();
 }
 
+/* link unit */
+
 int fixterm(void)
 {
     PDC_LOG(("fixterm() - called\n"));
 
     return reset_prog_mode();
 }
+
+/* link unit */
 
 int saveterm(void)
 {

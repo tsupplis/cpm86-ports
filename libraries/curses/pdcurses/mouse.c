@@ -142,7 +142,7 @@ mouse
 
 #include <string.h>
 
-static bool ungot = FALSE;
+/* link unit */
 
 int mouse_set(mmask_t mbe)
 {
@@ -155,6 +155,8 @@ int mouse_set(mmask_t mbe)
     return PDC_mouse_set();
 }
 
+/* link unit */
+
 int mouse_on(mmask_t mbe)
 {
     PDC_LOG(("mouse_on() - called: event %x\n", mbe));
@@ -165,6 +167,8 @@ int mouse_on(mmask_t mbe)
     SP->_trap_mbe |= mbe;
     return PDC_mouse_set();
 }
+
+/* link unit */
 
 int mouse_off(mmask_t mbe)
 {
@@ -177,6 +181,8 @@ int mouse_off(mmask_t mbe)
     return PDC_mouse_set();
 }
 
+/* link unit */
+
 int request_mouse_pos(void)
 {
     PDC_LOG(("request_mouse_pos() - called\n"));
@@ -185,6 +191,8 @@ int request_mouse_pos(void)
 
     return OK;
 }
+
+/* link unit */
 
 void wmouse_position(WINDOW *win, int *y, int *x)
 {
@@ -206,12 +214,16 @@ void wmouse_position(WINDOW *win, int *y, int *x)
     }
 }
 
+/* link unit */
+
 mmask_t getmouse(void)
 {
     PDC_LOG(("getmouse() - called\n"));
 
     return SP ? SP->_trap_mbe : (mmask_t)0;
 }
+
+/* link unit */
 
 /* ncurses mouse interface */
 
@@ -232,6 +244,8 @@ int mouseinterval(int wait)
     return old_wait;
 }
 
+/* link unit */
+
 bool wenclose(const WINDOW *win, int y, int x)
 {
     PDC_LOG(("wenclose() - called: %p %d %d\n", win, y, x));
@@ -239,6 +253,8 @@ bool wenclose(const WINDOW *win, int y, int x)
     return (win && y >= win->_begy && y < win->_begy + win->_maxy
                 && x >= win->_begx && x < win->_begx + win->_maxx);
 }
+
+/* link unit */
 
 bool wmouse_trafo(const WINDOW *win, int *y, int *x, bool to_screen)
 {
@@ -277,12 +293,16 @@ bool wmouse_trafo(const WINDOW *win, int *y, int *x, bool to_screen)
     return TRUE;
 }
 
+/* link unit */
+
 bool mouse_trafo(int *y, int *x, bool to_screen)
 {
     PDC_LOG(("mouse_trafo() - called\n"));
 
     return wmouse_trafo(stdscr, y, x, to_screen);
 }
+
+/* link unit */
 
 mmask_t mousemask(mmask_t mask, mmask_t *oldmask)
 {
@@ -303,6 +323,10 @@ mmask_t mousemask(mmask_t mask, mmask_t *oldmask)
 
     return SP->_trap_mbe;
 }
+
+/* link unit */
+
+static bool ungot = FALSE;
 
 int nc_getmouse(MEVENT *event)
 {
@@ -416,6 +440,8 @@ int ungetmouse(MEVENT *event)
 
     return PDC_ungetch(KEY_MOUSE);
 }
+
+/* link unit */
 
 bool has_mouse(void)
 {

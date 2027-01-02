@@ -109,7 +109,7 @@ int main(argc, argv)
         key = str_datum(argv[3]);
         val = dbm_fetch(db, key);
         if (val.dptr == NULL) {
-            fputs("keydb: key not found\n", stderr);
+            fputs(dbm_error(db) ? "keydb: read error\n" : "keydb: key not found\n", stderr);
             dbm_close(db);
             return 1;
         }
@@ -136,6 +136,11 @@ int main(argc, argv)
             if (val.dptr != NULL)
                 printf("%s=%s\n", key.dptr, val.dptr);
             key = dbm_nextkey(db);
+        }
+        if (dbm_error(db)) {
+            fputs("keydb: read error\n", stderr);
+            dbm_close(db);
+            return 1;
         }
         dbm_close(db);
 

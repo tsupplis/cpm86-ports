@@ -46,6 +46,8 @@ printw
 
 #include <stdlib.h>
 
+/* link unit */
+
 int vwprintw(WINDOW *win, const char *fmt, va_list args)
 {
     char local[128], *buf = local;
@@ -85,6 +87,8 @@ int vwprintw(WINDOW *win, const char *fmt, va_list args)
     return result == ERR ? ERR : len;
 }
 
+/* link unit */
+
 int printw(const char *fmt, ...)
 {
     va_list args;
@@ -99,6 +103,8 @@ int printw(const char *fmt, ...)
     return retval;
 }
 
+/* link unit */
+
 int wprintw(WINDOW *win, const char *fmt, ...)
 {
     va_list args;
@@ -112,6 +118,8 @@ int wprintw(WINDOW *win, const char *fmt, ...)
 
     return retval;
 }
+
+/* link unit */
 
 int mvprintw(int y, int x, const char *fmt, ...)
 {
@@ -130,6 +138,8 @@ int mvprintw(int y, int x, const char *fmt, ...)
     return retval;
 }
 
+/* link unit */
+
 int mvwprintw(WINDOW *win, int y, int x, const char *fmt, ...)
 {
     va_list args;
@@ -146,6 +156,8 @@ int mvwprintw(WINDOW *win, int y, int x, const char *fmt, ...)
 
     return retval;
 }
+
+/* link unit */
 
 int vw_printw(WINDOW *win, const char *fmt, va_list varglist)
 {

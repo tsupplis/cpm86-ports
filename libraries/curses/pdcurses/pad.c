@@ -77,6 +77,8 @@ pad
 
 #include <string.h>
 
+/* link unit */
+
 WINDOW *newpad(int nlines, int ncols)
 {
     WINDOW *win;
@@ -102,6 +104,8 @@ WINDOW *newpad(int nlines, int ncols)
 
     return win;
 }
+
+/* link unit */
 
 WINDOW *subpad(WINDOW *orig, int nlines, int ncols, int begy, int begx)
 {
@@ -154,6 +158,8 @@ WINDOW *subpad(WINDOW *orig, int nlines, int ncols, int begy, int begx)
     return win;
 }
 
+/* link unit */
+
 int prefresh(WINDOW *win, int py, int px, int sy1, int sx1, int sy2, int sx2)
 {
     PDC_LOG(("prefresh() - called\n"));
@@ -164,6 +170,8 @@ int prefresh(WINDOW *win, int py, int px, int sy1, int sx1, int sy2, int sx2)
     doupdate();
     return OK;
 }
+
+/* link unit */
 
 int pnoutrefresh(WINDOW *w, int py, int px, int sy1, int sx1, int sy2, int sx2)
 {
@@ -237,6 +245,8 @@ int pnoutrefresh(WINDOW *w, int py, int px, int sy1, int sx1, int sy2, int sx2)
     return OK;
 }
 
+/* link unit */
+
 int pechochar(WINDOW *pad, chtype ch)
 {
     PDC_LOG(("pechochar() - called\n"));
@@ -260,6 +270,8 @@ int pecho_wchar(WINDOW *pad, const cchar_t *wch)
                     pad->_pad._pad_left, pad->_pad._pad_bottom, pad->_pad._pad_right);
 }
 #endif
+
+/* link unit */
 
 bool is_pad(const WINDOW *pad)
 {

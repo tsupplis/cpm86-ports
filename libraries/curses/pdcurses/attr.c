@@ -131,6 +131,8 @@ attr
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int wattroff(WINDOW *win, chtype attrs)
 {
     PDC_LOG(("wattroff() - called\n"));
@@ -143,12 +145,16 @@ int wattroff(WINDOW *win, chtype attrs)
     return OK;
 }
 
+/* link unit */
+
 int attroff(chtype attrs)
 {
     PDC_LOG(("attroff() - called\n"));
 
     return wattroff(stdscr, attrs);
 }
+
+/* link unit */
 
 int wattron(WINDOW *win, chtype attrs)
 {
@@ -174,12 +180,16 @@ int wattron(WINDOW *win, chtype attrs)
     return OK;
 }
 
+/* link unit */
+
 int attron(chtype attrs)
 {
     PDC_LOG(("attron() - called\n"));
 
     return wattron(stdscr, attrs);
 }
+
+/* link unit */
 
 int wattrset(WINDOW *win, chtype attrs)
 {
@@ -193,12 +203,16 @@ int wattrset(WINDOW *win, chtype attrs)
     return OK;
 }
 
+/* link unit */
+
 int attrset(chtype attrs)
 {
     PDC_LOG(("attrset() - called\n"));
 
     return wattrset(stdscr, attrs);
 }
+
+/* link unit */
 
 int standend(void)
 {
@@ -207,12 +221,16 @@ int standend(void)
     return wattrset(stdscr, A_NORMAL);
 }
 
+/* link unit */
+
 int standout(void)
 {
     PDC_LOG(("standout() - called\n"));
 
     return wattrset(stdscr, A_STANDOUT);
 }
+
+/* link unit */
 
 int wstandend(WINDOW *win)
 {
@@ -221,6 +239,8 @@ int wstandend(WINDOW *win)
     return wattrset(win, A_NORMAL);
 }
 
+/* link unit */
+
 int wstandout(WINDOW *win)
 {
     PDC_LOG(("wstandout() - called\n"));
@@ -228,10 +248,14 @@ int wstandout(WINDOW *win)
     return wattrset(win, A_STANDOUT);
 }
 
+/* link unit */
+
 chtype getattrs(WINDOW *win)
 {
     return win ? win->_attrs : 0;
 }
+
+/* link unit */
 
 int wcolor_set(WINDOW *win, short color_pair, void *opts)
 {
@@ -245,12 +269,16 @@ int wcolor_set(WINDOW *win, short color_pair, void *opts)
     return OK;
 }
 
+/* link unit */
+
 int color_set(short color_pair, void *opts)
 {
     PDC_LOG(("color_set() - called\n"));
 
     return wcolor_set(stdscr, color_pair, opts);
 }
+
+/* link unit */
 
 int wattr_get(WINDOW *win, attr_t *attrs, short *color_pair, void *opts)
 {
@@ -268,12 +296,16 @@ int wattr_get(WINDOW *win, attr_t *attrs, short *color_pair, void *opts)
     return OK;
 }
 
+/* link unit */
+
 int attr_get(attr_t *attrs, short *color_pair, void *opts)
 {
     PDC_LOG(("attr_get() - called\n"));
 
     return wattr_get(stdscr, attrs, color_pair, opts);
 }
+
+/* link unit */
 
 int wattr_off(WINDOW *win, attr_t attrs, void *opts)
 {
@@ -282,12 +314,16 @@ int wattr_off(WINDOW *win, attr_t attrs, void *opts)
     return wattroff(win, attrs);
 }
 
+/* link unit */
+
 int attr_off(attr_t attrs, void *opts)
 {
     PDC_LOG(("attr_off() - called\n"));
 
     return wattroff(stdscr, attrs);
 }
+
+/* link unit */
 
 int wattr_on(WINDOW *win, attr_t attrs, void *opts)
 {
@@ -296,12 +332,16 @@ int wattr_on(WINDOW *win, attr_t attrs, void *opts)
     return wattron(win, attrs);
 }
 
+/* link unit */
+
 int attr_on(attr_t attrs, void *opts)
 {
     PDC_LOG(("attr_on() - called\n"));
 
     return wattron(stdscr, attrs);
 }
+
+/* link unit */
 
 int wattr_set(WINDOW *win, attr_t attrs, short color_pair, void *opts)
 {
@@ -315,12 +355,16 @@ int wattr_set(WINDOW *win, attr_t attrs, short color_pair, void *opts)
     return OK;
 }
 
+/* link unit */
+
 int attr_set(attr_t attrs, short color_pair, void *opts)
 {
     PDC_LOG(("attr_get() - called\n"));
 
     return wattr_set(stdscr, attrs, color_pair, opts);
 }
+
+/* link unit */
 
 int wchgat(WINDOW *win, int n, attr_t attr, short color, const void *opts)
 {
@@ -354,12 +398,16 @@ int wchgat(WINDOW *win, int n, attr_t attr, short color, const void *opts)
     return OK;
 }
 
+/* link unit */
+
 int chgat(int n, attr_t attr, short color, const void *opts)
 {
     PDC_LOG(("chgat() - called\n"));
 
     return wchgat(stdscr, n, attr, color, opts);
 }
+
+/* link unit */
 
 int mvchgat(int y, int x, int n, attr_t attr, short color, const void *opts)
 {
@@ -370,6 +418,8 @@ int mvchgat(int y, int x, int n, attr_t attr, short color, const void *opts)
 
     return wchgat(stdscr, n, attr, color, opts);
 }
+
+/* link unit */
 
 int mvwchgat(WINDOW *win, int y, int x, int n, attr_t attr, short color,
              const void *opts)
@@ -382,12 +432,16 @@ int mvwchgat(WINDOW *win, int y, int x, int n, attr_t attr, short color,
     return wchgat(win, n, attr, color, opts);
 }
 
+/* link unit */
+
 int underend(void)
 {
     PDC_LOG(("underend() - called\n"));
 
     return wattroff(stdscr, A_UNDERLINE);
 }
+
+/* link unit */
 
 int wunderend(WINDOW *win)
 {
@@ -396,12 +450,16 @@ int wunderend(WINDOW *win)
     return wattroff(win, A_UNDERLINE);
 }
 
+/* link unit */
+
 int underscore(void)
 {
     PDC_LOG(("underscore() - called\n"));
 
     return wattron(stdscr, A_UNDERLINE);
 }
+
+/* link unit */
 
 int wunderscore(WINDOW *win)
 {

@@ -12,25 +12,26 @@ def attach_keyboard():
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
 
-def run(*args, capture=False):
+def check(wanted, *args):
+    """Run a program, whose output must contain wanted."""
     # emu2 periodically polls /dev/tty even during noninteractive calculations.
     master, slave = pty.openpty()
     try:
-        return subprocess.run(
+        text = subprocess.run(
             ["emu2", *args], stdin=slave, preexec_fn=attach_keyboard,
-            stdout=subprocess.PIPE if capture else None,
-            check=True, timeout=30, text=True,
+            stdout=subprocess.PIPE, check=True, timeout=30, text=True,
         ).stdout
     finally:
         os.close(slave)
         os.close(master)
+    assert wanted in text, (args, text[-2000:])
+    print("PASS", *args)
 
 
 if __name__ == "__main__":
-    result = run("expr.cmd", "-e", "sqrt(81)+2^3", capture=True)
-    assert result.strip() == "17.0000", result
-    run("expl.cmd")
-    run("expl2.cmd", "45+sqrt(34)")
-    run("expl3.cmd")
-    run("smoke.cmd")
-    run("reg.cmd")
+    check("17.0000", "expr.cmd", "-e", "sqrt(81)+2^3")
+    check("15.198684", "expl.cmd")
+    check("50.830952", "expl2.cmd", "45+sqrt(34)")
+    check("11.000000", "expl3.cmd")
+    check("ALL TESTS PASSED", "smoke.cmd")
+    check("MATH EDGE PASS", "reg.cmd")

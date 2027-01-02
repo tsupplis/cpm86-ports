@@ -70,6 +70,8 @@ getstr
 
 #define MAXLINE 255
 
+/* link unit */
+
 int wgetnstr(WINDOW *win, char *str, int n)
 {
 #ifdef PDC_WIDE
@@ -221,6 +223,8 @@ int wgetnstr(WINDOW *win, char *str, int n)
 #endif
 }
 
+/* link unit */
+
 int getstr(char *str)
 {
     PDC_LOG(("getstr() - called\n"));
@@ -228,12 +232,16 @@ int getstr(char *str)
     return wgetnstr(stdscr, str, MAXLINE);
 }
 
+/* link unit */
+
 int wgetstr(WINDOW *win, char *str)
 {
     PDC_LOG(("wgetstr() - called\n"));
 
     return wgetnstr(win, str, MAXLINE);
 }
+
+/* link unit */
 
 int mvgetstr(int y, int x, char *str)
 {
@@ -245,6 +253,8 @@ int mvgetstr(int y, int x, char *str)
     return wgetnstr(stdscr, str, MAXLINE);
 }
 
+/* link unit */
+
 int mvwgetstr(WINDOW *win, int y, int x, char *str)
 {
     PDC_LOG(("mvwgetstr() - called\n"));
@@ -255,12 +265,16 @@ int mvwgetstr(WINDOW *win, int y, int x, char *str)
     return wgetnstr(win, str, MAXLINE);
 }
 
+/* link unit */
+
 int getnstr(char *str, int n)
 {
     PDC_LOG(("getnstr() - called\n"));
 
     return wgetnstr(stdscr, str, n);
 }
+
+/* link unit */
 
 int mvgetnstr(int y, int x, char *str, int n)
 {
@@ -271,6 +285,8 @@ int mvgetnstr(int y, int x, char *str, int n)
 
     return wgetnstr(stdscr, str, n);
 }
+
+/* link unit */
 
 int mvwgetnstr(WINDOW *win, int y, int x, char *str, int n)
 {

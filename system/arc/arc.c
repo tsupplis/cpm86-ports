@@ -176,6 +176,9 @@ main(num, arg)			/* system entry point */
 		printf("You may copy and distribute this program freely,");
 		printf(" under the terms of the General Public License.\n");
 */
+#if	__CPM86__
+		printf("Usage: ARC86 {amufdxeplvtc}[bswno][g<password>]");
+#endif
 #if	__MSDOS__
 		printf("Usage: ARC {amufdxerplvtc}[bswnoq][g<password>]");
 #endif
@@ -398,11 +401,12 @@ main(num, arg)			/* system entry point */
 
 	/* Allocate space to I/O buffers */
 
-	if (!(pinbuf = malloc(MYBUF)))
+	if (!(pinbuf = malloc(MYBUF + 1)))
 		arcdie("Not enough memory for input buffer.");
+	pinbuf++;		/* getb_ucr can carry one byte over */
 	if (!(outbuf = malloc(MYBUF)))
 		arcdie("Not enough memory for output buffer.");
-	if (!(pakbuf = malloc((unsigned) (2L*MYBUF))))
+	if (!(pakbuf = malloc((unsigned) (2L*MYBUF + 2))))
 		arcdie("Not enough memory for packing buffer.");
 	outend = outbuf + MYBUF - 1;
 	

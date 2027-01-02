@@ -8,6 +8,7 @@ never modified. Each test terminates its own emulator with q or timeout.
 """
 from pathlib import Path
 import argparse, os, re, subprocess, sys, tempfile
+from pceguest import start_pce
 R=Path(__file__).resolve().parent.parent
 
 def run(d, *args):
@@ -125,15 +126,16 @@ def session(d, cases):
         commands.append(f'save "{label}.bin" bin b800:0000 fa0')
     commands.append("q")
     with (d / "pce.log").open("wb") as log:
-        subprocess.run(
-            ["pce-ibmpc", "-c", "cfg", "-t", "null", "-g", "vga"],
-            cwd=d,
-            input=("\n".join(commands) + "\n").encode(),
-            stdout=log,
-            stderr=log,
-            check=True,
-            timeout=180,
-        )
+        with start_pce(
+            "cfg", "vga", cwd=d, stdin=subprocess.PIPE, stdout=log, stderr=log
+        ) as process:
+            try:
+                process.communicate(("\n".join(commands) + "\n").encode(), timeout=180)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+        if process.returncode:
+            raise RuntimeError(("pce-ibmpc", process.returncode))
     screens = {}
     for _, label, _ in cases:
         b = (d / (label + ".bin")).read_bytes()

@@ -37,6 +37,8 @@ move
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int move(int y, int x)
 {
     PDC_LOG(("move() - called: y=%d x=%d\n", y, x));
@@ -49,6 +51,8 @@ int move(int y, int x)
 
     return OK;
 }
+
+/* link unit */
 
 int mvcur(int oldrow, int oldcol, int newrow, int newcol)
 {
@@ -64,6 +68,8 @@ int mvcur(int oldrow, int oldcol, int newrow, int newcol)
 
     return OK;
 }
+
+/* link unit */
 
 int wmove(WINDOW *win, int y, int x)
 {

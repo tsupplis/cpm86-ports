@@ -74,12 +74,16 @@ getyx
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int getbegy(WINDOW *win)
 {
     PDC_LOG(("getbegy() - called\n"));
 
     return win ? win->_begy : ERR;
 }
+
+/* link unit */
 
 int getbegx(WINDOW *win)
 {
@@ -88,12 +92,16 @@ int getbegx(WINDOW *win)
     return win ? win->_begx : ERR;
 }
 
+/* link unit */
+
 int getcury(WINDOW *win)
 {
     PDC_LOG(("getcury() - called\n"));
 
     return win ? win->_cury : ERR;
 }
+
+/* link unit */
 
 int getcurx(WINDOW *win)
 {
@@ -102,12 +110,16 @@ int getcurx(WINDOW *win)
     return win ? win->_curx : ERR;
 }
 
+/* link unit */
+
 int getpary(WINDOW *win)
 {
     PDC_LOG(("getpary() - called\n"));
 
     return win ? win->_pary : ERR;
 }
+
+/* link unit */
 
 int getparx(WINDOW *win)
 {
@@ -116,6 +128,8 @@ int getparx(WINDOW *win)
     return win ? win->_parx : ERR;
 }
 
+/* link unit */
+
 int getmaxy(WINDOW *win)
 {
     PDC_LOG(("getmaxy() - called\n"));
@@ -123,12 +137,16 @@ int getmaxy(WINDOW *win)
     return win ? win->_maxy : ERR;
 }
 
+/* link unit */
+
 int getmaxx(WINDOW *win)
 {
     PDC_LOG(("getmaxx() - called\n"));
 
     return win ? win->_maxx : ERR;
 }
+
+/* link unit */
 
 void setsyx(int y, int x)
 {

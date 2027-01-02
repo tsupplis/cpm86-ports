@@ -69,6 +69,8 @@ addchstr
 
 #include <string.h>
 
+/* link unit */
+
 int waddchnstr(WINDOW *win, const chtype *ch, int n)
 {
     int y, x, maxx, minx;
@@ -114,12 +116,16 @@ int waddchnstr(WINDOW *win, const chtype *ch, int n)
     return OK;
 }
 
+/* link unit */
+
 int addchstr(const chtype *ch)
 {
     PDC_LOG(("addchstr() - called\n"));
 
     return waddchnstr(stdscr, ch, -1);
 }
+
+/* link unit */
 
 int addchnstr(const chtype *ch, int n)
 {
@@ -128,12 +134,16 @@ int addchnstr(const chtype *ch, int n)
     return waddchnstr(stdscr, ch, n);
 }
 
+/* link unit */
+
 int waddchstr(WINDOW *win, const chtype *ch)
 {
     PDC_LOG(("waddchstr() - called: win=%p\n", win));
 
     return waddchnstr(win, ch, -1);
 }
+
+/* link unit */
 
 int mvaddchstr(int y, int x, const chtype *ch)
 {
@@ -145,6 +155,8 @@ int mvaddchstr(int y, int x, const chtype *ch)
     return waddchnstr(stdscr, ch, -1);
 }
 
+/* link unit */
+
 int mvaddchnstr(int y, int x, const chtype *ch, int n)
 {
     PDC_LOG(("mvaddchnstr() - called: y %d x %d n %d\n", y, x, n));
@@ -155,6 +167,8 @@ int mvaddchnstr(int y, int x, const chtype *ch, int n)
     return waddchnstr(stdscr, ch, n);
 }
 
+/* link unit */
+
 int mvwaddchstr(WINDOW *win, int y, int x, const chtype *ch)
 {
     PDC_LOG(("mvwaddchstr() - called:\n"));
@@ -164,6 +178,8 @@ int mvwaddchstr(WINDOW *win, int y, int x, const chtype *ch)
 
     return waddchnstr(win, ch, -1);
 }
+
+/* link unit */
 
 int mvwaddchnstr(WINDOW *win, int y, int x, const chtype *ch, int n)
 {

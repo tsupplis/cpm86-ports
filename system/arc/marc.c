@@ -149,6 +149,7 @@ char *arg[];			       /* pointers to arguments */
 #endif
 	sprintf(newname,"%s.arc",arctemp);
 
+    changing = 1;		       /* a damaged target stays as it is */
     arc = fopen(arcname,OPEN_R);	       /* open the archives */
     if(!(src=fopen(srcname,OPEN_R)))
 	 arcdie("Cannot read source archive %s",srcname);
@@ -290,6 +291,7 @@ struct heads *hdr;		       /* storage for header */
     char *i = hdr->name;	       /* string index */
     int n;			       /* index */
 
+    readname = (f==src) ? srcname : arcname;
     for(n=0; n<FNLEN; n++)	       /* fill name field */
 	 *i++ = 0176;		       /* impossible high value */
     *--i = '\0';		       /* properly end the name */
@@ -308,6 +310,7 @@ int ver;			       /* header version */
 {
     hdrver = ver;		       /* set header version */
     writehdr(hdr,new);		       /* write out the header */
+    readname = (f==src) ? srcname : arcname;
     filecopy(f,new,hdr->size);	       /* copy over the data */
 }
 

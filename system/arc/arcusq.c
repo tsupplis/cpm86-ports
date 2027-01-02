@@ -95,11 +95,8 @@ getb_usq(f)			/* get byte from squeezed file */
 				if (inbeg >= inend) {
 					inend = &pinbuf[getb_unp(f)];
 					inbeg = pinbuf;
-					if (inend == inbeg) {
-						if (!curin)
-							j--;
+					if (inend == inbeg)
 						return(j);
-					}
 				}
 				curin = *inbeg++;
 				bpos = 0;

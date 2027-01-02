@@ -14,7 +14,7 @@ for mode in range(6):
         (drive / 'BASE.DAT').write_bytes(b'OLD')
         (drive / 'FS0000.TMP').write_bytes(b'OCCUPIED')
         env = dict(os.environ, EMU2_DRIVE_B=str(drive))
-        p = subprocess.run(['emu2', str(root / 'tests/testsave.cmd'), str(mode)],
+        p = subprocess.run(['emu2', str(root / 'testsave.cmd'), str(mode)],
                            cwd=wd, env=env, stdin=subprocess.DEVNULL,
                            capture_output=True, start_new_session='CPM86_TEST_CONSOLE' not in os.environ, timeout=10)
         text = (p.stdout+p.stderr).decode('latin1')

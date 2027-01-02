@@ -62,6 +62,8 @@ touch
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int touchwin(WINDOW *win)
 {
     int i;
@@ -79,6 +81,8 @@ int touchwin(WINDOW *win)
 
     return OK;
 }
+
+/* link unit */
 
 int touchline(WINDOW *win, int start, int count)
 {
@@ -99,6 +103,8 @@ int touchline(WINDOW *win, int start, int count)
     return OK;
 }
 
+/* link unit */
+
 int untouchwin(WINDOW *win)
 {
     int i;
@@ -116,6 +122,8 @@ int untouchwin(WINDOW *win)
 
     return OK;
 }
+
+/* link unit */
 
 int wtouchln(WINDOW *win, int y, int n, int changed)
 {
@@ -144,6 +152,8 @@ int wtouchln(WINDOW *win, int y, int n, int changed)
     return OK;
 }
 
+/* link unit */
+
 bool is_linetouched(WINDOW *win, int line)
 {
     PDC_LOG(("is_linetouched() - called: win=%p line=%d\n", win, line));
@@ -153,6 +163,8 @@ bool is_linetouched(WINDOW *win, int line)
 
     return (win->_firstch[line] != _NO_CHANGE) ? TRUE : FALSE;
 }
+
+/* link unit */
 
 bool is_wintouched(WINDOW *win)
 {
@@ -167,6 +179,8 @@ bool is_wintouched(WINDOW *win)
 
     return FALSE;
 }
+
+/* link unit */
 
 int touchoverlap(const WINDOW *win1, WINDOW *win2)
 {

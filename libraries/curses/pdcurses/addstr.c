@@ -65,6 +65,64 @@ addstr
 
 **man-end****************************************************************/
 
+/* link unit */
+
+/* Draw the leading printable characters of str, short of the last column,
+   as waddch() would: same attribute, background and change tracking. It
+   computes the attribute once for all of them. Return their number. */
+static int _add_run(WINDOW *win, const char *str, int n)
+{
+    chtype attr = win->_attrs | (win->_bkgd & A_ATTRIBUTES);
+    chtype blank = win->_bkgd & A_CHARTEXT;
+    int y = win->_cury, x = win->_curx;
+    int room = win->_maxx - 1 - x, first = -1, last = 0, i, c;
+    chtype *dst, cell;
+
+    if (!SP || SP->raw_out || win->_immed || win->_sync ||
+        y < 0 || y >= win->_maxy || x < 0)
+        return 0;
+
+    if (n >= 0 && n < room)
+        room = n;
+
+    dst = win->_y[y] + x;
+
+    for (i = 0; i < room; i++, dst++)
+    {
+        c = (unsigned char)str[i];
+        if (c < ' ' || c == 0x7f)
+            break;
+
+        cell = attr | (c == ' ' ? blank : c);
+        if (*dst != cell)
+        {
+            *dst = cell;
+            last = x + i;
+            if (first < 0)
+                first = last;
+        }
+    }
+
+    if (first >= 0)
+    {
+        if (win->_firstch[y] == _NO_CHANGE)
+        {
+            win->_firstch[y] = first;
+            win->_lastch[y] = last;
+        }
+        else
+        {
+            if (first < win->_firstch[y])
+                win->_firstch[y] = first;
+            if (last > win->_lastch[y])
+                win->_lastch[y] = last;
+        }
+    }
+
+    win->_curx = x + i;
+    return i;
+}
+
 int waddnstr(WINDOW *win, const char *str, int n)
 {
     int i = 0;
@@ -85,7 +143,13 @@ int waddnstr(WINDOW *win, const char *str, int n)
 
         i += retval;
 #else
-        chtype wch = (unsigned char)(str[i++]);
+        chtype wch;
+
+        i += _add_run(win, str + i, n < 0 ? -1 : n - i);
+        if (!str[i] || i == n)
+            break;
+
+        wch = (unsigned char)(str[i++]);
 #endif
         if (waddch(win, wch) == ERR)
             return ERR;
@@ -94,12 +158,16 @@ int waddnstr(WINDOW *win, const char *str, int n)
     return OK;
 }
 
+/* link unit */
+
 int addstr(const char *str)
 {
     PDC_LOG(("addstr() - called: string=\"%s\"\n", str));
 
     return waddnstr(stdscr, str, -1);
 }
+
+/* link unit */
 
 int addnstr(const char *str, int n)
 {
@@ -108,12 +176,16 @@ int addnstr(const char *str, int n)
     return waddnstr(stdscr, str, n);
 }
 
+/* link unit */
+
 int waddstr(WINDOW *win, const char *str)
 {
     PDC_LOG(("waddstr() - called: string=\"%s\"\n", str));
 
     return waddnstr(win, str, -1);
 }
+
+/* link unit */
 
 int mvaddstr(int y, int x, const char *str)
 {
@@ -124,6 +196,8 @@ int mvaddstr(int y, int x, const char *str)
 
     return waddnstr(stdscr, str, -1);
 }
+
+/* link unit */
 
 int mvaddnstr(int y, int x, const char *str, int n)
 {
@@ -136,6 +210,8 @@ int mvaddnstr(int y, int x, const char *str, int n)
     return waddnstr(stdscr, str, n);
 }
 
+/* link unit */
+
 int mvwaddstr(WINDOW *win, int y, int x, const char *str)
 {
     PDC_LOG(("mvwaddstr() - called: string=\"%s\"\n", str));
@@ -145,6 +221,8 @@ int mvwaddstr(WINDOW *win, int y, int x, const char *str)
 
     return waddnstr(win, str, -1);
 }
+
+/* link unit */
 
 int mvwaddnstr(WINDOW *win, int y, int x, const char *str, int n)
 {

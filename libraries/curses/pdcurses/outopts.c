@@ -97,6 +97,8 @@ outopts
 
 **man-end****************************************************************/
 
+/* link unit */
+
 int clearok(WINDOW *win, bool bf)
 {
     PDC_LOG(("clearok() - called\n"));
@@ -109,6 +111,8 @@ int clearok(WINDOW *win, bool bf)
     return OK;
 }
 
+/* link unit */
+
 int idlok(WINDOW *win, bool bf)
 {
     PDC_LOG(("idlok() - called\n"));
@@ -116,10 +120,14 @@ int idlok(WINDOW *win, bool bf)
     return OK;
 }
 
+/* link unit */
+
 void idcok(WINDOW *win, bool bf)
 {
     PDC_LOG(("idcok() - called\n"));
 }
+
+/* link unit */
 
 void immedok(WINDOW *win, bool bf)
 {
@@ -128,6 +136,8 @@ void immedok(WINDOW *win, bool bf)
     if (win)
         win->_immed = bf;
 }
+
+/* link unit */
 
 int leaveok(WINDOW *win, bool bf)
 {
@@ -143,12 +153,16 @@ int leaveok(WINDOW *win, bool bf)
     return OK;
 }
 
+/* link unit */
+
 int setscrreg(int top, int bottom)
 {
     PDC_LOG(("setscrreg() - called: top %d bottom %d\n", top, bottom));
 
     return wsetscrreg(stdscr, top, bottom);
 }
+
+/* link unit */
 
 int wsetscrreg(WINDOW *win, int top, int bottom)
 {
@@ -166,6 +180,8 @@ int wsetscrreg(WINDOW *win, int top, int bottom)
         return ERR;
 }
 
+/* link unit */
+
 int wgetscrreg(const WINDOW *win, int *top, int *bot)
 {
     PDC_LOG(("wgetscrreg() - called\n"));
@@ -179,6 +195,8 @@ int wgetscrreg(const WINDOW *win, int *top, int *bot)
     return OK;
 }
 
+/* link unit */
+
 int scrollok(WINDOW *win, bool bf)
 {
     PDC_LOG(("scrollok() - called\n"));
@@ -190,6 +208,8 @@ int scrollok(WINDOW *win, bool bf)
 
     return OK;
 }
+
+/* link unit */
 
 int raw_output(bool bf)
 {
@@ -203,6 +223,8 @@ int raw_output(bool bf)
     return OK;
 }
 
+/* link unit */
+
 bool is_cleared(const WINDOW *win)
 {
     PDC_LOG(("is_cleared() - called\n"));
@@ -213,6 +235,8 @@ bool is_cleared(const WINDOW *win)
     return win->_clear;
 }
 
+/* link unit */
+
 bool is_idlok(const WINDOW *win)
 {
     (void) win;
@@ -222,6 +246,8 @@ bool is_idlok(const WINDOW *win)
     return FALSE;
 }
 
+/* link unit */
+
 bool is_idcok(const WINDOW *win)
 {
     (void) win;
@@ -230,6 +256,8 @@ bool is_idcok(const WINDOW *win)
 
     return FALSE;
 }
+
+/* link unit */
 
 bool is_immedok(const WINDOW *win)
 {
@@ -241,6 +269,8 @@ bool is_immedok(const WINDOW *win)
     return win->_immed;
 }
 
+/* link unit */
+
 bool is_leaveok(const WINDOW *win)
 {
     PDC_LOG(("is_leaveok() - called\n"));
@@ -250,6 +280,8 @@ bool is_leaveok(const WINDOW *win)
 
     return win->_leaveit;
 }
+
+/* link unit */
 
 bool is_scrollok(const WINDOW *win)
 {

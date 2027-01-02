@@ -101,9 +101,9 @@ initscr
 
 #include <stdlib.h>
 
-char ttytype[128];
+/* link unit */
 
-const char *_curses_notice = "PDCurses " PDC_VERDOT " - " __DATE__;
+char ttytype[128];
 
 SCREEN *SP = (SCREEN*)NULL;           /* curses variables */
 WINDOW *curscr = (WINDOW *)NULL;      /* the current screen image */
@@ -115,8 +115,7 @@ int TABSIZE = 8;
 
 MOUSE_STATUS Mouse_status;
 
-extern RIPPEDOFFLINE linesripped[5];
-extern char linesrippedoff;
+SLK_HOOKS *PDC_slk = (SLK_HOOKS *)NULL;
 
 WINDOW *initscr(void)
 {
@@ -181,7 +180,8 @@ WINDOW *initscr(void)
     wattrset(SP->lastscr, (chtype)(-1));
     werase(SP->lastscr);
 
-    PDC_slk_initialize();
+    if (PDC_slk)
+        (*PDC_slk->initialize)();
     if (SP->slklines && !SP->slk_winptr)
         goto failed;
     LINES -= SP->slklines;
@@ -191,7 +191,8 @@ WINDOW *initscr(void)
 
     for (i = 0; i < linesrippedoff; i++)
     {
-        int row = linesripped[i].line < 0 ? LINES - 1 : SP->linesrippedoffontop++;
+        int row = linesripped[i].line < 0 ?
+                  SP->linesrippedoffontop + LINES - 1 : SP->linesrippedoffontop++;
         ripped[i] = newwin(1, COLS, row, 0);
         if (!ripped[i])
             goto failed;
@@ -272,6 +273,8 @@ WINDOW *Xinitscr(int argc, char **argv)
 }
 #endif
 
+/* link unit */
+
 int endwin(void)
 {
     PDC_LOG(("endwin() - called\n"));
@@ -286,6 +289,8 @@ int endwin(void)
     return OK;
 }
 
+/* link unit */
+
 bool isendwin(void)
 {
     PDC_LOG(("isendwin() - called\n"));
@@ -293,12 +298,16 @@ bool isendwin(void)
     return SP ? !(SP->alive) : FALSE;
 }
 
+/* link unit */
+
 SCREEN *newterm(const char *type, FILE *outfd, FILE *infd)
 {
     PDC_LOG(("newterm() - called\n"));
 
     return initscr() ? SP : NULL;
 }
+
+/* link unit */
 
 SCREEN *set_term(SCREEN *new)
 {
@@ -308,6 +317,8 @@ SCREEN *set_term(SCREEN *new)
 
     return (new == SP) ? SP : NULL;
 }
+
+/* link unit */
 
 void delscreen(SCREEN *sp)
 {
@@ -320,7 +331,8 @@ void delscreen(SCREEN *sp)
     free(SP->c_buffer);
     free(SP->atrtab);
 
-    PDC_slk_free();     /* free the soft label keys, if needed */
+    if (PDC_slk)
+        (*PDC_slk->release)();   /* free the soft label keys, if needed */
 
     delwin(stdscr);
     delwin(curscr);
@@ -336,6 +348,8 @@ void delscreen(SCREEN *sp)
     free(SP);
     SP = (SCREEN *)NULL;
 }
+
+/* link unit */
 
 int resize_term(int nlines, int ncols)
 {
@@ -370,8 +384,8 @@ int resize_term(int nlines, int ncols)
 
         wmove(SP->slk_winptr, 0, 0);
         wclrtobot(SP->slk_winptr);
-        PDC_slk_initialize();
-        slk_noutrefresh();
+        (*PDC_slk->initialize)();
+        (*PDC_slk->refresh)();
     }
 
     touchwin(stdscr);
@@ -380,6 +394,8 @@ int resize_term(int nlines, int ncols)
     return OK;
 }
 
+/* link unit */
+
 bool is_termresized(void)
 {
     PDC_LOG(("is_termresized() - called\n"));
@@ -387,10 +403,16 @@ bool is_termresized(void)
     return SP->resized;
 }
 
+/* link unit */
+
+const char *_curses_notice = "PDCurses " PDC_VERDOT " - " __DATE__;
+
 const char *curses_version(void)
 {
     return _curses_notice;
 }
+
+/* link unit */
 
 void PDC_get_version(PDC_VERSION *ver)
 {
@@ -421,6 +443,8 @@ void PDC_get_version(PDC_VERSION *ver)
     ver->csize = sizeof(chtype);
     ver->bsize = sizeof(bool);
 }
+
+/* link unit */
 
 int set_tabsize(int tabsize)
 {
