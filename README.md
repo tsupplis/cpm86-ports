@@ -68,7 +68,9 @@ Ancillary goals:
 <p align="center">
 <img src="images/xlisp.png" alt="xlisp" width="48%">
 <img src="images/vtl2.png" alt="VTL-2 interpreter" width="48%">
-<br><sub>xlisp &nbsp;·&nbsp; vtl2</sub>
+<br><sub>xlisp &nbsp;·&nbsp; vtl2</sub><br>
+<img src="images/apple1.png" alt="Apple 1 running a program in Integer BASIC" width="48%">
+<br><sub>apple1</sub>
 </p>
 
 | Project | What | From | License |
