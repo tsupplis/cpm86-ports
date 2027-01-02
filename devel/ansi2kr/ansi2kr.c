@@ -98,7 +98,7 @@
 #define CPMEOF 0x1a	/* CP/M End-of-text-file marker */
 
 #define MAXBLEN 2000
-#define LINEMAX 500
+#define LINEMAX 500 /* longer lines are converted in pieces */
 #define WORDLENMAX 100
 
 int Noregalof;	 /* -p option.for MSX-C.
@@ -320,6 +320,53 @@ int iskuuhaku(a)char a;
 }
 
 
+/* length of the quoted text or comment at s, 0 if there is none.
+an unfinished quote is an ordinary character. */
+int quotelen(s)char *s;
+{
+  int i;
+
+  if(s[0] == '/' && s[1] == '*'){
+    for(i=2;s[i] != 0;++i){
+      if(s[i] == '*' && s[i+1] == '/'){
+        return i + 2;
+      }
+    }
+    return i;
+  }
+  if(s[0] != 0x22 /* " */ && s[0] != 0x27 /* ' */){
+    return 0;
+  }
+  for(i=1;s[i] != 0;++i){
+    if(s[i] == s[0]){
+      return i + 1;
+    }
+    if(s[i] == 0x5c /* backslash */ && s[i+1] != 0){
+      ++i;
+    }
+  }
+  return 0;
+}
+
+/* can the "(" at s[i] start a cast? not in "sizeof(int)" or "f(int)" */
+int iscast(s,i)char *s;int i;
+{
+  int end;
+
+  while(i > 0 && iskuuhaku(s[i-1])){
+    --i;
+  }
+  end = i;
+  while(i > 0 && iscmoji(s[i-1])){
+    --i;
+  }
+  s += i;
+  end -= i;
+  return end == 0 || (end == 6 && str2ncmp(s,"return",6) == 0) ||
+         (end == 4 && str2ncmp(s,"case",4) == 0) ||
+         (end == 4 && str2ncmp(s,"else",4) == 0);
+}
+
 /* (Japanese)
 char mojiretsu kara zengo ni rinsetsu sita eisuu to _ wo
 fukumanai mojiretsu wo kensaku shite ichi wo kaesu.
@@ -331,6 +378,7 @@ if not found return -1;
 "ancdef eg" search "def" not found.
 "anc def eg" search "def" found.
 s/\<src\>/dst/g
+Quoted text and comments are not searched.
 */
 int srch_tango_a(s,u,lenm)char *s;char *u;int *lenm;
 {
@@ -365,13 +413,18 @@ int srch_tango_a(s,u,lenm)char *s;char *u;int *lenm;
     if(s[i] == 0){
       break;
     }
+    a = quotelen(&s[i]);
+    if(a > 0){
+      i += a;
+      continue;
+    }
     if(s[i] == u[0]){
       if(i > 0){
-        if(s[i-1] == 0x22 /* " */){
-          break;
-        }
-        else
         if(kkmf){
+          if(iscast(s,i) == 0){
+            ++i;
+            continue;
+          }
         }
         else
         if(iskuuhaku(s[i-1]) || s[i-1] == '(' ||
@@ -383,10 +436,6 @@ int srch_tango_a(s,u,lenm)char *s;char *u;int *lenm;
           continue;
         }
       }
-      if(s[i+len] == 0x22 /* " */){
-        break;
-      }
-
       if(kkgf){
       }
       else
@@ -657,8 +706,32 @@ int katack(yk)char *yk;
   return 0;
 }
 
+/* "a[10],argv[]" to "a,argv" */
+void del_dims(str)char *str;
+{
+  char *out;
+  int depth;
+
+  out = str;
+  depth = 0;
+  while(*str){
+    if(*str == '['){
+      ++depth;
+    }
+    if(depth == 0){
+      *out++ = *str;
+    }
+    if(*str == ']'){
+      --depth;
+    }
+    ++str;
+  }
+  *out = 0;
+}
+
 void chg_center(str)char *str;
 {
+  del_dims(str);
   repl_a_all(str,"&"," ");
   repl_a_all(str,"*"," ");
   repl_ta_all(str,"void","");
@@ -794,6 +867,7 @@ int ssub2(ac,ep,head,word,buf,wordbuf)int ac;char *ep;char *head;char *word;char
     lef = getword(ep,word);
     if(lef != 1 && lef != 2 && lef != 5){
       /* not function */
+      puts_p(buf);
       return -1;
     }
     if(katack(word) == 0){
@@ -861,7 +935,7 @@ int syorisub(head,word,buf,tmpbuf)char *head;char *word;char *buf;char *tmpbuf;
   int lef;
   char *ep;
   int nlen,ac;
-  char wordbuf[100];
+  char wordbuf[WORDLENMAX+1];
 
   stunif = 0; /* struct or union */
   ac = strlen(word);
@@ -943,11 +1017,11 @@ int syori(str)char *str;
   int kf; 
   char *p;
   char *kk1,*kk2;
-  char head[200]; /* "int func_name" */
-  char center[200]; /* "int a,int b" */
-  char bottom[200]; /* "{" or ";" */
-  char tmpbuf[500];
-  char word[100];
+  char head[LINEMAX]; /* "int func_name" */
+  char center[LINEMAX]; /* "int a,int b" */
+  char bottom[LINEMAX]; /* "{" or ";" */
+  char tmpbuf[LINEMAX];
+  char word[WORDLENMAX+1];
 
   buf = str;
   vdf = 0;
@@ -1180,7 +1254,7 @@ int main(argc,argv)int argc;char **argv;
   char *outfile;
   int i;
   int fer,fnc;
-  char buf[LINEMAX * 2 +20];
+  char buf[LINEMAX];
   int saisyo;
 
   Voidf = 0;	/* delete "void" mode off */
@@ -1227,7 +1301,7 @@ int main(argc,argv)int argc;char **argv;
       }
     }
 
-    if(fnc > 2){
+    if(fnc < 1 || fnc > 2){
         setumei();
         return -1;
     }
@@ -1265,7 +1339,7 @@ int main(argc,argv)int argc;char **argv;
   fer = 0;
   while(1){
     buf[0] = 0;
-    if(0 == fgets(buf,WORDLENMAX,fp)){
+    if(0 == fgets(buf,LINEMAX,fp)){
       fer = 1;
       if(buf[0] == 0){
         break;
@@ -1324,7 +1398,11 @@ int main(argc,argv)int argc;char **argv;
 
   fprintf(stderr,"\n");
   if(Outf){
-    fclose(Outp);
+    i = ferror(Outp);
+    if(fclose(Outp) != 0 || i){
+      fprintf(stderr,"Error: can't write output file[%s]\n",outfile);
+      return -1;
+    }
     fprintf(stderr,"Output K&R C source.[%s]\n",outfile);
   }
   return 0;

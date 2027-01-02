@@ -539,6 +539,7 @@
             <sexpr>     starting position
             <lexpr>     optional length (default is rest of string)
             returns     substring starting at <sexpr> for <lexpr>
+            a start before 1 or a negative length is an error
 
         (ascii <expr>)  NUMERIC VALUE OF CHARACTER
             <expr>      string expression
@@ -663,6 +664,7 @@
         (/ <expr>...)   DIVIDE A LIST OF VALUES
             <expr>      expressions to be divided
             returns     the result of the division
+            dividing by zero is an error
 
         (% <expr>...)   MODulus A LIST OF VALUES
             <expr>      expressions to be MODulused

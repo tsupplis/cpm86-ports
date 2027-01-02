@@ -30,20 +30,39 @@ struct direct	db;
 # endif
 #endif
 
+static FILE	*loadfp;		/* File being loaded */
+
 /*
- * Load a focal script file into memory.
+ * Close the file being loaded, if any.
+ */
+void endload()
+{
+	if (loadfp != NULL)
+		fclose(loadfp);
+	loadfp = NULL;
+}
+
+/*
+ * Replace the program with a focal script file.
+ * This ends a running program, whose text is gone.
+ * Lines are read into the command buffer, where `diag'
+ * shows them. `p' may point there too. An error leaves
+ * the file open for `endload'.
  */
 void loadfile(p)
 char	*p;
 {
 	struct line	*lp1;
 	struct line	*lp2;
-	char	*sctp;
-	FILE	*fp;
 	int	c;
+	int	got;
 
-	if ((fp=fopen(p, "r")) == NULL)
+	if ((loadfp=fopen(p, "r")) == NULL)
 		diag("Cannot open");
+	while (control != NULL)
+		popdo();
+	mode = C_TOP;
+	clp = NULL;
 	lp1 = line;
 	while (lp1 != NULL) {
 		lp2 = lp1->l_fp;
@@ -51,17 +70,21 @@ char	*p;
 		lp1 = lp2;
 	}
 	line = NULL;
-	sctp = ctp;
-	while (getline(abuf, fp) != 0) {
-		ctp = abuf;
+	while ((got = getline(cbuf, NLINE, loadfp)) != 0) {
+		ctp = cbuf;
+		if (got < 0) {
+			cbuf[0] = 0;
+			diag("Line too long");
+		}
 		if ((c=getnb()) != 0) {
 			if (isdigit(c) == 0)
 				diag("Direct line in call");
 			inject(c);
 		}
 	}
-	fclose(fp);
-	ctp = sctp;
+	endload();
+	cbuf[0] = 0;
+	ctp = cbuf;
 }
 
 /*
@@ -180,7 +203,9 @@ void library()
 		if ((fp=fopen(p, "w")) == NULL)
 			diag("Cannot create");
 		save(NULL, fp);
-		fclose(fp);
+		c = ferror(fp);
+		if (fclose(fp)!=0 || c!=0)
+			diag("Write error");
 		break;
 	}
 }

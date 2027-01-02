@@ -27,7 +27,7 @@ make test     # assembles the programs in test/ under emu2 and compares them
 make clean
 ```
 
-The Aztec compiler cannot hold the 260-entry instruction table in its string
+The Aztec compiler cannot hold the 269-entry instruction table in its string
 space, so the table is kept outside the program:
 
 ```
@@ -78,6 +78,9 @@ emu2 tinasm.cmd -f bin input.asm -o input.out
 * The exit code is not seen by `emu2`, because it does not implement BDOS 108.
   Errors are printed on the console and the output file is removed.
 * After 128 errors the assembly is aborted.
+* A source, `%include` or `incbin` file cannot also be the output or listing.
+* Code must end at or below address 0xffff. A negative `times` count also
+  fails this check.
 
 ## Supported source syntax
 
@@ -100,7 +103,6 @@ These NASM features are not handled:
 
 * `bits 16`, `%define`, `%macro`, `struc`
 * `$$` and labels such as `s$$`
-* the `jae`, `jna`, `jnae` aliases
 * segment overrides inside the brackets, such as `[ss:bp+si+5]`
 * forms such as `word msg` as an operand
 * a backtick or apostrophe inside a comment
@@ -123,6 +125,9 @@ repository. They are tracked in git.
 `include` and `hello` use `-f cmd`. The others are real programs: `basic`,
 `os`, `bricks`, `fbird`, `invaders`, `pillman` and `rogue`.
 
+[`test.py`](test.py) checks the error messages, the address range and that
+sources are never overwritten.
+
 ## Files
 
 | File                    | Purpose                                              |
@@ -133,4 +138,5 @@ repository. They are tracked in git.
 | `cmdseg.h`, `util.lib`  | `cmdseg` API, symlinks to `../../util/`.                |
 | `Makefile`              | `all`, `test`, `clean`.                              |
 | `runtest.sh`            | Runs one test and compares against its reference.    |
+| `test.py`               | Checks errors, limits and file safety.               |
 | `test/`                 | Sources and reference images.                        |

@@ -1,7 +1,7 @@
 CC = aztec43_acc
 CFLAGS = -target=cpm86 -I. -squeeze
 ROOT = sheet.o view.o keys.o entry.o funcs.o dates.o finance.o format.o formula.o \
-       clip.o cells.o eval.o sylk.o overlay.o fsave.o
+       clip.o cells.o eval.o sylk.o overlay.o fsave.o crc32.o
 PARTS = slkread.o slkwrite.o slkexpr.o editovr.o fill.o structur.o rewrite.o paste.o report.o style.o csv.o
 OVERLAYS = shsylk.ovr shedit.ovr shutil.ovr
 
@@ -35,6 +35,9 @@ overlay.o: overlay.c sheet.h Makefile
 %.o: %.c sheet.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+crc32.o: crc32.asm
+	$(CC) -c -o $@ $<
+
 sheet.o entry.o keys.o: conio.h keys.h
 sheet.o entry.o: entry.h colors.h
 sheet.o view.o: view.h
@@ -49,6 +52,7 @@ sheet.o overlay.o sylk.o clip.o slkread.o slkwrite.o editovr.o fill.o structur.o
 keys.o fsave.o: util.h
 cells.o: cmdseg.h
 sheet.o sylk.o report.o slkread.o slkwrite.o slkexpr.o fsave.o: fsave.h
+fsave.o: crc32.h
 
 clean:
 	rm -f $(ROOT) $(PARTS) $(OVERLAYS) sheet.cmd sheetnew.cmd sheetnew.rsm newsylk.ovr newedit.ovr newutil.ovr

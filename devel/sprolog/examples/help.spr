@@ -361,7 +361,7 @@
 )
 (info rand ((integer variable)(integer))
 	("Unifies first argument with a pseudo-random integer "
-	 "less than second argument."
+	 "less than or equal to second argument."
  	"Not very random (not my fault!)."
 	)
 	()

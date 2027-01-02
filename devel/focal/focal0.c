@@ -51,7 +51,7 @@ author
 #endif
 #endif
 
-char	cbuf[128];			/* Command buffer */
+char	cbuf[NLINE];			/* Command buffer */
 char	abuf[128];			/* Ask buffer */
 char	*ctp;				/* Current text pointer */
 struct	line	*line;			/* Line list header */
@@ -112,14 +112,16 @@ char *argv[];
 		}
 	}
 
-	setjmp(env);
+	/* An error returns here. Do not start the file again. */
+	if (setjmp(env) != 0) {
+		filename = NULL;
+		endload();
+	}
 	catchcc();
 
 	if (filename != NULL) {
 		loadfile(filename);
-		filename = NULL;
 		if (run) {
-			run = 0;
 			mode = C_TOP;
 			if ((clp = line) != NULL) {
 				ctp = clp->l_text;
@@ -225,7 +227,8 @@ loop:
 	while ((c=getnb()) == ';')
 		;
 	if (c == 0) {
-		if (mode == C_FOR) {
+		/* When a loop ends, so does the body of the loop around it. */
+		while (mode == C_FOR) {
 			forsp->s_un.s_value += forstep;
 			if ((forstep>0.0 && forsp->s_un.s_value<=forlimit)
 			||  (forstep<0.0 && forsp->s_un.s_value>=forlimit)) {
@@ -608,23 +611,47 @@ void popfor()
 
 
 /*
+ * Nonzero if a "for" in progress is
+ * controlling the variable.
+ */
+int looping(sp)
+struct sym *sp;
+{
+	struct control *cp;
+
+	if (mode==C_FOR && forsp==sp)
+		return (1);
+	for (cp = control; cp != NULL; cp = cp->c_fp)
+		if (cp->c_mode==C_FOR && cp->c_sp==sp)
+			return (1);
+	return (0);
+}
+
+/*
  * Dig in the control stack,
  * looking for "for" stack entries that
  * are controlling the variable whose symbol
  * table entry is pointed to by `sp'. Rip
  * them out. This makes everything work out
  * if you "go" out of a loop and then "for"
- * on the same variable.
+ * on the same variable. The text position does
+ * not change.
  */
 void clearfors(sp)
 struct	sym	*sp;
 {
 	struct	control	*cp1;
 	struct	control	*cp2;
+	struct	line	*slp;
+	char	*stp;
 
-	if (mode==C_FOR && forsp==sp)
+	if (mode==C_FOR && forsp==sp) {
+		stp = ctp;
+		slp = clp;
 		popfor();
-	else {
+		ctp = stp;
+		clp = slp;
+	} else {
 		cp1 = NULL;
 		cp2 = control;
 		while (cp2 != NULL) {
@@ -693,17 +720,32 @@ int	c;
 }
 
 
-int getline(cp, fp)
+/*
+ * Read a line of text without its
+ * line end, which is LF or CR LF. Ctrl-Z ends the file,
+ * and so does a NUL, which can also pad a CP/M record.
+ * Return 1 for a line, 0 at the end of the file and
+ * -1 if the line does not fit in `size' characters.
+ */
+int getline(cp, size, fp)
 char *cp;
+int size;
 FILE *fp;
 {
-	int c;
+	int c, n = 0;
 
-	while ((c=getc(fp))!=EOF && c!='\n')
-		*cp++ = c;
-	if (c == EOF)
+	while ((c=getc(fp))!=EOF && c!=CTRLZ && c!=0 && c!='\n') {
+		if (n == size)
+			return (-1);
+		cp[n++] = c;
+	}
+	if (c!='\n' && n==0)
 		return (0);
-	*cp = 0;
+	if (n!=0 && cp[n-1]=='\r')
+		--n;
+	if (n == size)
+		return (-1);
+	cp[n] = 0;
 	return (1);
 }
 
@@ -781,9 +823,10 @@ FILE *fp;
 		if (lp==NULL || lp->l_gno!=lnop->ln_gno)
 			diag("Line not found");
 		if (lnop->ln_type == LN_LINE) {
-			while (lp!=NULL && lp->l_lno!=lnop->ln_lno)
+			while (lp!=NULL && lp->l_gno==lnop->ln_gno
+			&& lp->l_lno!=lnop->ln_lno)
 				lp = lp->l_fp;
-			if (lp == NULL)
+			if (lp==NULL || lp->l_gno!=lnop->ln_gno)
 				diag("Line not found");
 		}
 	}
@@ -802,18 +845,25 @@ FILE *fp;
 	}
 }
 
+/*
+ * Erase the variables. The built-in
+ * functions stay, and so do the variables that
+ * control a loop in progress.
+ */
 void erasesyms()
 {
-	struct sym *sp1, *sp2;
+	struct sym *sp, **spp;
 	int	i;
 	
-	for (i = 0; i < N_HASH; ++i) {
-		sp1 = sym[i];
-		sym[i] = NULL;
-		while (sp1 != NULL) {
-			sp2 = sp1->s_fp;
-			free((char *) sp1);
-			sp1 = sp2;
+	for (i = 0; i <= N_HASH; ++i) {
+		spp = &sym[i];
+		while ((sp = *spp) != NULL) {
+			if (sp->s_type==S_FUNC || looping(sp))
+				spp = &sp->s_fp;
+			else {
+				*spp = sp->s_fp;
+				free((char *) sp);
+			}
 		}
 	}
 }

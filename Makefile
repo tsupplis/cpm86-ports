@@ -30,11 +30,11 @@ libraries:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter $(addprefix %/,agenda dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort comm join awk tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry rock rubble sluice spacewar sheet sweep sprolog),$(SUBDIRS))
+TEST_SUBDIRS=$(filter $(addprefix %/,agenda dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort comm join awk tinasm tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry rock rubble sluice spacewar sheet sweep sprolog ansi2kr setboot),$(SUBDIRS))
 
 test: libraries
 	python3 tools/test-makefiles.py
-	python3 tools/run-tests.py --make "$(MAKE)" $(TEST_SUBDIRS)
+	python3 tools/run-tests.py --make "$(MAKE)" common $(TEST_SUBDIRS)
 
 # Package the CP/M programs from each project's all target. Most programs
 # share their directory name; list the exceptions and companion files here.
@@ -111,7 +111,7 @@ dist/disks.zip: $(IMAGES)
 	mv "$$stage/$(@F)" "$@"
 
 clean:
-	for d in $(SUBDIRS); do \
+	for d in common $(SUBDIRS); do \
 		$(MAKE) -j1 -C $$d $@ || exit $$?; \
 	done
 	rm -f tmp.img $(ARCHIVES) $(IMAGES) dist/disks.zip

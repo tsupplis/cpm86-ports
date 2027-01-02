@@ -121,6 +121,7 @@ msg_activated           db      'Primary partition activated; MBR write verified
 msg_reboot              db      'Rebooting...',13,10,'$'
 
 ; Errors.
+err_system              db      'SETBOOT needs CP/M-86 1.1, CCP/M-86 3.1 or DOS.',13,10,'$'
 err_args                db      'Invalid parameters.',13,10,'$'
 err_read                db      'Cannot read MBR: disk absent or BIOS read error.',13,10,'$'
 err_disk                db      'Physical disk does not exist.',13,10,'$'
@@ -488,6 +489,7 @@ unknown_os:
 ; ----------------------------------------------------------------------
 ; Launch personality and disk backend are separate decisions. These are
 ; the existing CP/M-86 1.1 and CCP/M-86 3.1 IBM PC backend requirements.
+; Another BDOS version gets a message through the common failure exit.
 ; ----------------------------------------------------------------------
 select_backend:
                         cmp     os_kind,OS_DOS
@@ -511,7 +513,8 @@ probe_concurrent:
 backend_ready:
                         ret
 backend_unknown:
-                        jmp     near ptr unknown_os
+                        mov     dx,offset err_system
+                        jmp     near ptr failure
 ; Bounded command-tail parser. FCBs are deliberately ignored: CP/M can
 ; interpret a drive token while constructing its default FCBs.
 

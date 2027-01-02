@@ -123,3 +123,80 @@ with tempfile.TemporaryDirectory() as work:
                             input=b"(quit)\n", capture_output=True, timeout=10, check=True)
     assert b"Parse error" in result.stdout and b"left/*middle*/right" in result.stdout, result.stdout
     print("PASS failed consult preserves clauses and quoted comment delimiters")
+
+
+def session(queries, program="(f 1)\n", command=None):
+    """Load a program, type the queries and return everything printed.
+
+    The console splits typed lines at 128 characters; longer text goes in the program.
+    """
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work)
+        (folder / "sprolog.ini").write_bytes((ROOT / "sprolog.ini").read_bytes())
+        (folder / "t.spr").write_bytes(program.encode("latin-1"))
+        text = "\n".join(queries) + "\n(quit)\n"
+        result = subprocess.run(["emu2", str(command or ROOT / "sprolog.cmd"), "T.SPR"],
+                                cwd=folder, input=text.encode("latin-1"),
+                                capture_output=True, timeout=20)
+        output = (result.stdout + result.stderr).decode("latin-1").replace("\r", "")
+        return output
+
+
+ALIVE = '(writes "STILL ALIVE")'
+LONG_WORD = "a" * 511 + "b" * 89
+# A goal marked False must fail; every other goal must succeed.
+GOALS = {
+    "random number below a negative limit": ("(rand X -1)", False),
+    "random number up to zero": ("(rand 0 0)", True),
+    "asserta at position 2 of an empty predicate": ("(asserta (zz 99) 2)", False),
+    "string from a real": ('(string_from 2.5 "2.500000")', True),
+    "string_nth first": ('(string_nth 1 "abc" 97)', True),
+    "string_nth last": ('(string_nth 3 "abc" 99)', True),
+    "string_nth zero": ('(string_nth 0 "abc" X)', False),
+    "string_nth past the end": ('(string_nth 5 "abc" X)', False),
+    "string_nth does not wrap at 64K": ('(string_nth 65537 "abc" X)', False),
+    "string_suffix": ('(string_suffix 2 "abc" "bc")', True),
+    "string_suffix empty": ('(string_suffix 4 "abc" "")', True),
+    "string_suffix past the end": ('(string_suffix 5 "abc" X)', False),
+}
+for name, (goal, succeeds) in GOALS.items():
+    tested = goal if succeeds else f"(not {goal})"
+    output = session([f'({tested}(writes "AS EXPECTED"))', ALIVE])
+    assert "AS EXPECTED" in output and "STILL ALIVE" in output and "Bye ..." in output, (name, output)
+    print("PASS", name)
+
+# The word is read back from the program file, after "(f".
+output = session(['((see "t.spr")(read_word F)(read_word X)(read_word Y)(seen)',
+                  '(writes X)(nl)(writes Y)(nl))', ALIVE], f"(f {LONG_WORD} )\n")
+assert "\n" + "a" * 511 + "\n" + "b" * 89 + "\n" in output, output
+assert "STILL ALIVE" in output, output
+print("PASS read_word splits a word longer than its buffer")
+
+# Sums of 8-bit characters and of long names once gave negative hash indexes.
+# One name for each remainder from 1 to 102 reaches every such index.
+NAMES = ["a" + chr(low) + chr(high) for high in (0x90, 0xC8) for low in range(0xA0, 0xD3)]
+output = session(["(check)", "(known " + NAMES[0] + ")", ALIVE],
+                 "".join(f"(known {name})\n" for name in NAMES)
+                 + "((long " + "z" * 300 + "))\n((check)"
+                 + "".join(f"(known {name})" for name in NAMES)
+                 + "(long " + "z" * 300 + ')(writes "ALL KNOWN"))\n')
+assert "ALL KNOWN" in output and "STILL ALIVE" in output and "Bye ..." in output, output
+print("PASS names of 8-bit characters and of 300 letters")
+
+output = session(["(consult 5)", ALIVE])
+assert "argument 1 of consult bad should be atom or string" in output, output
+print("PASS argument error names the argument and the predicate")
+
+output = session(['(rplus 1 2.0 X)', ALIVE])
+assert "argument 1 of rplus should be of type real" in output and "STILL ALIVE" in output, output
+print("PASS type error on a real argument")
+
+# Runaway recursion ends the query, not the session and its loaded clauses.
+# The query has alternatives, so the overflow also follows a first answer.
+RECURSION = "(deep first)\n((deep X)(deep2 X))\n((deep2 X)(deep2 (a X))(eq 1 1))\n(f 1)\n"
+for answers in ["n"], ["y", "n"]:  # "n" also stops the paged dump
+    output = session(["(deep2 x)", *answers, "(deep X)", "y", *answers, "(f X)", ALIVE], RECURSION)
+    assert output.count("overflow") == 2 and "X = first" in output, output
+    assert "X = 1" in output and "STILL ALIVE" in output and "Bye ..." in output, output
+    assert ("((deep2" in output) == (answers[0] == "y"), output
+    print("PASS stack overflow returns to the prompt, dump", answers[0])

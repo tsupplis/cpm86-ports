@@ -8,6 +8,8 @@
 /* NNODES	number of nodes to allocate in each request */
 /* TDEPTH	trace stack depth */
 /* KEYMAPCLASS	define to include the 'Keymap' class */
+/* STKRSV	bytes of stack that the heap always leaves free */
+/* STKMIN	bytes of stack needed to go one level deeper */
 
 /* for the VAX-11 C compiler */
 #ifdef vms
@@ -49,6 +51,8 @@
 #define KEYMAPCLASS
 #define NNODES	200
 #define TDEPTH	100
+#define STKRSV	6144
+#define STKMIN	1024
 #define kbin()		bdos(6,0xFF)
 /*#define malloc		alloc
 #define strchr		index*/

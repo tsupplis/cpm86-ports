@@ -112,14 +112,18 @@ static struct node *substr(args)
     /* make sure there aren't any more arguments */
     xllastarg(arg.n_ptr);
 
-    /* don't take more than exists */
-    if (start + forlen > srclen)
-	forlen = srclen - start + 1;
+    /* positions count from one */
+    if (start < 1 || forlen < 0)
+	xlfail("bad substring range");
 
     /* if start beyond string -- return null string */
     if (start > srclen) {
 	start = 1;
 	forlen = 0; }
+
+    /* don't take more than exists */
+    else if (forlen > srclen - start + 1)
+	forlen = srclen - start + 1;
 	
     /* create return node */
     val.n_ptr = newnode(STR);

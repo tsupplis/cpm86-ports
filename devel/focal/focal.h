@@ -16,6 +16,8 @@
 
 #define	FUNCTIONS			/* enable functions */
 #define	NID	16			/* # characters in id */
+#define	NLINE	128			/* # characters in a line, with the NUL */
+#define	CTRLZ	26			/* End of a CP/M text file */
 
 struct	line
 {

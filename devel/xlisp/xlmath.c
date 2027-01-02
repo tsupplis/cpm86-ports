@@ -54,7 +54,11 @@ static struct node *mul(args)
 static int xdiv(val,arg)
   int val,arg;
 {
-    return (val / arg);
+    if (arg == 0)
+	xlfail("division by zero");
+
+    /* the quotient of the smallest integer does not fit and would trap */
+    return (arg == -1 ? -val : val / arg);
 }
 static struct node *div(args)
   struct node *args;
@@ -66,7 +70,9 @@ static struct node *div(args)
 static int xmod(val,arg)
   int val,arg;
 {
-    return (val % arg);
+    if (arg == 0)
+	xlfail("division by zero");
+    return (arg == -1 ? 0 : val % arg);
 }
 static struct node *mod(args)
   struct node *args;
@@ -380,7 +386,8 @@ static struct node *compare(args,funct)
     if (type1 == STR && type2 == STR)
 	cmp = strcmp(arg1.n_ptr->n_str,arg2.n_ptr->n_str);
     else if (type1 == INT && type2 == INT)
-	cmp = arg1.n_ptr->n_int - arg2.n_ptr->n_int;
+	cmp = arg1.n_ptr->n_int < arg2.n_ptr->n_int ? -1 :
+	      arg1.n_ptr->n_int > arg2.n_ptr->n_int;
     else
 	cmp = arg1.n_ptr - arg2.n_ptr;
 

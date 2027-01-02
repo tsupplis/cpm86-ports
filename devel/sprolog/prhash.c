@@ -23,8 +23,8 @@ atom_ptr_t intern(), make_atom(); /* forward declaration */
 int hash(s)
 char *s;
 {
-	int ret = 0;
-	while(*s)ret += *s++;
+	unsigned ret = 0;
+	while(*s)ret += *s++ & 0xff;
 	return(ret % HASHSIZE);
 }
 

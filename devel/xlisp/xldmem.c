@@ -28,6 +28,22 @@ int anodes,nnodes,nsegs,nfree,gccalls;
 static struct segment *segs;
 static struct node *fnodes;
 
+/* xlstkcheck - fail before the stack runs into the heap */
+xlstkcheck()
+{
+#ifdef STKMIN
+    extern char *sbrk();
+    char *top;
+
+    /* sbrk fails if the stack is closer to the heap than the margin */
+    rsvstk(STKMIN);
+    top = sbrk(0);
+    rsvstk(STKRSV);
+    if (top == (char *)-1)
+	xlfail("evaluation too deep");
+#endif
+}
+
 /* newnode - allocate a new node */
 struct node *newnode(type)
   int type;
@@ -420,6 +436,11 @@ static struct node *fmem(args)
 /* xldmeminit - initialize the dynamic memory module */
 xldmeminit()
 {
+#ifdef STKRSV
+    /* keep the heap away from the stack */
+    rsvstk(STKRSV);
+#endif
+
     /* setup the default number of nodes to allocate */
     anodes = NNODES;
     nnodes = nsegs = nfree = gccalls = 0;

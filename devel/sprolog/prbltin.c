@@ -1164,13 +1164,14 @@ Pbody_clause()
 /*****************************************************************************
                         (read_word <output_word:variable>)
                         (read_word <output_word:string>)
- Reads a string. 
+ Reads a string. A word longer than Read_buffer is read in several pieces.
  The use of fscanf would have been too rudimentary.
  *****************************************************************************/
 
 Pread_word()
 {
         extern char *Read_buffer;
+	extern int Max_Readbuffer;
 	extern int Ch;
 	char *s;
 
@@ -1203,6 +1204,13 @@ Pread_word()
 	  else
 	  if(isspace(Ch))
 		{
+		*s = '\0';
+		break;
+		}
+	  else
+	  if(s == Read_buffer + Max_Readbuffer - 1)
+		{
+		ungetachar();
 		*s = '\0';
 		break;
 		}
@@ -1546,7 +1554,7 @@ Pstring_from()
                 return(bind_string(2, Print_buffer));
 #ifdef REAL
         case REAL:
-                sprintf(Print_buffer, "%ld", NODEPTR_INT(nodeptr));
+                sprintf(Print_buffer, "%f", NODEPTR_REAL(nodeptr));
                 return(bind_string(2, Print_buffer));
 #endif
         case STRING:
@@ -1581,12 +1589,12 @@ Extract  the nth char of the string.
 Pstring_nth()
 {
         char *s;
-        int i;
+        integer i;
 
         ARG_INT(1, i);
-        if( i < 0)
-          return 0;
         ARG_STRING(2, s);
+        if(i < 1 || i > strlen(s))
+          return 0;
         return(bind_character(3, s[i - 1]));
 }
 
@@ -1599,12 +1607,12 @@ Extract the ascii code of the nth char of the string.
 Pstring_nth()
 {
         char *s;
-        int i;
+        integer i;
 
         ARG_INT(1, i);
-        if( i < 0)
-          return 0;
         ARG_STRING(2, s);
+        if(i < 1 || i > strlen(s))
+          return 0;
         return(bind_int(3, (integer)s[i - 1]));
 }
 #endif
@@ -1642,6 +1650,7 @@ Pstring_suffix()
         ARG_INT(1, offset);
         if ( offset < 1 )return 0;
         ARG_STRING(2, s);
+        if(offset - 1 > strlen(s))return 0;
         return(bind_string(3, s + (offset - 1) ));
 }
 
@@ -1729,6 +1738,7 @@ Prand()
 integer limit, randnum;
 
 ARG_INT(2, limit);
+if(limit < 0)return(0);
 
 randnum = (integer)rand() % (limit + 1);
 return(bind_int(1, randnum));

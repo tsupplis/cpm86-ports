@@ -73,7 +73,7 @@ Run `make` here to build `SWEEP.CMD` with Aztec C and the repository's
 `util.lib`. Run `make test` for the emu2 command tests. From the repository
 root, `make test-sweep-pce` boots the five bundled operating systems on
 disposable images and checks copied data outside the guest. The distribution
-places Sweep on `ports5.img`.
+places Sweep on `system-1.img`.
 
 `sweep.c` handles commands and copy messages. `names.c` owns the 8.3
 filename and mask rules used by the browser and disk backend. `browse.c`
@@ -84,4 +84,4 @@ mask to BDOS before allocating the snapshot. `console.c` handles text I/O.
 `copy.c` coordinates source validation and copying. `fsave.c` handles
 checksums, temporary names and rollback. `attrs.c` translates the file flags
 and checks kernel capabilities. `filelen.c` and `bdosver.asm` handle the
-last-record conventions. Each module builds from local source.
+last-record conventions. `crc32.asm` is a link to [common/](../../common/).

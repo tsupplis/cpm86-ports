@@ -157,8 +157,10 @@ static struct node *process(args)
 	/* flush pending output */
 	fflush(stdout);
 
-	/* get a character */
-	if ((ch = kbin()) < 0)
+	/* wait for a character -- zero means that no key is ready */
+	while ((ch = kbin()) == 0)
+	    ;
+	if (ch < 0)
 	    break;
 
 	/* put it in the key sequence */

@@ -59,9 +59,10 @@ classified:
         ret
 cpu_class_ endp
 
-; Scan F000:0000 through F000:FFFF for an uppercase ASCII signature.
-; A mismatch resumes one byte after the candidate. Never wrap a partial
-; match at the segment boundary. Preserve the C data segment throughout.
+; Search F000:0000 through F000:FFFF, ignoring case, for a signature of at
+; least two uppercase ASCII characters that starts with a letter. SCASB finds
+; each candidate, one pass per case of the first letter. Never wrap a partial
+; match at the segment boundary.
 rom_find_ proc near
         push    bp
         mov     bp,sp
@@ -72,37 +73,16 @@ rom_find_ proc near
         mov     ax,0f000h
         mov     es,ax
         mov     bx,[bp+4]
-        xor     di,di
-rom_next:
-        mov     si,bx
-        mov     dx,di
-rom_char:
-        mov     al,[si]
-        or      al,al
-        jz      rom_yes
-        mov     ah,es:[di]
-        cmp     ah,'a'
-        jb      rom_test
-        cmp     ah,'z'
-        ja      rom_test
-        sub     ah,32
-rom_test:
-        cmp     al,ah
-        jne     rom_miss
-        inc     si
-        inc     di
-        jnz     rom_char
-        cmp     byte ptr [si],0
-        je      rom_yes
-rom_miss:
-        mov     di,dx
-        inc     di
-        jnz     rom_next
-        xor     ax,ax
-        jmp     short rom_done
-rom_yes:
-        mov     ax,1
+        mov     al,[bx]
+        call    rom_scan
+        jz      rom_done
+        or      al,20h
+        call    rom_scan
 rom_done:
+        mov     ax,1
+        jz      rom_return
+        xor     ax,ax
+rom_return:
         pop     bx
         pop     di
         pop     si
@@ -110,5 +90,42 @@ rom_done:
         pop     bp
         ret
 rom_find_ endp
+
+; AL = first character as stored in the ROM, DS:BX = signature, ES = ROM.
+; Returns ZF set if found. Changes AH, CX, DL, SI, DI and BP.
+rom_scan proc near
+        cld
+        xor     di,di
+        mov     cx,0ffffh               ; the last byte cannot start a match
+rom_next:
+        repne scasb
+        jne     rom_end
+        mov     bp,di
+        mov     si,bx
+rom_char:
+        inc     si
+        mov     ah,[si]
+        or      ah,ah
+        jz      rom_end
+        or      di,di
+        jz      rom_miss
+        mov     dl,es:[di]
+        inc     di
+        cmp     dl,'a'
+        jb      rom_test
+        cmp     dl,'z'
+        ja      rom_test
+        sub     dl,32
+rom_test:
+        cmp     ah,dl
+        je      rom_char
+rom_miss:
+        mov     di,bp
+        or      cx,cx                   ; REPNE with CX=0 leaves the flags
+        jnz     rom_next
+        inc     cx                      ; clear ZF
+rom_end:
+        ret
+rom_scan endp
 codeseg ends
         end

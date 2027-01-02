@@ -44,7 +44,7 @@
 #define ADDRESS_DIFF(PTR1, PTR2) (char *)(PTR1) - (char *)(PTR2)
 typedef char *void_ptr_t;
 
-void alloc_err(), fatal_alloc_err(), clean_pred();
+void alloc_err(), fatal_alloc_err(), clean_pred(), abandon_query();
 
 #ifdef STATISTICS
 /* These numbers let you monitor how much the different 
@@ -443,6 +443,7 @@ pred_rec_ptr_t get_pred()
 
 /*******************************************************************************
 				alloc_err()
+ For the stacks that reset_zones() empties: ends the query.
  ******************************************************************************/
 void alloc_err(s)
 char *s;
@@ -455,11 +456,11 @@ char *s;
 	tty_pr_string(SEESTACK);
 	if(read_yes())
 	  dump_ancestors(Parent);
-	exit_term();
-	exit(1);
+	abandon_query();
 }
 /*******************************************************************************
 			fatal_alloc_err()
+ For the zones that are never emptied: ends the program.
  ******************************************************************************/
 void fatal_alloc_err(s)
 char *s;

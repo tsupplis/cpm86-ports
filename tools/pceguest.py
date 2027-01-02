@@ -19,6 +19,8 @@ class Guest:
         self.process = subprocess.Popen(
             ["pce-ibmpc", "-c", "test.cfg", "-t", "null", "-g", adapter],
             cwd=work,
+            # PCE's line editor adds escape codes to the prompt on other terminals.
+            env=dict(os.environ, TERM="dumb"),
             stdin=self.slave,
             stdout=self.slave,
             stderr=self.slave,

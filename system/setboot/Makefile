@@ -20,11 +20,14 @@ setboot.obj: setboot.asm
 	$(MASM) $(basename $@),$(basename $@)\;
 	[ -f $@ ]
 
+test: all
+	python3 ../../tools/setboot/test_setboot.py
+
 clean:
 	rm -rf *.obj *.bin *.com *.exe *.lst *.cmd
 
 # Standalone personality experiment; deliberately not part of SETBOOT's all.
-.PHONY: multios
+.PHONY: all test clean multios
 multios: multios.com multios.cmd
 
 multios.cmd: multios.com

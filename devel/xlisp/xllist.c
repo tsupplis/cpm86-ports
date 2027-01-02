@@ -241,9 +241,10 @@ static int xequal(arg1,arg2)
   struct node *arg1,*arg2;
 {
     /* compare the arguments */
+    xlstkcheck();
     if (xeq(arg1,arg2))
 	return (TRUE);
-    else if (xlistp(arg1) && xlistp(arg2))
+    else if (arg1 != 0 && arg2 != 0 && xlistp(arg1) && xlistp(arg2))
 	return (xequal(arg1->n_listvalue,arg2->n_listvalue) &&
 		xequal(arg1->n_listnext, arg2->n_listnext));
     else

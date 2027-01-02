@@ -8,7 +8,7 @@ DOS_LDFLAGS = -target=dos1 -lm
 OBJS = focal0.o focal1.o focal2.o focal3.o
 CMDS = focal.cmd focal.com
 
-.PHONY = all test clean
+.PHONY: all test clean
 
 all: $(CMDS)
 

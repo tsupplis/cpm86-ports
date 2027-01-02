@@ -17,7 +17,8 @@ void	popdo ARG((void));
 void	popfor ARG((void));
 void	clearfors ARG((struct sym *sp));
 void	inject ARG((int c));
-int	getline ARG((char *cp, FILE *fp));
+int	looping ARG((struct sym *sp));
+int	getline ARG((char *cp, int size, FILE *fp));
 void	type ARG((void));
 void	save ARG((struct lno *lnop, FILE *fp));
 void	erasesyms ARG((void));
@@ -41,6 +42,7 @@ double	fitr ARG((double arg));
 double	fran ARG((double arg));
 #endif
 
+void	endload ARG((void));
 void	loadfile ARG((char *cp));
 void	library ARG((void));
 void	catchcc ARG((void));

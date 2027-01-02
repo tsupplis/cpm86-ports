@@ -363,7 +363,7 @@ current state of execution. This is generally what gets shown if a
 builtin is called erroneouly.
 
 Incidentally if your program overflows a stack you get asked if you
-want to see the stack of pending goals.
+want to see the stack of pending goals, and the query is abandoned.
 This could give you a hint of where things
 went wrong. It could just be that your program consumes too much
 stack space for the currently allowed stack space. This is determined

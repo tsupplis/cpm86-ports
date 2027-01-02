@@ -91,5 +91,20 @@ def suite(version):
           'DOES>, FORGET, error recovery, blank blocks, persistence, extent boundaries, BYE flush, LOAD, bounds')
 
 
+
+def empty_assembly():
+    """An assembler that writes nothing must stop the build and leave no file."""
+    with tempfile.TemporaryDirectory(prefix='figforth-') as directory:
+        for name in ('Makefile', 'forth.a86', 'cpmio.a86'):
+            shutil.copy(ROOT / name, directory)
+        result = subprocess.run(['make', "ASM86=sh -c ': >forth.h86'", 'forth.cmd'],
+                                cwd=directory, capture_output=True, text=True, timeout=10)
+        left = {path.name for path in Path(directory).iterdir()}
+        assert result.returncode and 'forth.h86 is empty' in result.stdout, result
+        assert not left & {'forth.h86', 'forth.cmd'}, left
+    print('PASS: empty assembler output stops the build')
+
+
+empty_assembly()
 suite('2.2')
 suite('3.1')

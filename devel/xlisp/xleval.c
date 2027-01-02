@@ -99,6 +99,8 @@ static struct node *evlist(nptr)
 {
     struct node *oldstk,fun,args,*val;
 
+    xlstkcheck();
+
     /* create a stack frame */
     oldstk = xlsave(&fun,&args,0);
 
@@ -170,6 +172,7 @@ static struct node *evfun(fun,args)
     xlfixbindings(oldenv);
 
     /* execute the code */
+    val = 0;
     for (cptr.n_ptr = fun->n_listnext; cptr.n_ptr != 0; )
 	val = xlevarg(&cptr.n_ptr);
 

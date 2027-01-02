@@ -293,6 +293,8 @@ integer n;
 	clause_ptr_t clp;
 
 	clp = ATOMPTR_CLAUSE(pred);
+	if( clp == NULL)
+		return 0;
 	--n;
 
 	while (--n >= 0)

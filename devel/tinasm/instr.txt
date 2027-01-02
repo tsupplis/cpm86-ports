@@ -70,23 +70,32 @@ POP|%r16|b01011%r16
 JO|%a8|x70 %a8
 JNO|%a8|x71 %a8
 JB|%a8|x72 %a8
+JNAE|%a8|x72 %a8
 JC|%a8|x72 %a8
 JNB|%a8|x73 %a8
+JAE|%a8|x73 %a8
 JNC|%a8|x73 %a8
 JZ|%a8|x74 %a8
 JNZ|%a8|x75 %a8
 JE|%a8|x74 %a8
 JNE|%a8|x75 %a8
 JBE|%a8|x76 %a8
+JNA|%a8|x76 %a8
 JA|%a8|x77 %a8
 JS|%a8|x78 %a8
 JNS|%a8|x79 %a8
 JPE|%a8|x7a %a8
+JP|%a8|x7a %a8
 JPO|%a8|x7b %a8
+JNP|%a8|x7b %a8
 JL|%a8|x7C %a8
+JNGE|%a8|x7C %a8
 JGE|%a8|x7D %a8
+JNL|%a8|x7D %a8
 JLE|%a8|x7E %a8
+JNG|%a8|x7E %a8
 JG|%a8|x7F %a8
+JNLE|%a8|x7F %a8
 ADD|%d16,%s8|x83 %d16000%d16 %s8
 OR|%d16,%s8|x83 %d16001%d16 %s8
 ADC|%d16,%s8|x83 %d16010%d16 %s8

@@ -83,15 +83,15 @@ All command keywords may be abbreviated to their first letter (e.g., `t` for `ty
 | **`ask`** | `ask (["prompt"][,][v][,])...` | Prompts for interactive numeric value assignment to variable(s). Subscripted variables (`v(i)`) are supported. |
 | **`comment`** | `comment ...` | Ignores the remainder of the line. |
 | **`do`** | `do all`<br>`do LGRP`<br>`do LNUM` | Subroutine call:<br>• `do all`: Executes all groups in order as a subroutine.<br>• `do LGRP`: Executes all lines in the specified group and returns.<br>• `do LNUM`: Executes only the specified line and returns. |
-| **`erase`** | `erase`<br>`erase all`<br>`erase LGRP`<br>`erase LNUM` | Clears variables or program text:<br>• `erase`: Clears all variables from memory.<br>• `erase all`: Erases the entire program.<br>• `erase LGRP`: Erases all lines in the group.<br>• `erase LNUM`: Erases the specified line. |
+| **`erase`** | `erase`<br>`erase all`<br>`erase LGRP`<br>`erase LNUM` | Clears variables or program text:<br>• `erase`: Clears all variables except those controlling a `for` in progress.<br>• `erase all`: Erases the entire program.<br>• `erase LGRP`: Erases all lines in the group.<br>• `erase LNUM`: Erases the specified line. |
 | **`for`** | `for v=start,limit; CMD`<br>`for v=start,limit,step; CMD` | Loop iteration. Executes `CMD` while varying `v` from `start` to `limit` (default step is 1.0). Subscripted loop variables are supported. |
 | **`goto`** | `goto LNUM`<br>`goto` | Transfers execution:<br>• `goto LNUM`: Jumps to the specified line.<br>• `goto`: Jumps to the beginning of the program. |
 | **`if`** | `if (expr) L_NEG ; CMD`<br>`if (expr) L_NEG, L_ZERO ; CMD`<br>`if (expr) L_NEG, L_ZERO, L_POS` | Conditional branching based on expression evaluation:<br>• 1 target: Jumps to `L_NEG` if `< 0`; otherwise executes `CMD`.<br>• 2 targets: Jumps to `L_NEG` if `< 0`, `L_ZERO` if `== 0`; otherwise executes `CMD`.<br>• 3 targets: Jumps to `L_NEG` if `< 0`, `L_ZERO` if `== 0`, `L_POS` if `> 0`. |
-| **`library`** | `library call <FILE>`<br>`library save <FILE>`<br>`library delete <FILE>`<br>`library list [<DIR>]` | File and library management:<br>• `call`: Loads program lines from `<FILE>`.<br>• `save`: Saves the current program to `<FILE>`.<br>• `delete`: Deletes `<FILE>`.<br>• `list`: Lists directory contents. |
+| **`library`** | `library call <FILE>`<br>`library save <FILE>`<br>`library delete <FILE>`<br>`library list [<DIR>]` | File and library management:<br>• `call`: Replaces the program with the lines of `<FILE>` and returns to the prompt. A line holds at most 127 characters.<br>• `save`: Saves the current program to `<FILE>`.<br>• `delete`: Deletes `<FILE>`.<br>• `list`: Lists directory contents. |
 | **`quit`** | `quit` | Exits to the operating system when called at top level, or stops execution. |
 | **`return`** | `return` | Returns early from a subroutine (`do`). |
 | **`set`** | `set v = expr` | Evaluates `expr` and assigns the result to variable `v`. Subscripted variables (`v(i)`) are supported. |
-| **`type`** | `type item[, item]...` | Outputs text and expressions. Items can be:<br>• An arithmetic expression.<br>• `"%IW.FW"`: Sets integer width (`IW`) and fraction precision (`FW`).<br>• `"%"`: Restores exponential notation.<br>• `"string"`: Prints literal text.<br>• `!`: Prints a newline.<br>• `#`: Prints a carriage return. |
+| **`type`** | `type item[, item]...` | Outputs text and expressions. Items can be:<br>• An arithmetic expression.<br>• `%IW.FW`: Sets integer width (`IW`) and fraction precision (`FW`).<br>• `%`: Restores exponential notation.<br>• `"string"`: Prints literal text.<br>• `!`: Prints a newline.<br>• `#`: Prints a carriage return. |
 | **`write`** | `write`<br>`write LGRP`<br>`write LNUM` | Lists program source code:<br>• `write`: Lists the entire program.<br>• `write LGRP`: Lists all lines in `LGRP`.<br>• `write LNUM`: Lists line `LNUM`. |
 
 ### Built-in Functions
@@ -109,7 +109,7 @@ FOCAL includes standard mathematical functions:
 | `fabs(x)` | Absolute value $\|x\|$ |
 | `fsgn(x)` | Sign of $x$ (`-1.0` if $x < 0$, `1.0` if $x \ge 0$) |
 | `fitr(x)` | Integer part / floor of $x$ |
-| `fran()` | Pseudo-random number in $[0.0, 1.0)$ |
+| `fran(x)` | Pseudo-random number in $[0.0, 1.0)$; $x$ is ignored |
 
 ### Expression Grammar
 

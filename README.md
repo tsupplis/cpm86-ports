@@ -209,8 +209,8 @@ make clean
 
 Projects live under the seven category directories listed above. Each project has its own Makefile,
 which builds only that project; `make test` checks this. Shared headers and the prebuilt utility library live in the top-level `util/` directory.
-Sources shared by the `prod/` programs live in `prod/common/`. Each program links to the
-files it uses and compiles them with its own Makefile.
+Sources shared across categories live in `common/`, those shared by the `prod/` programs in
+`prod/common/`. Each program links to the files it uses and compiles them with its own Makefile.
 `make test` runs the projects listed in `TEST_SUBDIRS`, reports every failed suite,
 and returns failure if any fail. Projects without runnable suites are excluded.
 Archive round trips, multi-page binary database persistence, and XLISP behavior

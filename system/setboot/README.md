@@ -1,3 +1,23 @@
+# SETBOOT: active partition selector
+
+SETBOOT lists the primary partitions of a hard disk and makes one active. It
+runs on DOS (`setboot.com`), CP/M-86 1.1 and CCP/M-86 3.1 (`setboot.cmd`) on an
+IBM PC compatible. Any other CP/M system gets a message and no disk access.
+
+    SETBOOT [disk:] [partition] [/WB | /CB]      DOS
+    SETBOOT [disk:] [partition] [WB] or [CB]     CP/M
+
+- `disk:` is the physical disk, 1 to 128; the default is 1.
+- `partition` is the primary slot, 1 to 4. Without it SETBOOT only lists.
+- `WB` and `CB` restart the PC, warm or cold, after the partition is active.
+
+Only the four boot flags change. SETBOOT checks the whole table before writing
+and compares the sector afterwards. Extended partitions are listed but cannot
+be activated.
+
+Build with `make`. `make test` checks both files, the argument errors and the
+system check under emu2. It does not write a disk.
+
 # MULTIOS: minimal DOS / CP/M-86 launch detector
 
 Build with `make multios`. This uses MASM 1.10 and the existing crossdev

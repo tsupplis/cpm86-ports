@@ -22,6 +22,8 @@
 #include <string.h>
 #include <ctype.h>
 
+#include <cpm.h>
+
 #include "cmdseg.h"
 
 
@@ -40,11 +42,12 @@ FILE *listing;
 
 int assembler_step;
 int default_start_address;
-int start_address;
-int address;
+unsigned start_address;
+unsigned address;
 int first_time;
 int cmd_format;
-long code_size;
+long code_size;          /* Bytes found by the previous pass, for -f cmd. */
+long emitted;            /* Bytes generated in the current pass. */
 
 int instruction_addressing;
 int instruction_offset;
@@ -90,14 +93,16 @@ char undef_name[MAX_SIZE];      /* Last undefined label seen while matching. */
 /*
  ** The instruction table is not compiled into the program (Aztec C limits
  ** the string space of a module). It is built by mkinstr.py from instr.txt
- ** and added to tinasm.cmd as the EXTRA group with cmdmod. Layout: word
- ** count, count words with the offset of each entry, then the entries
+ ** and added to tinasm.cmd as the EXTRA group with cmdmod. Entries with the
+ ** same first letter are together. Layout: for each letter from A to Z the
+ ** word number of its first entry, then the word count of entries, count
+ ** words with the offset of each entry, then the entries
  ** (NAME 0 operands 0 encoding 0).
  */
 #define INSTR_ENTRY 64      /* Max bytes of one entry, keep in sync with mkinstr.py */
 
 cmdseg_t instr_seg;
-unsigned instr_count;
+unsigned instr_first[27];   /* Letter n has entries instr_first[n] up to instr_first[n + 1]. */
 
 const char *reg1[16] = {
     "AL",
@@ -367,20 +372,20 @@ void inc_u16_capped(unsigned *p) {
 
 /*
  ** Count an error. After MAX_ERRORS of them give up: close and delete the
- ** output and listing files and stop.
+ ** output and listing files, if this run has opened them, and stop.
  */
 void count_error(void) {
     inc_u16_capped(&errors);
     if (errors >= MAX_ERRORS) {
         fprintf(stderr, "Error: too many errors (%d), aborting\r\n", MAX_ERRORS);
-        if (output != 0)
+        if (output != 0) {
             fclose(output);
-        if (listing != 0)
-            fclose(listing);
-        if (output_filename != 0)
             remove(output_filename);
-        if (listing_filename != 0)
+        }
+        if (listing != 0) {
+            fclose(listing);
             remove(listing_filename);
+        }
         exit(1);
     }
 }
@@ -772,6 +777,8 @@ const char *match_expression(const char *match_p) {
 void emit_byte(int byte) {
     char buf[1];
     
+    if (++emitted + start_address == 65537L)
+        message(1, "code runs past 64K");
     if (assembler_step == 2) {
         if (g != 0 && g < generated + sizeof(generated))
             *g++ = byte;
@@ -1171,26 +1178,21 @@ void message(int error, const char *message) {
  ** Open the instruction table (EXTRA group of the .cmd file)
  */
 void instr_open(void) {
-    unsigned n;
-    
     if (cmdseg_open(&instr_seg, CMD_EXTRA, CMD_RDONLY) < 0
-        || cmdseg_read(&instr_seg, &n, 2) != 2) {
+        || cmdseg_read(&instr_seg, instr_first, sizeof(instr_first)) != sizeof(instr_first)) {
         fprintf(stderr, "Error: instruction table (EXTRA group) not found, run cmdmod\r\n");
         exit(1);
     }
-    instr_count = n;
 }
 
 /*
  ** Copy entry c of the instruction table to buf (INSTR_ENTRY bytes).
- ** Returns 0 if c is past the last entry.
+ ** Returns 0 on a damaged table.
  */
-int instr_get(int c, char *buf) {
+int instr_get(unsigned c, char *buf) {
     unsigned off;
     
-    if ((unsigned) c >= instr_count)
-        return 0;
-    if (cmdseg_seek(&instr_seg, 2UL + 2UL * c) < 0
+    if (cmdseg_seek(&instr_seg, sizeof(instr_first) + 2UL * c) < 0
         || cmdseg_read(&instr_seg, &off, 2) != 2
         || cmdseg_seek(&instr_seg, (unsigned long) off) < 0
         || cmdseg_read(&instr_seg, buf, INSTR_ENTRY) <= 0)
@@ -1208,6 +1210,7 @@ void process_instruction() {
     char entry[INSTR_ENTRY];
     int c;
     int q;
+    unsigned last;
     
     if (strcmp(part, "DB") == 0) {  /* Define byte */
         while (1) {
@@ -1221,12 +1224,12 @@ void process_instruction() {
                 if (*p) {
                     p++;
                 } else {
-                    fprintf(stderr, "Error: unterminated string at line %d\r\n", line_number);
+                    message(1, "unterminated string");
                 }
             } else {
                 p2 = match_expression(p);
                 if (p2 == 0) {
-                    fprintf(stderr, "Error: bad expression at line %d\r\n", line_number);
+                    message(1, "bad expression");
                     break;
                 }
                 emit_byte(instruction_value);
@@ -1246,7 +1249,7 @@ void process_instruction() {
         while (1) {
             p2 = match_expression(p);
             if (p2 == 0) {
-                fprintf(stderr, "Error: bad expression at line %d\r\n", line_number);
+                message(1, "bad expression");
                 break;
             }
             emit_byte(instruction_value);
@@ -1262,8 +1265,14 @@ void process_instruction() {
         return;
     }
     while (part[0]) {   /* Match against instruction set */
-        c = 0;
-        while (instr_get(c, entry)) {
+        c = last = 0;
+        q = part[0] - 'A';
+        if (q >= 0 && q < 26) {
+            c = instr_first[q];
+            last = instr_first[q + 1];
+        }
+        p2 = 0;
+        while (c < last && instr_get(c, entry)) {
             if (strcmp(part, entry) == 0) {
                 p2 = entry;
                 while (*p2++) ;
@@ -1284,7 +1293,7 @@ void process_instruction() {
             }
             c++;
         }
-        if (c >= instr_count) {
+        if (p2 == 0) {
             char m[25 + MAX_SIZE];
             
             sprintf(m, "Undefined instruction '%s %s'", part, p);
@@ -1306,6 +1315,42 @@ void reset_address() {
 }
 
 /*
+ ** Nonzero if two names are the same file. fcbinit returns user 255 for a
+ ** name without a user area and drive 0 for one without a drive.
+ */
+int same_file(const char *a, const char *b) {
+    unsigned char first[36];
+    unsigned char second[36];
+    int user1;
+    int user2;
+    
+    user1 = fcbinit((char *)a, first);
+    user2 = fcbinit((char *)b, second);
+    if (user1 == 255)
+        user1 = bdos(32, 255) & 255;
+    if (user2 == 255)
+        user2 = bdos(32, 255) & 255;
+    if (first[0] == 0)
+        first[0] = bdos(25, 0) + 1;
+    if (second[0] == 0)
+        second[0] = bdos(25, 0) + 1;
+    return user1 == user2 && memcmp(first, second, 12) == 0;
+}
+
+/*
+ ** Open a source file. Stop if it would be overwritten. The first step
+ ** opens every source before the second step creates the output.
+ */
+FILE *open_source(const char *fname) {
+    if ((output_filename != 0 && same_file(fname, output_filename))
+        || (listing_filename != 0 && same_file(fname, listing_filename))) {
+        fprintf(stderr, "Error: output '%s' is also a source\r\n", fname);
+        exit(1);
+    }
+    return fopen(fname, "r");
+}
+
+/*
  ** Include a binary file
  */
 void incbin(const char *fname) {
@@ -1314,7 +1359,7 @@ void incbin(const char *fname) {
     int size;
     int i;
     
-    input = fopen(fname, "r");
+    input = open_source(fname);
     if (input == 0) {
         sprintf(buf, "Error: Cannot open '%s' for input", fname);
         message(1, buf);
@@ -1364,13 +1409,13 @@ void do_assembly(const char *fname) {
     int times;
     int base;
     int include;
-    int align;
+    unsigned align;
 
     global_label[0] = '\0';
     base = 0;
     if (ibp == 0) ibp = include_buf;
   do_open:
-    input = fopen(fname, "r");
+    input = open_source(fname);
     if (input == 0) { open_error:
         fprintf(stderr, "Error: cannot open '%s' for input\r\n", fname);
       io_error:
@@ -1640,10 +1685,10 @@ void do_assembly(const char *fname) {
                         start_address = instruction_value;
                         base = address;
                     } else {
-                        if (instruction_value < address) {
+                        if ((unsigned)instruction_value < address) {
                             message(1, "Backward address");
                         } else {
-                            while (address < instruction_value)
+                            while (address != (unsigned)instruction_value)
                                 emit_byte(0);
                             
                         }
@@ -1660,12 +1705,12 @@ void do_assembly(const char *fname) {
                     message(1, "Bad expression");
                 } else if (undefined) {
                     message(1, "Cannot use undefined labels");
+                } else if (instruction_value <= 0) {
+                    message(1, "bad alignment");
                 } else {
-                    align = address / instruction_value;
-                    align = align * instruction_value;
-                    align = align + instruction_value;
-		    while (address < align)
-		        emit_byte(0x90);
+                    align = instruction_value;
+                    while (address % align != 0)
+                        emit_byte(0x90);
                     check_end(p2);
                 }
                 break;
@@ -1759,6 +1804,19 @@ void do_assembly(const char *fname) {
             goto io_error;
         }
         goto do_assemble;
+    }
+}
+
+/*
+ ** Close a written file. An error can appear as late as this.
+ */
+void close_output(FILE *file, const char *fname) {
+    int bad;
+    
+    bad = ferror(file);
+    if (fclose(file) != 0 || bad) {
+        fprintf(stderr, "Error: cannot write '%s'\r\n", fname);
+        count_error();
     }
 }
 
@@ -1876,6 +1934,11 @@ int main(int argc, char **argv) {
         fprintf(stderr, "No input filename provided\r\n");
         exit(1);
     }
+    if (output_filename != 0 && listing_filename != 0
+        && same_file(output_filename, listing_filename)) {
+        fprintf(stderr, "Error: -o and -l name the same file\r\n");
+        exit(1);
+    }
     
     /*
      ** Do first step of assembly
@@ -1884,7 +1947,7 @@ int main(int argc, char **argv) {
     first_time = 1;
     do_assembly(ifname);
     if (!errors) {
-        code_size = (long)address - start_address;
+        code_size = emitted;
         if (cmd_format && start_address != 0x0100) {
             fprintf(stderr, "Error: -f cmd needs the code to start at 0x100 (org 0x100)\r\n");
             exit(1);
@@ -1903,7 +1966,7 @@ int main(int argc, char **argv) {
             if (listing_filename != 0) {
                 listing = fopen(listing_filename, "w");
                 if (listing == 0) {
-                    fprintf(stderr, "Error: couldn't open '%s' as listing file\r\n", output_filename);
+                    fprintf(stderr, "Error: couldn't open '%s' as listing file\r\n", listing_filename);
                     exit(1);
                 }
             }
@@ -1915,13 +1978,15 @@ int main(int argc, char **argv) {
             assembler_step = 2;
             first_time = 1;
             address = start_address;
+            emitted = 0;
+            bytes = 0;
             if (cmd_format)
                 cmd_header();
             do_assembly(ifname);
             if (cmd_format)
                 cmd_trailer();
-            if (cmd_format && (long)address - start_address != code_size) {
-                code_size = (long)address - start_address;
+            if (cmd_format && emitted != code_size) {
+                code_size = emitted;
                 change = 1;
             }
             
@@ -1934,9 +1999,11 @@ int main(int argc, char **argv) {
                     sort_labels(label_list);
                 }
             }
-            fclose(output);
-            if (listing_filename != 0)
-                fclose(listing);
+            close_output(output, output_filename);
+            output = 0;
+            if (listing != 0)
+                close_output(listing, listing_filename);
+            listing = 0;
             if (change) {
                 change_number++;
                 if (change_number == 5) {

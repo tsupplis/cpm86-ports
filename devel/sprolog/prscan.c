@@ -293,9 +293,12 @@ int c;
 	int i;
 	*Rbuffptr++ = c;
 
-	for(i = 0; i < Max_Readbuffer; i++)
+	/* leave room for the first character and the terminator */
+	for(i = 0; i < Max_Readbuffer - 2; i++)
 	{
-		*Rbuffptr++ = getachar();
+		if(getachar() == EOF)
+			break;
+		*Rbuffptr++ = Ch;
 		switch(Ctype[Ch])
 		{
 		case SP:
@@ -374,7 +377,7 @@ static void scan_string()
 			}
 		}
 		*Rbuffptr++ = c;
-	}while(++i < Max_Readbuffer);
+	}while(++i < Max_Readbuffer - 1);
 
 	*Rbuffptr = '\0';
 }

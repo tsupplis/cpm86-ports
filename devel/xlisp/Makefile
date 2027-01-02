@@ -12,6 +12,8 @@ OBJS=xlisp.o xllist.o xlmath.o xlstr.o xlread.o xlsubr.o xlprin.o \
 xlisp.cmd: $(OBJS)
 	$(LD) $(LDFLAGS) -o $@ $(OBJS)
 
+$(OBJS): xlisp.h
+
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 

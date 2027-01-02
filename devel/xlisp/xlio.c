@@ -41,6 +41,14 @@ static int tgetc()
     return (ch);
 }
 
+/* closein - close the input file, if any */
+static closein()
+{
+    if (ifp != 0)
+	fclose(ifp);
+    ifp = 0;
+}
+
 /* xltin - setup terminal input */
 int xltin(flag)
   int flag;
@@ -51,6 +59,7 @@ int xltin(flag)
 	    ;
 
     /* initialize */
+    closein();
     prompt = TRUE;
     xlplevel = 0;
     xlgetc = tgetc;
@@ -62,8 +71,9 @@ static int fgetcx()
 {
     int ch;
 
-    /* get a character */
-    if ((ch = getc(ifp)) <= 0) {
+    /* get a character -- ^Z or a null pads the last record of a CP/M file */
+    if ((ch = getc(ifp)) <= 0 || ch == '\032') {
+	closein();
 	xlgetc = tgetc;
 	xlpvals = TRUE;
 	return (tgetc());
@@ -77,6 +87,7 @@ static int fgetcx()
 xlfin(str)
   char *str;
 {
+    FILE *fp;
 #ifdef DEFEXT
     char fname[100];
 
@@ -97,12 +108,14 @@ xlfin(str)
 #endif
 
     /* open the input file */
-    if ((ifp = fopen(fname,"r")) == 0) {
+    if ((fp = fopen(fname,"r")) == 0) {
 	printf("can't open \"%s\" for input\n",fname);
 	return;
     }
 
-    /* setup input from the file */
+    /* setup input from the file, which replaces one still being read */
+    closein();
+    ifp = fp;
     xlgetc = fgetcx;
     xlpvals = FALSE;
 }

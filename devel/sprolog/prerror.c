@@ -89,7 +89,7 @@ int narg;
 char *msg;
 {
 sprintf(Print_buffer, "argument %d of %s bad should be %s\n", narg, ATOMPTR_NAME(Predicate), msg);
-errmsg(msg);
+errmsg(Print_buffer);
 }
 
 /************************************************************************
@@ -126,7 +126,7 @@ char *Typenames[] =
 int typerr(narg, type)
 objtype_t type;
 {
-if(type < 0 || type > 5)
+if(type < 0 || type >= sizeof(Typenames) / sizeof(Typenames[0]))
   INTERNAL_ERROR("illegal type");
 
 sprintf(Print_buffer, "argument %d of %s should be of type %s\n", 

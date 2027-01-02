@@ -262,7 +262,7 @@ extern char *Curr_string_input;
  *******************************************************************/
 query_loop()
 {
-	int first_time = TRUE;/* have not backtracked yet */
+	int first_time;/* TRUE: have not backtracked yet */
 	int stop_state;
 	varindx nvar_query;
 	extern varindx Nvars;
@@ -271,6 +271,7 @@ query_loop()
 	do     {
 		setjmp(Query_jenv); 
 		QJusable = 1; /* indicates we can longjump to Query_jenv */
+		first_time = TRUE;
 		reset_zones();
 		Skip_above = HighDyn_ptr;
 		prompt_user();
@@ -1022,7 +1023,7 @@ AGAIN:
 
 /******************************************************************************
 		function abandon_query()
- noone uses this!!
+ Return to the prompt, or exit when no query loop is running yet.
  ******************************************************************************/
 void abandon_query()
 {

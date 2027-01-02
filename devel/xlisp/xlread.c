@@ -82,6 +82,8 @@ static struct node *plist()
     struct node *oldstk,val,*lastnptr,*nptr;
     int ch;
 
+    xlstkcheck();
+
     /* increment the nesting level */
     xlplevel += 1;
 

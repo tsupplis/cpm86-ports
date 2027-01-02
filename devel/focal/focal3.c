@@ -142,7 +142,7 @@ char *s;
 	printf("^\n");
 	while (control != NULL)
 		popdo();
-	longjmp(env, 0);
+	longjmp(env, 1);
 }
 
 /*

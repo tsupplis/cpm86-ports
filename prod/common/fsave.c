@@ -1,5 +1,6 @@
 /* Same-drive replacement for CP/M-86. */
 #include "fsave.h"
+#include "crc32.h"
 #include <string.h>
 #include <ctype.h>
 #include <fcntl.h>
@@ -114,41 +115,10 @@ FILE *fs_create(char *name, size_t namesize, const char *destination)
     return NULL;
 }
 
-/* Reflected CRC-32. The table for a byte is the sum of one table per nibble,
- * which keeps them small. Working on 16-bit halves avoids long shifts, which
- * are slow on the 8086. */
 void fs_count(file_stamp *stamp, const char *data, size_t count)
 {
-    /* Halves of the checksum of the low nibble and of the high nibble. */
-    static const unsigned low_low[16] = {
-        0x0000, 0x3096, 0x612c, 0x51ba, 0xc419, 0xf48f, 0xa535, 0x95a3,
-        0x8832, 0xb8a4, 0xe91e, 0xd988, 0x4c2b, 0x7cbd, 0x2d07, 0x1d91
-    };
-    static const unsigned low_high[16] = {
-        0x0000, 0x7707, 0xee0e, 0x9909, 0x076d, 0x706a, 0xe963, 0x9e64,
-        0x0edb, 0x79dc, 0xe0d5, 0x97d2, 0x09b6, 0x7eb1, 0xe7b8, 0x90bf
-    };
-    static const unsigned high_low[16] = {
-        0x0000, 0x1064, 0x20c8, 0x30ac, 0x4190, 0x51f4, 0x6158, 0x713c,
-        0x8320, 0x9344, 0xa3e8, 0xb38c, 0xc2b0, 0xd2d4, 0xe278, 0xf21c
-    };
-    static const unsigned high_high[16] = {
-        0x0000, 0x1db7, 0x3b6e, 0x26d9, 0x76dc, 0x6b6b, 0x4db2, 0x5005,
-        0xedb8, 0xf00f, 0xd6d6, 0xcb61, 0x9b64, 0x86d3, 0xa00a, 0xbdbd
-    };
-    register const char *next = data;
-    register unsigned low = (unsigned)stamp->crc;
-    unsigned high = (unsigned)(stamp->crc >> 16);
-    int i, j;
     stamp->size += count;
-    while (count--) {
-        i = (low ^ *next++) & 255;
-        j = i >> 4;
-        i &= 15;
-        low = (low >> 8 | high << 8) ^ low_low[i] ^ high_low[j];
-        high = high >> 8 ^ low_high[i] ^ high_high[j];
-    }
-    stamp->crc = (unsigned long)high << 16 | low;
+    crc32_add(&stamp->crc, data, count);
 }
 
 int fs_count_file(file_stamp *stamp, FILE *fp)

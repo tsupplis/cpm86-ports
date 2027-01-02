@@ -10,8 +10,6 @@
 # compiler, so it lives outside the program: instr.txt -> mkinstr.py ->
 # instr.bin, which cmdmod adds to tinasm.cmd as group 2 (type EXTRA), and
 # tinasm reads it at run time with the cmdseg API.
-#
-# Draft: the flags come from the template Makefile and are not verified yet.
 
 CC = aztec43_acc
 LD = aztec43_acc
@@ -53,6 +51,7 @@ test: tinasm.cmd
 	@sh runtest.sh invaders bin invaders.img >&2
 	@sh runtest.sh pillman bin pillman.img >&2
 	@sh runtest.sh rogue bin rogue.img >&2
+	python3 test.py
 
 clean:
 	rm -f *.o *.cmd instr.bin test/*.out test/*.log

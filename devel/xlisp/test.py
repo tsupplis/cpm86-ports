@@ -1,8 +1,13 @@
 """Small acceptance suite for the XLISP 1.1 port."""
 from pathlib import Path
+import fcntl
 import os
+import pty
 import subprocess
 import tempfile
+import termios
+import time
+import tty
 
 root=Path(__file__).resolve().parent
 checks=[
@@ -221,3 +226,99 @@ with tempfile.TemporaryDirectory() as folder:
     assert 'error:' not in text.lower(),text
     assert 'KEYMAP-GC-OK' in text,text
     print('XLISP: keymap GC stress and live nested-key updates passed')
+
+def session(script,files=(),cmd=()):
+    """Type a script at the prompt and return everything printed."""
+    with tempfile.TemporaryDirectory() as folder:
+        wd=Path(folder)
+        for name,content in files: (wd/name).write_bytes(content)
+        p=subprocess.run(['emu2',str(root/'xlisp.cmd'),*cmd],cwd=wd,
+                         input=(script+'\n(princ "STILL-ALIVE\\n")\n(exit 0)\n').encode(),
+                         capture_output=True,timeout=10)
+        text=(p.stdout+p.stderr).decode('latin1')
+        assert 'STILL-ALIVE' in text,(script,text[-400:])
+        return text
+
+# The expected integers follow from 16-bit two's complement arithmetic.
+for expression,value in (
+    ('(< -20000 20000)','t'),('(> 20000 -20000)','t'),('(<= 20000 -20000)','()'),
+    ('(>= -20000 20000)','()'),('(== -32767 32767)','()'),('(< 3 3)','()'),
+    ('(/ (- -32767 1) -1)','-32768'),('(% (- -32767 1) -1)','0'),
+    ('(/ 7 -1)','-7'),('(/ -7 2)','-3'),('(% 7 3)','1'),
+    ('(substr "abcdef" 2 3)','"bcd"'),('(substr "abcdef" 5 30)','"ef"'),
+    ('(substr "abcdef" 3)','"cdef"'),('(substr "abcdef" 7)','""'),
+    ('(substr "abcdef" 2 32767)','"bcdef"'),('(substr "abcdef" 2 0)','""'),
+    ('(read "foo")','foo'),('(read "42")','42'),('(read "(a b)")','(a b)'),
+    ("(equal nil '(1))",'()'),("(equal '(1) nil)",'()'),
+    ("(equal '(1 (2)) '(1 (2)))",'t'),
+):
+    # A bare expression echoes its value on the line after the prompt.
+    text=session(expression)
+    assert text.split('> \n')[1].split('\r\n')[0]==value,(expression,value,text)
+for expression,message in (
+    ('(/ 5 0)','division by zero'),('(% 5 0)','division by zero'),
+    ('(substr "abcdef" 0 3)','bad substring range'),
+    ('(substr "abcdef" -4)','bad substring range'),
+    ('(substr "abcdef" 2 -1)','bad substring range'),
+    ('(read "")','unexpected end of string'),('(read "(a b")','unexpected end of string'),
+):
+    text=session(expression)
+    assert 'error: '+message in text,(expression,text)
+print('XLISP: 30 integer, substring, string-reader and comparison checks passed')
+
+deep='(defun down (n) (cond ((== n 0) 0) (t (+ 1 (down (- n 1))))))\n'
+for prepare in ('','(expand 200)\n'):
+    levels=20 if prepare else 200
+    text=session(deep+prepare+'(princ "DEPTH:" (down %d) "\\n")'%levels)
+    assert 'DEPTH:%d'%levels in text,(prepare,text[-400:])
+    text=session(deep+prepare+'(down 20000)\n(princ "DEPTH:" (down 15) "\\n")')
+    assert 'error: evaluation too deep' in text and 'DEPTH:15' in text,(prepare,text[-400:])
+lists="(setq a nil)\n(setq b nil)\n(repeat 1500 (setq a (cons 1 a)) (setq b (cons 1 b)))\n"
+assert '> \nt\r\n' in session(lists+'(equal a b)')
+assert 'error: evaluation too deep' in session(lists+'(expand 200)\n(equal a b)')
+text=session('(load "nest")',[('nest.lsp',b'('*3000+b'\n')])
+# Each level also takes a node, so the heap can reach the reserve first.
+assert 'error: evaluation too deep' in text or 'error: insufficient node space' in text,text[-400:]
+print('XLISP: runaway recursion is an error with an empty and a full heap')
+
+text=session('(load "one")\n'*40+'(princ "LOADED:" count "\\n")',
+             [('one.lsp',b'(setq count (cond (count (+ count 1)) (t 1)))\n')])
+assert 'LOADED:40' in text and "can't open" not in text,text[-400:]
+text=session('(load "bad")\n'*40+'(load "one")\n(princ "LOADED:" count "\\n")',
+             [('bad.lsp',b'(null-function)\n(setq count 9)\n'),('one.lsp',b'(setq count 1)\n')])
+assert 'LOADED:1' in text and "can't open" not in text,text[-400:]
+text=session('(load "pad")\n(princ "LOADED:" value "\\n")',
+             [('pad.lsp',b'(setq value 5)\r\n'+b'\x1a'*60)])
+assert 'LOADED:5' in text and 'error' not in text,text[-400:]
+print('XLISP: repeated, failing and Ctrl-Z padded loads passed')
+
+# A pause between the keys of a sequence must not restart it.
+with tempfile.TemporaryDirectory() as folder:
+    wd=Path(folder)
+    (wd/'CHECK.LSP').write_text(
+        "(setq App (Class 'new))\n(App 'answer 'go '(key) '((princ \"GOT:\" key \"\\n\") nil))\n"
+        "(setq app (App 'new))\n(setq km (Keymap 'new))\n(km 'key \"ab\" 'go)\n"
+        "(princ \"READY\\n\")\n(km 'process (list app))\n(exit 0)\n")
+    master,slave=pty.openpty()
+    tty.setraw(slave)
+    attrs=termios.tcgetattr(slave)
+    attrs[6][termios.VMIN]=0
+    termios.tcsetattr(slave,termios.TCSANOW,attrs)
+    def attach_console():
+        os.setsid()
+        fcntl.ioctl(0,termios.TIOCSCTTY,0)
+    p=subprocess.Popen(['emu2',str(root/'xlisp.cmd'),'CHECK.LSP'],cwd=wd,stdin=slave,
+                       stdout=subprocess.PIPE,stderr=subprocess.STDOUT,preexec_fn=attach_console)
+    try:
+        for byte in b'ab':
+            time.sleep(0.4)
+            os.write(master,bytes([byte]))
+        text=p.communicate(timeout=3)[0].decode('latin1')
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+        os.close(master)
+        os.close(slave)
+    assert 'GOT:ab' in text,text
+    print('XLISP: slowly typed key sequence passed')

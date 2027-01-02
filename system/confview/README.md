@@ -59,6 +59,7 @@ Run `make` here with Aztec C 4.3. The build uses the ports copy of
   It also checks CGA and EGA on both CP/M-86 and Concurrent CP/M-86.
   A second run on CDOS 4.1 reduces the private CMD copy's data allocation
   to verify that the reported memory budget remains unchanged.
+  At 4.77 MHz, the report for an unknown BIOS must take less than 10 seconds.
 - `python3 -B testpce.py --nec` adds six VGA boots on PCE with V20/V30
   support. Each guest must announce 8080 emulation before the test checks
   the processor, system name and return to the shell.

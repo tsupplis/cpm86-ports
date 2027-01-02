@@ -9,7 +9,7 @@ extern int (*xlgetc)();
 extern struct node *xlstack;
 
 /* local variables */
-static char *sgetptr;
+static char *sgetptr;	/* rest of the string, or null after its end */
 
 /* xlsubr - define a builtin function */
 xlsubr(sname,subr)
@@ -263,27 +263,35 @@ static struct node *defun(args)
 }
 
 /* sgetc - get a character from a string */
+/*	a newline after the last character ends a symbol or a number */
 static int sgetc()
 {
-    if (*sgetptr == 0)
-	return (-1);
-    else
-	return (*sgetptr++);
+    if (sgetptr == 0)
+	xlfail("unexpected end of string");
+    if (*sgetptr == 0) {
+	sgetptr = 0;
+	return ('\n');
+    }
+    return (*sgetptr++);
 }
 
 /* read - read an expression */
 static struct node *read(args)
   struct node *args;
 {
-    struct node *val;
+    struct node *oldstk,str,*val;
     int (*oldgetc)();
+
+    /* create a new stack frame */
+    oldstk = xlsave(&str,0);
 
     /* save the old input stream */
     oldgetc = xlgetc;
 
     /* get the string or file pointer */
     if (args != 0) {
-	sgetptr = xlevmatch(STR,&args)->n_str;
+	str.n_ptr = xlevmatch(STR,&args);
+	sgetptr = str.n_ptr->n_str;
 	xlgetc = sgetc;
     }
 
@@ -295,6 +303,9 @@ static struct node *read(args)
 
     /* restore the old input stream */
     xlgetc = oldgetc;
+
+    /* restore the previous stack frame */
+    xlstack = oldstk;
 
     /* return the expression read */
     return (val);
