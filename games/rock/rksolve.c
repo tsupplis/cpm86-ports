@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rkplay.h"
-#include "rksource.h"
+#include "source.h"
 
 #define MOVES 5
 #define FAR 200

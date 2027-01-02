@@ -10,7 +10,7 @@ comms-1  = $(addprefix comms/,kermit modem9 uucp)
 system-1 = $(addprefix system/,arc confview disk7 diskstat du filer frag fv lbr page sd seemem setboot sweep wash15 xsq)
 unix-1   = $(addprefix unix/,awk banner comm crc dc diff grep join sed sort tr uniq)
 games-1  = $(addprefix games/,advent ladder life rogue sokoban trek)
-games-2  = games/blackjak games/foundry games/rock games/rubble games/spacewar
+games-2  = $(addprefix games/,blackjak foundry rock rubble sluice spacewar)
 libs-1   = libraries/curses libraries/expr libraries/ndbm libraries/regexp
 libs-2   = libraries/dbf libraries/uzlib
 
@@ -30,7 +30,7 @@ libraries:
 	done
 
 # Only projects with runnable automated suites or build checks belong here.
-TEST_SUBDIRS=$(filter $(addprefix %/,agenda dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort comm join awk tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry rock rubble spacewar sheet sweep sprolog),$(SUBDIRS))
+TEST_SUBDIRS=$(filter $(addprefix %/,agenda dbunk hpglview imgview outline ladder dbf uzlib regexp expr crc trek edlin confview lbr xsq uucp dc grep sed diff ndbm tr uniq sort comm join awk tinybas xlisp vtl2 ratfor sokoban advent focal arc edix lex yacc rogue figforth patcher page frag res86 sd du blackjak foundry rock rubble sluice spacewar sheet sweep sprolog),$(SUBDIRS))
 
 test: libraries
 	python3 tools/test-makefiles.py
@@ -68,6 +68,7 @@ data.advent = advent.dat
 data.expr = tinyexpr.h tinyexpr.lib
 data.cpu = samples/ver.com
 data.rock = rock.cav
+data.sluice = sluice.lvl
 data.rogue = init.ovr save.ovr load.ovr score.ovr
 data.focal = queens.foc sieve.foc
 data.sprolog = sprolog.ini examples/exampl1.spr
@@ -147,6 +148,7 @@ test-games-pce:
 	$(MAKE) -C games/sokoban
 	$(MAKE) -C games/foundry
 	$(MAKE) -C games/rock
+	$(MAKE) -C games/sluice
 	$(MAKE) -C games/spacewar
 	$(MAKE) -C games/rubble
 	$(MAKE) -C games/blackjak blackjak.cmd

@@ -8,7 +8,7 @@ import tempfile
 from pceguest import Guest
 
 ROOT = Path(__file__).resolve().parents[1]
-GAMES = ("sokoban", "foundry", "blackjak", "rock")
+GAMES = ("sokoban", "foundry", "blackjak", "rock", "sluice")
 PROMPT = r"^\s*(?:0)?A>\s*$"
 
 
@@ -99,7 +99,8 @@ def play(guest, game, mode):
     guest.type("b:" + game + "\n")
     if mode == 7:
         guest.until({"sokoban": "(?i)packets:", "foundry": "INCOMING",
-                     "blackjak": "7777 shuffle", "rock": "First Light"}[game])
+                     "blackjak": "7777 shuffle", "rock": "First Light",
+                     "sluice": "First Water"}[game])
         guest.type("0\n" if game == "blackjak" else "q")
     else:
         until(guest, f"{game}: expected BIOS mode {mode:02x}",
@@ -123,6 +124,15 @@ def play(guest, game, mode):
             until(guest, "Rock score", lambda: any(region(guest, mode, 272, 0, 48, 8)))
             cave = region(guest, mode, 0, 8, 320, 176)
             assert len(set(cave)) > 2, "Rock cave is not drawn"
+            guest.type("q")
+        elif game == "sluice":
+            until(guest, "Sluice score", lambda: any(region(guest, mode, 272, 0, 48, 8)))
+            # Pipes are grey, which the one EGA plane read shows; the ground is not.
+            assert any(region(guest, mode, 16, 152, 24, 24)), "Sluice queue is not drawn"
+            middle = lambda: region(guest, mode, 184, 80, 24, 24)
+            ground = middle()
+            guest.type(" ")
+            until(guest, "Sluice pipe", lambda: middle() != ground)
             guest.type("q")
         elif game == "foundry":
             until(guest, "Foundry score label", lambda: any(region(guest, mode, 136, 96, 40, 8)))
@@ -281,7 +291,7 @@ def main():
                     if adapter == "vga":
                         ladder_arrows(guest)
                         print("PASS", system, "ladder arrows and stop", flush=True)
-                    for game in (("blackjak", "rock") if adapter == "ega" else GAMES):
+                    for game in (("blackjak", "rock", "sluice") if adapter == "ega" else GAMES):
                         play(guest, game, mode)
                         print("PASS", system, game, adapter, flush=True)
                     # VGA and EGA start in 640 x 350; their 320 x 200 mode is the lowest.

@@ -8,7 +8,7 @@
 #include "rkclock.h"
 #include "rkplay.h"
 #include "rkscreen.h"
-#include "rksource.h"
+#include "source.h"
 
 struct options {
     int text, mono, cga, stepped, cave;

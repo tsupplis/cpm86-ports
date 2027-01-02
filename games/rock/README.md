@@ -78,12 +78,12 @@ EXTRA group of `ROCK.CMD`, so the program needs no other file.
 | --- | --- |
 | `rock.c` | The rules of one cave. Reports the cells each step changed |
 | `rkcaves.c` | Reads caves from text |
-| `rkgroup.c`, `rkfile.c` | The two sources of that text |
 | `rkdisp.h` | What the game needs from a display |
 | `rkgfx.c`, `rkart.c` | The graphics display and its pictures |
 | `rktext.c` | The text display |
 | `rkpanel.c` | Status and message lines |
 | `rkclock.c` | Pace of the steps |
+| `group.c`, `file.c` | The two sources of that text, shared from `../common` |
 | `keys.c`, `pace.c`, `host.c`, `option.c` | Keys, frames, facts about the machine and options, shared from `../common` |
 | `rkplay.c` | The session: the order of the caves, lives and score |
 | `rkmain.c` | Options, and the choice of caves, display and key source |

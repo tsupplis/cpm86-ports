@@ -1,0 +1,6 @@
+*.o
+*.h86
+*.cmd
+*.lst
+*.sym
+!/util.lib

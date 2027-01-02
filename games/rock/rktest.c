@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "rkplay.h"
-#include "rksource.h"
+#include "source.h"
 
 #define AT(x, y) ((y) * COLS + (x))
 #define CAVES 15

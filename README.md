@@ -161,7 +161,9 @@ Ancillary goals:
 <br><sub>blackjak &nbsp;·&nbsp; rock</sub><br>
 <img src="images/rogue.png" alt="Rogue dungeon level" width="48%">
 <img src="images/trek.png" alt="Trek VGA screen: the sector, the gauges and the galaxy map" width="48%">
-<br><sub>rogue &nbsp;·&nbsp; trek</sub>
+<br><sub>rogue &nbsp;·&nbsp; trek</sub><br>
+<img src="images/sluice.png" alt="Sluice on VGA, level 1: the source, the board and the queue of pipes" width="48%">
+<br><sub>sluice</sub>
 </p>
 
 | Project | What | From | License |
@@ -173,6 +175,7 @@ Ancillary goals:
 | [life](games/life/README.md) | Conway's Game of Life for VT52 terminals, 20×60 grid | Kevin Boone, May 2021 | Public domain |
 | [rock](games/rock/README.md) | Dig for gems under falling rocks in fifteen caves, in 16-color VGA or EGA, CGA or text, with loadable cave files | Original C game | MIT |
 | [rubble](games/rubble/README.md) | Break up drifting rocks with a ship drawn in lines, on VGA, EGA, CGA or Hercules | Original C game | MIT |
+| [sluice](games/sluice/README.md) | Lay pipes ahead of running water in twelve levels, in 16-color VGA or EGA, CGA or text, with loadable level files | Original C game | MIT |
 | [spacewar](games/spacewar/README.md) | Two ships duel around a star with torpedoes, gravity and hyperspace, drawn in lines on VGA, EGA, CGA or Hercules | Aztec C port of Spacewar! 3.1 for the PDP-1 (1962) | MIT |
 | [rogue](games/rogue/README.md) | Rogue 5.4, the classic dungeon exploration adventure | RetroBSD / DiscoBSD / Tim Stoehr | BSD 3-Clause |
 | [sokoban](games/sokoban/README.md) | Sokoban with VGA tiles, CGA and VT52 display options | CP/M-80 C sources | Freeware / Copyright |
